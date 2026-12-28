@@ -84,7 +84,8 @@ pub fn canopy(w: &World, c: usize) -> Canopy {
     let tol = w.p[P::ThermalTolerance].max(0.05);
     // Growing season, then heat damage.
     let warm = ((t + 9.0 * tol) / 21.0).clamp(0.0, 1.0) * (1.0 - ((t - 27.0).max(0.0) / (21.0 * tol)).powi(2)).max(0.0);
-    let ca = w.air.co2 * 1.0e6; // µbar
+    // Leaves stop responding to extra CO₂ beyond about four times the modern level.
+    let ca = (w.air.co2 * 1.0e6).min(1200.0); // µbar
     let rh = (w.cl[c][2] / qs(w.cl[c][0])).clamp(0.1, 0.97);
     let vpd = (qs(t) / 10.0 * (1.0 - rh) * 1.15).max(0.15); // kPa, daytime
     // Stomata balance carbon gained by diffusion against water lost by it.

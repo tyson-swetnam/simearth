@@ -47,7 +47,9 @@ pub struct Clade {
     pub o2_slope: f32,
 }
 
-pub const NCLADES: usize = 13;
+pub const NCLADES: usize = 14;
+/// The last clade is not born but built, and appears only when its makers leave.
+pub const MACHINES: u8 = 13;
 #[rustfmt::skip]
 pub const CLADES: [Clade; NCLADES] = [
     Clade { name: "None", blurb: "", realm: Realm::Sea, t_opt: 0.0, t_range: 0.0, rain_min: 0.0, o2_min: 9.0, parents: &[], parent_grade: 9, vigour: 0.0, wit: 0.0,
@@ -76,6 +78,8 @@ pub const CLADES: [Clade; NCLADES] = [
         dispersal: Dispersal::Walk, endotherm: true, mass0: -2.0, mass_max: 4.0, o2_slope: 0.8 },
     Clade { name: "Loomkin", blurb: "Hive-builders that think together", realm: Realm::Land, t_opt: 24.0, t_range: 18.0, rain_min: 300.0, o2_min: 0.09, parents: &[6], parent_grade: 5, vigour: 1.0, wit: 1.1,
         dispersal: Dispersal::Eden, endotherm: false, mass0: -4.0, mass_max: 0.5, o2_slope: 3.0 },
+    Clade { name: "Wrights", blurb: "Self-mending machines, left behind and still building", realm: Realm::Land, t_opt: 10.0, t_range: 110.0, rain_min: 0.0, o2_min: 9.0, parents: &[], parent_grade: 9, vigour: 0.92, wit: 0.9,
+        dispersal: Dispersal::Walk, endotherm: false, mass0: 1.0, mass_max: 2.0, o2_slope: 0.0 },
 ];
 pub const GRADES: [&str; 7] = ["", "Nascent", "Settled", "Diverse", "Adept", "Clever", "Sapient"];
 pub const SAPIENT: u8 = 6;
@@ -130,6 +134,11 @@ pub fn biome(w: &World, c: usize) -> Biome {
 pub fn suitability(w: &World, id: u8, c: usize) -> f32 {
     let k = &CLADES[id as usize];
     let h = w.elev[c] - w.sea;
+    if id == MACHINES {
+        // Sunlight and scrap are all they need.
+        let x = (w.temp(c) - k.t_opt) / k.t_range;
+        return if h < 0.0 { 0.0 } else { 0.8 * (1.0 - x * x).max(0.0) };
+    }
     if (h < 0.0) != (k.realm == Realm::Sea) || w.air.o2 < k.o2_min {
         return 0.0;
     }
@@ -363,7 +372,7 @@ fn fauna(w: &mut World, c: usize, repro: f32) {
     let grade = w.grade[c];
     // Damuth: big animals are few. Below about fifty in a cell, chance finishes them.
     let heads = bio::density(w.npp[c], kg, w.temp(c), k.endotherm) * w.grid.area[c / w.grid.w] * 5.1e8;
-    let viable = (heads / 50.0).min(1.0);
+    let viable = if id == MACHINES { 1.0 } else { (heads / 50.0).min(1.0) };
     let cap = (s * (1.0 + 0.05 * grade as f32)).min(1.0) * viable;
     let p = w.pop[c];
     w.pop[c] = if cap > p { p + 0.22 * repro * quick * p * (1.0 - p / cap) + 0.002 } else { p + (cap - p) * 0.25 };

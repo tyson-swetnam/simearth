@@ -1,5 +1,6 @@
 //! What the player can do to the planet, and what each act costs in flux.
 
+use crate::civ;
 use crate::geo;
 use crate::life::{self, CLADES, NCLADES};
 use crate::moon::{Moon, moon_name};
@@ -19,23 +20,33 @@ pub struct Tool {
 const fn t(key: &'static str, label: &'static str, group: &'static str, cost: f32, brush: bool, global: bool, help: &'static str) -> Tool {
     Tool { key, label, group, cost, brush, global, help }
 }
-pub const TOOLS: [Tool; 17] = [
+pub const TOOLS: [Tool; 27] = [
     t("inspect", "Inspect", "look", 0.0, false, false, "Read the conditions at a point."),
     t("raise", "Raise land", "ground", 6.0, true, false, "Thicken the crust under the brush."),
     t("lower", "Lower land", "ground", 6.0, true, false, "Thin the crust under the brush."),
     t("volcano", "Volcano", "ground", 60.0, false, false, "New land, CO₂ and an ash winter."),
+    t("quake", "Earthquake", "ground", 40.0, false, false, "Breaks ground and cities. Under the sea it raises a wave."),
+    t("wave", "Tidal wave", "ground", 45.0, false, false, "Set it off at sea; it scours every low coast nearby."),
+    t("storm", "Great storm", "sky", 30.0, false, false, "A cyclone: wrecks coasts, stirs the sea, brings rain."),
     t("asteroid", "Asteroid", "sky", 120.0, false, false, "A crater, dust, and extinction nearby."),
-    t("comet", "Comet", "sky", 90.0, false, false, "An impact that delivers water."),
+    t("comet", "Ice comet", "sky", 90.0, false, false, "An impact that delivers water."),
     t("moon", "Capture moon", "sky", 700.0, false, true, "Bring a wandering body into orbit. Tides follow."),
     t("seed", "Seed life", "life", 80.0, false, false, "Plant the chosen clade where it can survive."),
     t("spores", "Spread spores", "life", 40.0, true, false, "Scatter microbes and hardy plants."),
     t("spark", "Spark", "life", 220.0, false, false, "Life here advances thirty times faster for 150 ticks."),
     t("cull", "Cull", "life", 15.0, true, false, "Clear animals and settlements under the brush."),
+    t("fire", "Wildfire", "life", 25.0, false, false, "Runs through dry vegetation as far as it can."),
+    t("plague", "Plague", "life", 40.0, false, false, "Sickens animals and peoples in a wide circle."),
+    t("move", "Relocate", "life", 20.0, false, false, "Pick up what lives in one place and set it down in another."),
+    t("settle", "Found a people", "people", 350.0, false, false, "A tribe of the chosen clade, with the leading know-how of the day."),
+    t("test", "Atomic test", "people", 90.0, false, false, "One warhead. Fallout lingers."),
+    t("smog", "Smog", "people", 20.0, true, false, "Foul the air under the brush."),
     t("co2", "Carbon stack", "works", 150.0, false, false, "Vents CO₂ for 200 ticks."),
     t("sink", "Carbon sink", "works", 150.0, false, false, "Buries CO₂ for 200 ticks."),
     t("o2", "Oxygen loom", "works", 180.0, false, false, "Splits oxygen from rock for 200 ticks."),
     t("n2", "Nitrogen kiln", "works", 180.0, false, false, "Thickens the air for 200 ticks."),
     t("mist", "Mist engine", "works", 180.0, false, false, "Draws deep water to the surface for 200 ticks."),
+    t("grove", "Grove engine", "works", 150.0, false, false, "Plants whatever can grow around it for 200 ticks."),
     t("sling", "Sling moon away", "sky", 300.0, false, true, "Move the nearest moon a quarter farther out."),
 ];
 
@@ -54,6 +65,9 @@ impl World {
             return Err("Not enough flux");
         }
         let radius = radius.clamp(0.01, 0.5);
+        if self.preset == crate::petal::PRESET && matches!(t.key, "seed" | "spores" | "spark" | "grove") {
+            return Err("Only flowers live on this world");
+        }
         match t.key {
             "inspect" => return Ok(()),
             "raise" | "lower" => {
@@ -109,6 +123,70 @@ impl World {
                 self.sparks.push((c as u32, 150.0));
                 self.event(Kind::Player, 2, Some(c), "A spark has been set. Minds quicken around it.".into());
             }
+            "quake" => quake(self, c),
+            "wave" => {
+                if self.elev[c] >= self.sea {
+                    return Err("A wave needs open water");
+                }
+                wave(self, c);
+            }
+            "storm" => storm(self, c),
+            "fire" => {
+                if self.flora[c] < 0.08 {
+                    return Err("Nothing here will burn");
+                }
+                fire(self, c);
+            }
+            "plague" => {
+                for (k, f) in self.grid.disc(c, 0.3) {
+                    self.pop[k] *= 1.0 - 0.75 * f.sqrt();
+                    self.civ[k] *= 1.0 - 0.55 * f.sqrt();
+                }
+                self.event(Kind::Player, 2, Some(c), "A sickness is spreading.".into());
+            }
+            "move" => return Err("Choose where to take it"),
+            "settle" => {
+                let id = arg.clamp(1, NCLADES as u8 - 1);
+                let who = if self.civ_clade != 0 { self.civ_clade } else { id };
+                if self.preset == crate::petal::PRESET {
+                    return Err("Only flowers live on this world");
+                }
+                if self.polities.len() >= civ::MAX_POLITIES {
+                    return Err("There are already twelve nations");
+                }
+                if self.civ[c] > 0.0 {
+                    return Err("People live here already");
+                }
+                let tech = self.lead_tech().max(1.0);
+                let was = std::mem::replace(&mut self.civ_clade, who);
+                let room = civ::capacity(self, c, tech);
+                self.civ_clade = was;
+                if room < 1e-3 {
+                    return Err("They could not feed themselves here");
+                }
+                (self.clade[c], self.grade[c], self.pop[c]) = (who, life::SAPIENT, 0.8);
+                self.best_grade[who as usize] = life::SAPIENT;
+                if was == 0 {
+                    civ::found(self, c, tech);
+                } else {
+                    let p = civ::new_polity(self, c, tech);
+                    let msg = format!("The {} have been set down in a new land.", p.name);
+                    self.polities.push(p);
+                    self.polity[c] = self.polities.len() as u8;
+                    self.civ[c] = (0.5 * room).max(0.01);
+                    self.event(Kind::Player, 2, Some(c), msg);
+                }
+            }
+            "test" => {
+                civ::blast(self, c);
+                self.air.dust += 0.01;
+                self.event(Kind::Player, 2, Some(c), "A second sun has risen and gone out.".into());
+            }
+            "smog" => {
+                for (k, f) in self.grid.disc(c, radius) {
+                    self.haze[k] = (self.haze[k] + 0.4 * f).min(1.0);
+                }
+            }
             "cull" => {
                 for (k, _) in self.grid.disc(c, radius) {
                     self.pop[k] = 0.0;
@@ -119,7 +197,7 @@ impl World {
                 }
             }
             _ => {
-                let kind = match t.key { "co2" => 0, "o2" => 1, "n2" => 2, "mist" => 3, _ => 4 };
+                let kind = match t.key { "co2" => 0, "o2" => 1, "n2" => 2, "mist" => 3, "grove" => 5, _ => 4 };
                 if self.works.len() >= 24 {
                     return Err("No more than 24 works can run at once");
                 }
@@ -128,5 +206,126 @@ impl World {
         }
         self.flux -= t.cost;
         Ok(())
+    }
+
+    /// Carry the animals and plants of one cell to another.
+    pub fn relocate(&mut self, from: usize, to: usize) -> Result<(), &'static str> {
+        let cost = TOOLS.iter().find(|t| t.key == "move").unwrap().cost;
+        if from >= self.grid.n() || to >= self.grid.n() || from == to {
+            return Err("Off the map");
+        }
+        if self.flux < cost {
+            return Err("Not enough flux");
+        }
+        if self.civ[from] > 0.0 || self.civ[to] > 0.0 {
+            return Err("People live here");
+        }
+        let id = self.clade[from];
+        let plants = self.flora[from] > 0.05 && self.elev[to] >= self.sea;
+        if id == 0 && !plants {
+            return Err("Nothing lives here to move");
+        }
+        if id != 0 {
+            if life::suitability(self, id, to) < 0.12 {
+                return Err("This clade cannot survive there");
+            }
+            (self.clade[to], self.grade[to], self.mass[to]) = (id, self.grade[from], self.mass[from]);
+            self.pop[to] = self.pop[from].max(0.3);
+            (self.clade[from], self.grade[from], self.pop[from]) = (0, 0, 0.0);
+        }
+        if plants {
+            self.flora[to] = self.flora[to].max(self.flora[from]);
+        }
+        self.flux -= cost;
+        Ok(())
+    }
+}
+
+fn quake(w: &mut World, c: usize) {
+    for (k, f) in w.grid.disc(c, 0.06) {
+        // Blocks jump up and down by a few hundred metres of crust.
+        let jolt = w.rng.range(-1.6, 1.6) * f;
+        w.thick[k] = (w.thick[k] + jolt).max(2.0);
+        w.civ[k] *= 1.0 - 0.6 * f;
+        w.pop[k] *= 1.0 - 0.15 * f;
+    }
+    geo::refresh_elevation(w);
+    geo::solve_sea(w);
+    w.event(Kind::Geology, 2, Some(c), "The ground has torn along a fault.".into());
+    if w.elev[c] < w.sea {
+        wave(w, c);
+    }
+}
+
+fn wave(w: &mut World, c: usize) {
+    for (k, f) in w.grid.disc(c, 0.35) {
+        let h = w.elev[k] - w.sea;
+        if (0.0..250.0).contains(&h) && w.grid.nb4(k).iter().any(|&n| w.elev[n] < w.sea) {
+            let hit = (0.4 + f) * (1.0 - h / 250.0);
+            w.civ[k] *= 1.0 - 0.7 * hit.min(1.0);
+            w.pop[k] *= 1.0 - 0.6 * hit.min(1.0);
+            w.flora[k] *= 1.0 - 0.4 * hit.min(1.0);
+        }
+    }
+    w.event(Kind::Geology, 2, Some(c), "The sea has drawn back from the shore. The wave comes after.".into());
+}
+
+fn storm(w: &mut World, c: usize) {
+    for (k, f) in w.grid.disc(c, 0.12) {
+        w.cl[k][3] += 900.0 * f;
+        if w.elev[k] < w.sea {
+            // Churning brings up cold, rich water.
+            w.cl[k][1] -= 2.5 * f;
+            w.micro[k] = (w.micro[k] * (1.0 + 0.4 * f)).min(1.0);
+        } else {
+            w.flora[k] *= 1.0 - 0.15 * f;
+            w.civ[k] *= 1.0 - 0.25 * f;
+            w.haze[k] *= 1.0 - 0.8 * f;
+        }
+    }
+    w.event(Kind::Geology, 1, Some(c), "A great storm is turning.".into());
+}
+
+/// Fire as percolation: each burning cell lights neighbours that are green and dry enough.
+fn fire(w: &mut World, c: usize) {
+    let most = w.grid.n() / 24;
+    let mut front = vec![c];
+    let mut burnt = 0;
+    while let Some(k) = front.pop() {
+        let fuel = w.flora[k];
+        if fuel < 0.08 || burnt > most {
+            continue;
+        }
+        w.flora[k] = 0.04;
+        w.pop[k] *= 0.6;
+        w.civ[k] *= 0.85;
+        w.haze[k] = (w.haze[k] + 0.25 * fuel).min(1.0);
+        burnt += 1;
+        let dry = (1.0 - w.cl[k][3] / 2600.0).clamp(0.05, 1.0);
+        // Fires feed on oxygen: below about 15% they will not spread.
+        let air = ((w.air.o2 - 0.13) / 0.08).clamp(0.0, 1.5);
+        for i in 0..8 {
+            if w.rng.chance((0.42 * dry * air * (0.4 + fuel)).min(0.6)) {
+                front.push(w.grid.nb(k, i));
+            }
+        }
+    }
+    w.air.co2 += 2.0e-6 * burnt as f32 * 32768.0 / w.grid.n() as f32 / 50.0;
+    w.event(Kind::Life, if burnt > 60 { 2 } else { 1 }, Some(c), format!("Fire has burned through {} of the land.",
+        if burnt > 400 { "a continent" } else if burnt > 60 { "a wide stretch" } else { "a corner" }));
+}
+
+/// One tick of a grove engine.
+pub fn grove(w: &mut World, c: usize) {
+    if w.flora_stage == 0 && w.air.o2 > 0.02 {
+        w.flora_stage = 1;
+    }
+    for (k, _) in w.grid.disc(c, 0.16) {
+        if w.elev[k] >= w.sea {
+            let pot = life::flora_potential(w, k);
+            w.flora[k] += (pot - w.flora[k]).max(0.0) * 0.1;
+        } else {
+            w.micro[k] = w.micro[k].max(0.1);
+        }
     }
 }

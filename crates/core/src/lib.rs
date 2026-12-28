@@ -10,6 +10,7 @@ pub mod grid;
 pub mod life;
 pub mod moon;
 pub mod params;
+pub mod petal;
 pub mod rng;
 pub mod save;
 pub mod scenario;

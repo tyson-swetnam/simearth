@@ -283,7 +283,7 @@ pub fn step(w: &mut World, dt: f32) {
     let co2_0 = atm.max(1e14);
     // Productivity of the living sea and land relative to modern.
     let sea_life = (w.stats.npp_sea / 48.0) as f64;
-    let land_life = (w.stats.npp_land / 56.0) as f64;
+    let land_life = (w.stats.npp_land / 56.0).min(2.0) as f64;
     // Plants slow as they draw CO₂ down toward the compensation point.
     let fert = |mol: f64| {
         let ppm = mol / MOL_PER_BAR * 1e6;
@@ -374,8 +374,8 @@ pub fn step(w: &mut World, dt: f32) {
         let lose = (oxidw + reductant * (o2 / (o2 + 2e15))) / o2.max(1e13);
         o2 = (o2 + made * h) / (1.0 + lose * h);
         // Fires and anoxic burial feedbacks cap oxygen.
-        if o2 > 1.55 * O2_NOW {
-            o2 -= (o2 - 1.55 * O2_NOW) * (h * 2.0).min(0.6);
+        if o2 > 1.35 * O2_NOW {
+            o2 -= (o2 - 1.35 * O2_NOW) * (h * 2.0).min(0.6);
         }
         // Without oxygen, iron still leaves as siderite and clays within a few hundred thousand years.
         c.fe = (c.fe + vent * h) / (1.0 + (fe_ox / c.fe.max(1e10) + 3.0) * h);

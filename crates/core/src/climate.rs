@@ -102,6 +102,10 @@ pub fn inputs(w: &World, out: &mut Vec<[f32; 4]>) {
         let t = w.cl[c][0] - w.lapse_drop(c);
         let ocean = h < 0.0;
         let frost = ((-2.0 - t) / 10.0).clamp(0.0, 1.0);
+        if w.preset == crate::petal::PRESET && !ocean {
+            out.push([h, (crate::petal::albedo(w.flora[c], w.pale[c]) * k).clamp(0.02, 0.92), 0.0, w.flora[c]]);
+            continue;
+        }
         let base = if ocean { 0.08 } else { 0.31 - 0.17 * w.flora[c].min(1.0) };
         let white = if ocean { frost * 0.9 } else { (w.ice[c] / 60.0).clamp(0.0, 1.0).max(frost * 0.7 * (w.cl[c][3] / 60.0).min(1.0)) };
         let alb = ((base + (0.52 - base) * white) * k).clamp(0.02, 0.92);
@@ -112,7 +116,9 @@ pub fn inputs(w: &World, out: &mut Vec<[f32; 4]>) {
 /// Yearly mean sunlight reaching each latitude, for the current tilt, star and dust.
 pub fn sunlight(w: &mut World) {
     let p2 = |x: f32| 0.5 * (3.0 * x * x - 1.0);
-    let s0 = 1361.0 * star(w.year) * w.p[P::Solar] * (-w.air.dust).exp();
+    // Petalworld's star follows its lever alone.
+    let star = if w.preset == crate::petal::PRESET { 1.0 } else { star(w.year) };
+    let s0 = 1361.0 * star * w.p[P::Solar] * (-w.air.dust).exp();
     let tilt = p2(w.tilt().to_radians().cos());
     for j in 0..w.grid.h {
         w.insol[j] = 0.25 * s0 * (1.0 - 0.625 * tilt * p2(w.grid.lat[j].sin()));

@@ -19,7 +19,7 @@ pub struct Preset {
     /// Has a measured 4096-wide elevation file.
     pub real: bool,
 }
-pub const PRESETS: [Preset; 6] = [
+pub const PRESETS: [Preset; 7] = [
     Preset { key: "first-light", name: "First Light", tag: "New world", real: false,
         blurb: "A ball of magma with everything still to come. Every seed is a different planet.",
         goal: "Raise a people who can leave" },
@@ -38,6 +38,9 @@ pub const PRESETS: [Preset; 6] = [
     Preset { key: "rime", name: "Rime", tag: "Frozen world", real: false,
         blurb: "An ocean locked under ice, far from its star, kneaded by a heavy moon.",
         goal: "Thaw it: ice on less than a quarter of the globe, with animals alive" },
+    Preset { key: "petalworld", name: "Petalworld", tag: "Thought experiment", real: false,
+        blurb: "Only two flowers live here, one dark and one pale. The star is brightening. Watch them hold the temperature.",
+        goal: "Keep the blooms alive until the star shines a third brighter" },
 ];
 
 const EARTH: &[u8] = include_bytes!("../data/earth.i16");
@@ -113,6 +116,7 @@ pub fn create(preset: u8, seed: u64, w: usize) -> World {
         2 => "Wind scours a rust-red plain. Under it, ice.",
         3 => "Lightning flickers in sulphur cloud. The ground glows faintly at night.",
         4 => "Dunes march from pole to pole.",
+        6 => "On a grey plain, two flowers have opened: one dark, one pale.",
         _ => "The ice groans as the moon passes over.",
     };
     world.event(Kind::Player, 2, None, opening.into());
@@ -213,12 +217,29 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
             w.guilds = 0x1f;
             w.p[P::Solar] = 0.66;
             w.core_heat = 0.30;
+            w.p[P::Volcanism] = 0.3;
             w.p[P::AxialTilt] = 17.0;
             w.water = 2900.0;
             w.day_len = 41.0;
             w.moons = vec![Moon::new("Anvil", 2.4, 31.0, 4.0)];
             w.zonal.fill(-40.0);
             w.cl.fill([-40.0, -10.0, 0.1, 20.0]);
+        }
+        6 => {
+            geo::init(&mut w, 0.85);
+            w.year = 4.6e9;
+            w.air = Air { n2: 0.8, o2: 0.2, co2: 0.03, ch4: 0.0, dust: 0.0 };
+            w.chem = dry_chem();
+            w.p[P::Solar] = 0.82;
+            w.p[P::CloudFormation] = 0.0;
+            w.p[P::Greenhouse] = 2.5;
+            w.p[P::Impacts] = 0.0;
+            w.p[P::Volcanism] = 0.2;
+            w.p[P::PlateDrift] = 0.2;
+            w.p[P::AxialTilt] = 45.0;
+            w.water = 0.0;
+            w.cl.fill([5.0, 5.0, 0.0, 0.0]);
+            w.zonal.fill(5.0);
         }
         _ => {
             geo::init(&mut w, 0.31);
@@ -283,6 +304,14 @@ fn equilibrate(w: &mut World) {
 
 fn populate(w: &mut World) {
     let n = w.grid.n();
+    if w.preset == crate::petal::PRESET {
+        for c in 0..n {
+            if w.elev[c] >= w.sea {
+                (w.flora[c], w.pale[c]) = (0.10, 0.05);
+            }
+        }
+        return;
+    }
     let (stage, grade) = match w.preset {
         1 => (4, 4),
         4 => (3, 3),
@@ -313,7 +342,7 @@ fn populate(w: &mut World) {
             let s = life::suitability(w, id as u8, c);
             if s < 0.12 { 0.0 } else { s * CLADES[id].vigour * (1.0 + 0.8 * crate::rng::fbm(d, 2.5, 3, luck[id])) }
         };
-        let best = (1..NCLADES).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap();
+        let best = (1..life::MACHINES as usize).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap();
         if score(best) > 0.0 {
             w.clade[c] = best as u8;
             w.pop[c] = 0.6;
@@ -361,6 +390,7 @@ impl World {
             self.ice[c] = s.ice[f];
             self.micro[c] = s.micro[f];
             self.flora[c] = s.flora[f];
+            self.pale[c] = s.pale[f];
             self.fungi[c] = s.fungi[f];
             self.npp[c] = s.npp[f];
             self.height[c] = s.height[f];
@@ -384,6 +414,8 @@ impl World {
             let h = p.home as usize;
             p.home = ((h / s.grid.w * k) * g.w + (h % s.grid.w) * k) as u32;
         }
+        self.chem = s.chem;
+        self.sea_temp = s.sea_temp;
         self.water = s.water;
         self.permafrost = s.permafrost;
         self.steam = s.steam;
@@ -400,6 +432,7 @@ impl World {
             2 => ((ocean / 0.05).min(1.0) + ((s.temp + 60.0) / 65.0).clamp(0.0, 1.0) + (s.flora_land / 0.1).min(1.0)) / 3.0,
             3 => (((460.0 - s.temp) / 420.0).clamp(0.0, 1.0) + (if self.steam < 0.5 { ocean / 0.1 } else { 0.0 }).min(1.0)) / 2.0,
             4 => (s.flora_land / 0.333).min(1.0),
+            6 => if s.flora < 0.02 { 0.0 } else { ((self.p[P::Solar] - 0.82) / (crate::petal::BRIGHTEST - 0.82)).clamp(0.0, 1.0) },
             _ => (((1.0 - s.ice) / 0.75).clamp(0.0, 1.0) + (s.fauna / 0.01).min(1.0)) / 2.0,
         };
         Some((PRESETS[self.preset as usize].goal, done))

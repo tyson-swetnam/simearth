@@ -75,7 +75,7 @@ macro_rules! float_fields {
         [
             &mut $w.thick, &mut $w.age, &mut $w.lava, &mut $w.elev, &mut $w.zonal, &mut $w.ice, &mut $w.micro,
             &mut $w.flora, &mut $w.fossil, &mut $w.pop, &mut $w.civ, &mut $w.haze,
-            &mut $w.mass, &mut $w.fungi, &mut $w.npp, &mut $w.height, &mut $w.insol,
+            &mut $w.mass, &mut $w.fungi, &mut $w.npp, &mut $w.height, &mut $w.insol, &mut $w.pale,
         ]
     };
 }

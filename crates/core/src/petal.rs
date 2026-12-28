@@ -1,0 +1,72 @@
+//! Petalworld: the Watson and Lovelock (1983) daisy model on a sphere. Dark blooms
+//! warm the ground around them and pale blooms cool it, and between them they hold
+//! a planet at a comfortable temperature while its star brightens.
+
+use crate::params::P;
+use crate::world::{Kind, World};
+
+pub const PRESET: u8 = 6;
+pub const GROUND: f32 = 0.50;
+pub const DARK: f32 = 0.25;
+pub const PALE: f32 = 0.75;
+/// Local warming per unit of albedo difference, °C.
+const LOCAL: f32 = 18.0;
+const DEATH: f32 = 0.3;
+pub const BRIGHTEST: f32 = 1.35;
+
+/// Bloom growth rate at a temperature: best at 22.5 °C, none beyond 17.5 °C either side.
+pub fn growth(t: f32) -> f32 {
+    (1.0 - 0.003265 * (22.5 - t).powi(2)).max(0.0)
+}
+pub fn albedo(all: f32, pale: f32) -> f32 {
+    GROUND + (DARK - GROUND) * (all - pale).max(0.0) + (PALE - GROUND) * pale
+}
+
+pub fn step(w: &mut World) {
+    let was = w.stats.flora;
+    let sun = w.p[P::Solar];
+    if sun < 1.6 {
+        w.p.set(P::Solar as usize, sun + 0.0005);
+    }
+    let repro = w.p[P::Reproduction];
+    for c in 0..w.grid.n() {
+        if w.elev[c] < w.sea {
+            (w.flora[c], w.pale[c]) = (0.0, 0.0);
+            continue;
+        }
+        let t = w.temp(c);
+        let mut light = w.pale[c].min(w.flora[c]);
+        let mut dark = w.flora[c] - light;
+        let bare = (1.0 - light - dark).max(0.0);
+        let here = albedo(light + dark, light);
+        let spread = |cover: f32, own: f32| {
+            let k = growth(LOCAL * (here - own) + t);
+            cover * 0.25 * (bare * k * repro - DEATH)
+        };
+        let (dl, dd) = (spread(light, PALE), spread(dark, DARK));
+        // Seeds blow in from one neighbour at a time.
+        let k = w.rng.below(8);
+        let nb = w.grid.nb(c, k);
+        light = (light + dl + 0.01 * w.pale[nb]).max(0.0);
+        dark = (dark + dd + 0.01 * (w.flora[nb] - w.pale[nb]).max(0.0)).max(0.0);
+        // A few seeds always lie dormant while anything on the planet still blooms.
+        if was > 0.002 {
+            light = light.max(0.002);
+            dark = dark.max(0.002);
+        }
+        let over = (light + dark).max(1.0);
+        w.pale[c] = light / over;
+        w.flora[c] = (light + dark) / over;
+        w.npp[c] = 0.4 * w.flora[c];
+        w.height[c] = 0.3 * w.flora[c];
+    }
+    if was >= 0.01 && w.grid_flora() < 0.01 {
+        w.event(Kind::Life, 3, None, "The last petals have fallen. Nothing holds the temperature now.".into());
+    }
+}
+
+impl World {
+    fn grid_flora(&self) -> f32 {
+        (0..self.grid.n()).map(|c| self.flora[c] * self.grid.area[c / self.grid.w]).sum()
+    }
+}

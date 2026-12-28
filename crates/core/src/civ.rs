@@ -1,6 +1,6 @@
 //! Peoples, energy, effort, war, plague and the way out.
 
-use crate::life::{CLADES, NCLADES, Realm, SAPIENT};
+use crate::life::{self, CLADES, NCLADES, Realm, SAPIENT};
 use crate::params::P;
 use crate::world::{Kind, World};
 
@@ -33,10 +33,10 @@ pub struct Economy {
 }
 
 const NAMES_A: [&str; 16] = ["Va", "Tor", "Ily", "Kesh", "Mar", "Oru", "Sen", "Bal", "Dra", "Eth", "Quo", "Lum", "Hae", "Nor", "Zi", "Pel"];
-const NAMES_B: [&str; 12] = ["ra", "eth", "min", "dor", "ani", "ush", "or", "ela", "ik", "oma", "yn", "ast"];
+const NAMES_B: [&str; 12] = ["ra", "en", "min", "dor", "ani", "ush", "or", "ela", "ik", "oma", "yn", "ast"];
 const NAMES_C: [&str; 8] = ["", "ia", "gar", "n", "is", "u", "eth", "mar"];
 
-fn new_polity(w: &mut World, home: usize, tech: f32) -> Polity {
+pub fn new_polity(w: &mut World, home: usize, tech: f32) -> Polity {
     let name = format!("{}{}{}", NAMES_A[w.rng.below(16)], NAMES_B[w.rng.below(12)], NAMES_C[w.rng.below(8)]);
     Polity { name, tech, home: home as u32, alive: true, ..Default::default() }
 }
@@ -56,7 +56,7 @@ pub fn capacity(w: &World, c: usize, tech: f32) -> f32 {
     } else {
         if sea { return 0.0 }
         let wet = (w.cl[c][3] / 700.0).min(1.0) + 0.04 * tech / 8.0;
-        wet * (0.15 + 0.85 * w.flora[c].min(1.0)).min(1.0)
+        if w.civ_clade == life::MACHINES { 0.5 } else { wet * (0.15 + 0.85 * w.flora[c].min(1.0)).min(1.0) }
     };
     let i = tech as usize;
     let by_age = [0.0, 0.004, 0.05, 0.12, 0.22, 0.6, 1.4, 2.0, 2.2, 2.2];
@@ -377,18 +377,23 @@ fn secede(w: &mut World, k: usize) {
     w.event(Kind::Civ, 2, Some(c), msg);
 }
 
+/// One warhead's worth of damage around a cell.
+pub fn blast(w: &mut World, c: usize) {
+    for (x, f) in w.grid.disc(c, 0.03) {
+        w.civ[x] *= 1.0 - 0.95 * f.sqrt();
+        w.pop[x] *= 1.0 - 0.7 * f;
+        w.flora[x] *= 1.0 - 0.7 * f;
+        w.haze[x] = 1.0;
+    }
+}
+
 fn nuclear_war(w: &mut World, a: usize, b: usize) {
     let mut hits = 0;
     for _ in 0..4000 {
         let c = w.rng.below(w.grid.n());
         let p = w.polity[c] as usize;
         if (p == a + 1 || p == b + 1) && w.civ[c] > 0.05 {
-            for (x, f) in w.grid.disc(c, 0.03) {
-                w.civ[x] *= 1.0 - 0.95 * f.sqrt();
-                w.pop[x] *= 1.0 - 0.7 * f;
-                w.flora[x] *= 1.0 - 0.7 * f;
-                w.haze[x] = 1.0;
-            }
+            blast(w, c);
             hits += 1;
             if hits > 24 {
                 break;
@@ -431,7 +436,17 @@ fn launch(w: &mut World) {
     if w.ark >= 1.0 {
         w.departed = true;
         w.event(Kind::Civ, 3, None, "The arks have lifted. They leave the planet as a garden, and take its memory with them.".into());
+        // The caretaker machines are left running, and nobody told them to stop.
+        let cities: Vec<usize> = (0..w.grid.n()).filter(|&c| w.civ[c] > 0.0 && w.elev[c] >= w.sea).collect();
         collapse(w);
+        if !cities.is_empty() {
+            for _ in 0..6 {
+                let c = cities[w.rng.below(cities.len())];
+                life::seed_clade(w, life::MACHINES, c, 0.03);
+            }
+            w.best_grade[life::MACHINES as usize] = 1;
+            w.event(Kind::Life, 2, None, "Among the empty cities something still moves. The Wrights are mending themselves.".into());
+        }
         w.flux += 2000.0;
     }
 }

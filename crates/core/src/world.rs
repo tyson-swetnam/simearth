@@ -144,6 +144,8 @@ pub struct World {
     // Life
     pub micro: Vec<f32>,
     pub flora: Vec<f32>,
+    /// Petalworld only: the part of the cover that is pale blooms.
+    pub pale: Vec<f32>,
     pub flora_stage: u8,
     pub flora_progress: f32,
     pub fossil: Vec<f32>,
@@ -236,6 +238,7 @@ impl World {
             ice: vec![0.0; n],
             micro: vec![0.0; n],
             flora: vec![0.0; n],
+            pale: vec![0.0; n],
             flora_stage: 0,
             flora_progress: 0.0,
             fossil: vec![0.0; n],
@@ -327,9 +330,13 @@ impl World {
             climate::step_cpu(self);
         }
         climate::reservoirs(self);
-        chem::step(self, dt);
-        life::step(self);
-        civ::step(self);
+        if self.preset == crate::petal::PRESET {
+            crate::petal::step(self);
+        } else {
+            chem::step(self, dt);
+            life::step(self);
+            civ::step(self);
+        }
         self.works_step();
         self.measure();
         self.income();
@@ -351,6 +358,7 @@ impl World {
                 1 => self.air.o2 += 0.0006,
                 2 => self.air.n2 += 0.004,
                 3 => self.water += 2.5,
+                5 => crate::tools::grove(self, w.cell as usize),
                 _ => self.air.co2 *= 0.965,
             }
             self.works[k].left -= 1.0;
