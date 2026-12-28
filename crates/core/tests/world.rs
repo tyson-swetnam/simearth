@@ -85,7 +85,8 @@ fn damaged_saves_are_refused() {
 fn continents_hold_together() {
     let mut w = create(0, 7, 256);
     for _ in 0..450 {
-        w.tick_with(false);
+        w.begin();
+        w.finish();
         w.events.clear();
     }
     let cont: Vec<usize> = (0..w.grid.n()).filter(|&c| w.thick[c] > geo::CONT && w.grid.cos[c / 256] > 0.3).collect();

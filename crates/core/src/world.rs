@@ -308,11 +308,14 @@ impl World {
 
     /// One tick with the climate solved on the CPU.
     pub fn tick(&mut self) {
-        self.tick_with(true);
+        self.begin();
+        climate::step_cpu(self);
+        self.finish();
     }
 
-    /// One tick. With `solve_climate` false the caller supplies `cl` itself (GPU path).
-    pub fn tick_with(&mut self, solve_climate: bool) {
+    /// The part of a tick before the climate: time, sky and crust. Callers who solve
+    /// the climate elsewhere (the GPU) update `cl` between this and `finish`.
+    pub fn begin(&mut self) {
         let phase = self.phase();
         self.dt = phase.dt();
         let dt = self.dt;
@@ -326,9 +329,11 @@ impl World {
         moon::step(self, dt);
         geo::step(self, dt);
         geo::solve_sea(self);
-        if solve_climate {
-            climate::step_cpu(self);
-        }
+    }
+
+    /// The part of a tick after the climate: ice, chemistry, life and people.
+    pub fn finish(&mut self) {
+        let dt = self.dt;
         climate::reservoirs(self);
         if self.preset == crate::petal::PRESET {
             crate::petal::step(self);
