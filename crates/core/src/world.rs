@@ -59,7 +59,7 @@ impl Phase {
     pub const NAMES: [&str; 5] = ["Forge", "Broth", "Bloom", "Hearth", "Engine"];
     /// Millions of years per tick.
     pub fn dt(self) -> f32 {
-        [2.0, 2.0, 0.25, 20.0e-6, 1.0e-6][self as usize]
+        [2.0, 2.0, 0.5, 20.0e-6, 1.0e-6][self as usize]
     }
 }
 

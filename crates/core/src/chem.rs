@@ -232,7 +232,7 @@ pub fn weathering(w: &mut World) -> (f64, f64) {
     let uptake = w.p[P::Co2Uptake];
     // Carbonic acid does the work, so weathering starves as CO₂ runs out.
     let x = (w.air.co2 / 0.00028).clamp(1e-4, 1e5);
-    let acid = x.powf(0.25) * x / (x + 0.25) * 1.25;
+    let acid = x.powf(0.12) * x / (x + 0.25) * 1.25;
     for c in 0..w.grid.n() {
         let j = c / w.grid.w;
         let t = w.temp(c);
@@ -465,7 +465,7 @@ pub fn evolve_guilds(w: &mut World) {
     ];
     // Generations set the pace of mutation, and warmth sets the pace of generations.
     let warm = crate::bio::arrhenius(w.sea_temp.clamp(0.0, 45.0), 0.65).clamp(0.3, 3.0);
-    let odds = 0.011 * w.p[P::Mutation] * warm * (w.dt / 2.0).sqrt();
+    let odds = 0.0045 * w.p[P::Mutation] * warm * (w.dt / 2.0).sqrt();
     for (k, r) in ready.into_iter().enumerate() {
         if r && !has(k) && w.rng.chance(odds) {
             w.guilds |= 1 << k;

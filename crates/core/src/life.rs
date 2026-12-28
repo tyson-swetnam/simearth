@@ -437,6 +437,10 @@ fn invade(w: &mut World, c: usize, id: u8, grade: u8) {
 }
 
 fn plants_advance(w: &mut World) {
+    // If the land was sterilised, the shore is colonised again sooner or later.
+    if w.flora_stage > 0 && w.stats.flora < 1e-4 && w.stats.micro > 0.02 && w.rng.chance(0.05) {
+        green_the_shore(w);
+    }
     let ready = match w.flora_stage {
         0 => w.guilds & (1 << guild::ALGAE) != 0 && w.air.o2 > 0.01 && w.stats.micro > 0.1 && w.air.co2 > 6e-5,
         1 => w.air.o2 > 0.04 && w.stats.flora_land > 0.05,

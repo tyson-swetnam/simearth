@@ -221,13 +221,13 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
             w.cl.fill([-40.0, -10.0, 0.1, 20.0]);
         }
         _ => {
-            geo::init(&mut w, 0.24);
+            geo::init(&mut w, 0.31);
             w.chem = Chem::young();
             w.magma = 1.0;
             w.core_heat = 2.0;
             w.steam = 1.0;
             w.day_len = 7.0;
-            w.water = w.rng.range(2200.0, 3000.0);
+            w.water = w.rng.range(2000.0, 2700.0);
             w.air = Air { n2: 0.7, o2: 0.0, co2: 1.4, ch4: 0.0, dust: 0.0 };
             w.zonal.fill(1300.0);
             w.cl.fill([1300.0, 1300.0, 5.0, 0.0]);

@@ -334,7 +334,7 @@ fn politics(w: &mut World) {
             {
                 nuclear_war(w, k, f);
             }
-        } else if w.rng.chance(0.012 * pace * (0.3 + 2.0 * unrest + hunger) * (1.7 - 0.7 * ethics).max(0.05)) {
+        } else if w.rng.chance(0.004 * pace * (0.3 + 2.0 * unrest + hunger) * (1.7 - 0.7 * ethics).max(0.05)) {
             // Pick a quarrel with a real neighbour.
             for _ in 0..400 {
                 let c = w.rng.below(w.grid.n());
@@ -405,7 +405,7 @@ fn nuclear_war(w: &mut World, a: usize, b: usize) {
 fn plague(w: &mut World) {
     let med = w.p.effort(P::EfMedicine);
     let pace = ((w.dt * 1e6) / 20.0).clamp(0.05, 1.0);
-    if !w.rng.chance(0.012 * pace * (1.5 - 0.6 * med).max(0.05)) {
+    if !w.rng.chance(0.004 * pace * (1.5 - 0.6 * med).max(0.05)) {
         return;
     }
     for _ in 0..300 {

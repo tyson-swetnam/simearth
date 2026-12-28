@@ -95,7 +95,9 @@ pub fn refresh_elevation(w: &mut World) {
 
 pub fn step(w: &mut World, dt: f32) {
     let heat = (w.core_heat + w.tidal_heat()) * w.p[P::CoreHeat];
-    w.core_heat = (w.core_heat * (-dt * w.p[P::CoreCooling] / 6500.0).exp()).max(0.02);
+    // A hot mantle is runny and sheds heat fast; as it stiffens the loss slows down.
+    let life = if w.core_heat > 0.95 { 2600.0 } else { 9000.0 };
+    w.core_heat = (w.core_heat * (-dt * w.p[P::CoreCooling] / life).exp()).max(0.02);
     for a in w.age.iter_mut() {
         *a += dt;
     }
@@ -103,16 +105,28 @@ pub fn step(w: &mut World, dt: f32) {
     let mut furthest = 0f32;
     let speed = heat.sqrt() * w.p[P::PlateDrift] * dt;
     for p in w.plates.iter_mut() {
-        p.acc = (p.acc + (p.rate * speed).to_radians()).min(1.5 * cell);
+        p.acc = (p.acc + (p.rate * speed).to_radians()).min(2.6 * cell);
         furthest = furthest.max(p.acc);
     }
-    if furthest > 1.1 * cell {
+    if furthest > 2.0 * cell {
         move_plates(w);
         reorganise(w);
         // Erosion must see the crust where it now is.
         refresh_elevation(w);
     }
     volcanoes(w, dt, heat);
+    // Overthick crust cannot hold itself up: ranges spread sideways and their dense
+    // roots drip into the mantle, so high plateaus last tens of millions of years.
+    let sag = (dt / 70.0).min(0.2);
+    // Worn-down continents are rebuilt from below by magma that stalls at their base.
+    let underplate = (dt / 130.0 * heat.sqrt()).min(0.2);
+    for t in w.thick.iter_mut() {
+        if *t > 39.0 {
+            *t -= (*t - 39.0) * sag;
+        } else if *t > CONT && *t < 37.0 {
+            *t += (37.0 - *t) * underplate;
+        }
+    }
     erode(w, dt);
     random_impacts(w, dt);
     refresh_elevation(w);
@@ -123,25 +137,35 @@ pub fn step(w: &mut World, dt: f32) {
 fn move_plates(w: &mut World) {
     let g = &w.grid;
     let n = g.n();
-    let (mut thick, mut age, mut plate) = (w.thick.clone(), w.age.clone(), w.plate.clone());
-    let (mut rock, mut fossil) = (w.rock.clone(), w.fossil.clone());
     let cont_frac: f32 =
         (0..n).filter(|&c| w.thick[c] > CONT).map(|c| g.area[c / g.w]).sum();
     // Arc growth is throttled so continents neither vanish nor swallow the sea.
-    let accretion = ((0.44 - cont_frac) / 0.05).clamp(0.05, 4.0);
+    let accretion = ((0.52 - cont_frac) / 0.05).clamp(0.05, 4.0);
+    // Rounding to whole cells always the same way would shear a continent apart row
+    // by row. One low-discrepancy offset for the whole globe makes the errors cancel.
+    let dither = [0.754_877_67_f64, 0.569_840_3].map(|a| (w.tick as f64 * a).fract() as f32 - 0.5);
+    let source = |d: [f32; 3]| {
+        let lat = d[2].clamp(-1.0, 1.0).asin();
+        let x = (d[1].atan2(d[0]) / std::f32::consts::TAU + 0.5) * g.w as f32 + dither[0];
+        let y = (0.5 - lat / std::f32::consts::PI) * g.h as f32 + dither[1];
+        g.at(x.floor() as isize, y.floor() as isize)
+    };
+    const GAP: u8 = 255;
+    let mut plate = vec![GAP; n];
+    let (mut thick, mut age) = (vec![0f32; n], vec![0f32; n]);
+    let mut from = vec![u32::MAX; n];
     let mut spill: Vec<(usize, f32)> = vec![];
-    let mut fresh = vec![0u8; if w.track_moves { n } else { 0 }];
     for c in 0..n {
-        let polar = g.cos[c / g.w] < 0.2;
-        let mut cand: u16 = 0;
-        if polar {
+        let cos = g.cos[c / g.w];
+        let mut cand: u16 = 1 << w.plate[c];
+        if cos < 0.12 {
             cand = (1u32 << w.plates.len()).wrapping_sub(1) as u16;
         } else {
-            cand |= 1 << w.plate[c];
-            for (i, j) in [(1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2),
-                (1, 1), (-1, 1), (1, -1), (-1, -1), (2, 2), (-2, 2), (2, -2), (-2, -2)]
-            {
-                cand |= 1 << w.plate[g.off(c, i, j)];
+            let wide = (1.0 / cos).ceil() as isize;
+            for r in 1..=3isize {
+                for (i, j) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)] {
+                    cand |= 1 << w.plate[g.off(c, i * r * wide, j * r)];
+                }
             }
         }
         // (plate, thickness, age, source cell) of the plate that ends up on top.
@@ -151,7 +175,7 @@ fn move_plates(w: &mut World) {
                 continue;
             }
             let pl = &w.plates[p];
-            let s = g.cell_of(rotate(g.dir[c], pl.axis, -pl.acc));
+            let s = source(rotate(g.dir[c], pl.axis, -pl.acc));
             if w.plate[s] as usize != p {
                 continue;
             }
@@ -159,17 +183,23 @@ fn move_plates(w: &mut World) {
             top = Some(match top {
                 None => me,
                 Some(o) => {
-                    // Thicker crust overrides; between two sea floors, the younger does.
-                    let me_wins = if me.1.max(o.1) > CONT { me.1 > o.1 } else { me.2 < o.2 };
+                    // Continents ride over sea floor. Between equals the same plate wins
+                    // all along the boundary, or the two would shuffle like cards.
+                    let me_wins = match (me.1 > CONT, o.1 > CONT) {
+                        (true, false) => true,
+                        (false, true) => false,
+                        _ => w.plates[p].rate < w.plates[o.0 as usize].rate,
+                    };
                     let (mut win, lose) = if me_wins { (me, o) } else { (o, me) };
                     if lose.1 > CONT {
                         // Continents collide: crust is stacked into mountains.
                         win.1 += lose.1.min(58.0) * 0.55;
                         w.lava[c] = w.lava[c].max(0.05);
                     } else {
-                        // Subduction: a volcanic arc grows on the overriding plate.
-                        // Arcs mature toward ordinary continental thickness, then stop.
-                        win.1 += (if win.1 > CONT { 1.8 } else { 3.6 }) * accretion * ((44.0 - win.1) / 12.0).clamp(0.0, 1.0);
+                        // Subduction: a volcanic arc grows on the overriding plate. Arcs
+                        // mature toward ordinary continental thickness, then stop.
+                        let room = ((44.0 - win.1) / 12.0).clamp(0.0, 1.0);
+                        win.1 += (if win.1 > CONT { 1.8 } else { 3.6 }) * accretion * room;
                         w.lava[c] = w.lava[c].max(0.45);
                     }
                     if win.1 > 58.0 {
@@ -180,18 +210,33 @@ fn move_plates(w: &mut World) {
                 }
             });
         }
-        let (p, t, a, from) = top.unwrap_or_else(|| {
-            // Nothing slid in here: the sea floor tears open and new crust wells up.
+        if let Some((p, t, a, s)) = top {
+            (plate[c], thick[c], age[c], from[c]) = (p, t, a, s as u32);
+        }
+    }
+    // Gaps. A lone hole is only rounding, so its neighbours close over it; anything
+    // wider is a rift where the sea floor tears open and new crust wells up.
+    let mut fresh = vec![0u8; if w.track_moves { n } else { 0 }];
+    let holes: Vec<usize> = (0..n).filter(|&c| plate[c] == GAP).collect();
+    let fills: Vec<(u8, f32, f32, u32)> = holes.iter().map(|&c| {
+        let nb: Vec<usize> = (0..8).map(|k| g.nb(c, k)).filter(|&k| plate[k] != GAP).collect();
+        let near = nb.iter().copied().max_by(|&a, &b| thick[a].total_cmp(&thick[b]));
+        match near {
+            Some(k) if nb.len() >= 6 => {
+                let mean = |v: &[f32]| nb.iter().map(|&k| v[k]).sum::<f32>() / nb.len() as f32;
+                (plate[k], mean(&thick), mean(&age), from[k])
+            }
+            _ => (w.plate[c], OCEAN_CRUST, 0.0, u32::MAX),
+        }
+    }).collect();
+    for (&c, f) in holes.iter().zip(fills) {
+        (plate[c], thick[c], age[c], from[c]) = f;
+        if f.3 == u32::MAX {
             w.lava[c] = w.lava[c].max(0.25);
             if let Some(f) = fresh.get_mut(c) {
                 *f = 255;
             }
-            (w.plate[c], OCEAN_CRUST, 0.0, usize::MAX)
-        });
-        plate[c] = p;
-        thick[c] = t;
-        age[c] = a;
-        (rock[c], fossil[c]) = if from < n { (w.rock[from], w.fossil[from]) } else { (Rock::Basalt as u8, 0.0) };
+        }
     }
     // Excess from collisions spreads into plateaus behind the range.
     for (c, extra) in spill {
@@ -203,14 +248,29 @@ fn move_plates(w: &mut World) {
             }
         }
     }
+    // Fragments stranded on another plate are welded to it.
+    for _ in 0..2 {
+        let old = plate.clone();
+        for c in 0..n {
+            let mut votes = [0u8; MAX_PLATES + 1];
+            (0..8).for_each(|k| votes[old[g.nb(c, k)] as usize] += 1);
+            if votes[old[c] as usize] <= 3 {
+                let best = (0..votes.len()).max_by_key(|&p| votes[p]).unwrap();
+                if votes[best] >= 5 {
+                    plate[c] = best as u8;
+                }
+            }
+        }
+    }
     if w.track_moves {
         let rot = w.plates.iter().map(|p| [p.axis[0], p.axis[1], p.axis[2], p.acc]).collect();
         w.moves.push(PlateMove { plate: plate.clone(), fresh, rot });
     }
+    let kept = |s: u32| s != u32::MAX;
+    w.rock = from.iter().map(|&s| if kept(s) { w.rock[s as usize] } else { Rock::Basalt as u8 }).collect();
+    w.fossil = from.iter().map(|&s| if kept(s) { w.fossil[s as usize] } else { 0.0 }).collect();
     w.thick = thick;
     w.age = age;
-    w.rock = rock;
-    w.fossil = fossil;
     w.plate = plate;
     for p in w.plates.iter_mut() {
         p.acc = 0.0;
