@@ -95,6 +95,11 @@ impl Sim {
     pub fn height(&self) -> usize { self.w.grid.h }
     pub fn preset(&self) -> u8 { self.w.preset }
     pub fn seed(&self) -> f64 { self.w.seed as f64 }
+    /// Whether the crust is still where it was measured.
+    pub fn surveyed(&self) -> bool {
+        let start = match self.w.preset { 1 => 4.54e9, 2 | 3 => 4.5e9, _ => return false };
+        self.w.year - start < 1.9e6
+    }
     pub fn ticks(&self) -> f64 { self.w.tick as f64 }
 
     pub fn set_lever(&mut self, i: usize, v: f32) { self.w.p.set(i, v) }

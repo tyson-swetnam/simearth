@@ -220,9 +220,41 @@ fn levers_at_their_limits_do_not_break_the_world() {
 fn makers_leave_machines_behind() {
     let mut w = create(1, 2, 256);
     run(&mut w, 30);
-    w.polities[0].tech = 8.0;
     w.ark = 0.9999;
-    run(&mut w, 5);
+    for _ in 0..40 {
+        // Hold one people at the last age until the arks are done, however hungry for power it is.
+        if let Some(p) = w.polities.iter_mut().find(|p| p.alive) {
+            p.tech = 8.0;
+        }
+        if w.departed {
+            break;
+        }
+        run(&mut w, 1);
+    }
+    run(&mut w, 2);
     assert!(w.departed && w.civ_clade == 0);
     assert!(w.clade.contains(&life::MACHINES));
+}
+
+/// Hundreds of millions of years of weathering, burial and brightening sun must leave a
+/// living ocean near neutral, not a bath of soda or acid.
+#[test]
+fn oceans_stay_buffered_through_deep_time() {
+    let mut w = create(1, 7, 256);
+    w.civ.fill(0.0);
+    w.polity.fill(0);
+    w.polities.clear();
+    w.civ_clade = 0;
+    for g in w.grade.iter_mut() {
+        *g = (*g).min(3);
+    }
+    // Impacts and great eruptions may sour the sea for a step or two; drift may not.
+    let mut odd = 0;
+    for _ in 0..500 {
+        w.tick();
+        odd += !(7.4..8.8).contains(&w.chem.ph) as u32;
+        assert!((6.5..9.5).contains(&w.chem.ph), "tick {}: pH {}", w.tick, w.chem.ph);
+    }
+    assert!(odd < 20, "pH was out of range for {odd} of 500 steps");
+    assert!(w.air.o2 > 0.04 && w.air.co2 > 2e-5, "O2 {} CO2 {}", w.air.o2, w.air.co2);
 }

@@ -109,13 +109,6 @@ pub fn create(preset: u8, seed: u64, w: usize) -> World {
             populate(&mut world);
         }
     }
-    if preset == 1 {
-        // Put just enough water in the sea to stand at today's shoreline.
-        let g = &world.grid;
-        let held: f32 = (0..g.n()).map(|c| (-world.elev[c]).max(0.0) * g.area[c / g.w]).sum();
-        world.water = held + world.ice_gel;
-        geo::solve_sea(&mut world);
-    }
     world.measure();
     let opening = match preset {
         0 => "Dust and rock have gathered into a glowing sphere.",
@@ -293,6 +286,12 @@ fn settle(w: &mut World, steps: usize) {
         climate::step_cpu(w);
         w.measure();
         climate::reservoirs(w);
+        if w.preset == 1 {
+            // Just enough water for the sea to stand at today's shoreline.
+            let g = &w.grid;
+            let held: f32 = (0..g.n()).map(|c| (-w.elev[c]).max(0.0) * g.area[c / g.w]).sum();
+            w.water = held + w.ice_gel;
+        }
         geo::solve_sea(w);
     }
 }
@@ -333,11 +332,15 @@ fn populate(w: &mut World) {
         w.flora[c] = life::flora_potential(w, c);
         w.fungi[c] = 0.8 * w.flora[c];
     }
-    equilibrate(w);
-    for _ in 0..25 {
-        life::step(w);
-        w.measure();
+    for _ in 0..5 {
+        for _ in 0..6 {
+            life::step(w);
+            w.measure();
+        }
+        // Plants darken the land and water the air, so the climate must settle with them.
+        settle(w, 30);
     }
+    equilibrate(w);
     if grade == 0 {
         return;
     }

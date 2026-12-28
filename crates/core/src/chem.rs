@@ -262,8 +262,8 @@ pub fn weathering(w: &mut World) -> (f64, f64) {
     (cap(sil / SIL_REF, 9.0), cap(carb / CARB_REF, 5.0))
 }
 /// Calibrated so that the Earth preset, at its start, returns 1 for each.
-const SIL_REF: f64 = 0.734;
-const CARB_REF: f64 = 0.577;
+const SIL_REF: f64 = 1.195;
+const CARB_REF: f64 = 0.379;
 
 pub fn step(w: &mut World, dt: f32) {
     let has = |g: usize| w.guilds & (1 << g) != 0;
@@ -283,7 +283,7 @@ pub fn step(w: &mut World, dt: f32) {
     let co2_0 = atm.max(1e14);
     // Productivity of the living sea and land relative to modern.
     let sea_life = (w.stats.npp_sea / 48.0) as f64;
-    let land_life = (w.stats.npp_land / 56.0).min(2.0) as f64;
+    let land_life = (w.stats.npp_land / 46.0).min(2.0) as f64;
     // Plants slow as they draw CO₂ down toward the compensation point.
     let fert = |mol: f64| {
         let ppm = mol / MOL_PER_BAR * 1e6;
@@ -339,7 +339,11 @@ pub fn step(w: &mut World, dt: f32) {
         // reduction gives it back. This keeps ALK = 2Ca - 2SO4 + const, charge balance.
         let volc_s = 0.15e18 * volc;
         let acid_s = pyrw + volc_s - pyrb;
-        let d_alk = 2.0 * (silw + carbw - carb_b - acid_s);
+        // Reverse weathering: clays that form in alkaline mud take alkalinity and hand back CO₂.
+        let clay = if wet { 6.0e18 * (ph - 8.4).clamp(0.0, 3.0) } else { 0.0 };
+        // Sea water circulating through hot ridges swaps its magnesium for the basalt's calcium.
+        let ridge = 4.0e18 * volc * (1.0 - c.ca / CA_NOW).max(0.0);
+        let d_alk = 2.0 * (silw + carbw - carb_b - acid_s - clay);
         let d_c = degas + org_degas + carbw + oxidw - carb_b - mocb - locb;
         let mut h = left
             .min(lim(c.alk, d_alk, 2e17))
@@ -357,8 +361,8 @@ pub fn step(w: &mut World, dt: f32) {
         atm += (degas + org_degas + oxidw - locb) * h;
         if wet {
             c.dic += (carbw - carb_b - mocb) * h;
-            c.alk = (c.alk + 2.0 * (silw + carbw - carb_b - acid_s) * h).max(1e15);
-            c.ca = (c.ca + (silw + carbw - carb_b + (gypw - gypb)) * h).max(1e16);
+            c.alk = (c.alk + 2.0 * (silw + carbw - carb_b - acid_s - clay) * h).max(1e15);
+            c.ca = (c.ca + (silw + carbw - carb_b + ridge + (gypw - gypb)) * h).max(1e16);
         } else {
             atm += (carbw - mocb) * h;
         }

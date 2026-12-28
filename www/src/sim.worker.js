@@ -58,7 +58,7 @@ function adopt(next, m) {
   owed = 0;
   waiting = false;
   flowDirty = true;
-  post({ t: 'planet', width: sim.width(), height: sim.height(), preset: sim.preset(), seed: sim.seed(), ticks: sim.ticks(), tag: m.tag });
+  post({ t: 'planet', width: sim.width(), height: sim.height(), preset: sim.preset(), seed: sim.seed(), ticks: sim.ticks(), surveyed: sim.surveyed(), tag: m.tag });
 }
 
 const handlers = {

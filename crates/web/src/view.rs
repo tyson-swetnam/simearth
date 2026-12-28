@@ -314,7 +314,9 @@ impl View {
 
     /// Measured heights (4096×2048, metres/8, delta coded; see tools/bake_topography.py).
     /// What the simulation's own grid misses becomes the fine relief.
-    pub fn set_topography(&mut self, raw: &[u8]) -> Result<(), String> {
+    /// `fresh` compares against the simulated ground; otherwise only against the survey's own
+    /// broad shape, so that land a player has moved stays moved.
+    pub fn set_topography(&mut self, raw: &[u8], fresh: bool) -> Result<(), String> {
         const W: usize = 4096;
         const H: usize = 2048;
         if raw.len() != W * H * 2 {
@@ -333,8 +335,18 @@ impl View {
                 out[j / k * dw + i / k] += v as f32 * 8.0 / (k * k) as f32;
             }
         }
-        let sea = self.env[0];
         let (w, h) = (p.w as usize, p.h as usize);
+        let mut sea = self.env[0];
+        let mut broad = vec![];
+        if !fresh {
+            sea = 0.0;
+            broad = vec![0f32; w * h];
+            let f = dw / w;
+            for (i, v) in out.iter().enumerate() {
+                broad[i / dw / f * w + i % dw / f] += v / (f * f) as f32;
+            }
+        }
+        let base = if fresh { &p.elev } else { &broad };
         for j in 0..dh {
             let y = (j as f32 + 0.5) / dh as f32 * h as f32 - 0.5;
             let (wy, jy) = (spline(y.rem_euclid(1.0)), y.floor() as i32);
@@ -345,7 +357,7 @@ impl View {
                 for (b, wb) in wy.iter().enumerate() {
                     let r = (jy - 1 + b as i32).clamp(0, h as i32 - 1) as usize * w;
                     for (a, wa) in wx.iter().enumerate() {
-                        s += wa * wb * p.elev[r + (ix - 1 + a as i32).rem_euclid(w as i32) as usize];
+                        s += wa * wb * base[r + (ix - 1 + a as i32).rem_euclid(w as i32) as usize];
                     }
                 }
                 out[j * dw + i] -= s + sea;

@@ -1,0 +1,695 @@
+import './style.css';
+import init, { View, projections } from '../pkg/tellurion_web.js';
+import { h, icon, short, pct, people, date, step } from './dom.js';
+import { Store } from './store.js';
+import { levers, reports, history, log } from './panels.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('planet');
+const marks = $('marks');
+const store = new Store();
+const FLOWS = [['No flow lines', 0], ['Winds', 0.045], ['Ocean currents', 0.13], ['Plate motion', 0.05]];
+const SPEEDS = [['Slow', 2], ['Steady', 8], ['Fast', 30], ['Flat out', Infinity]];
+const TOOL_GROUPS = [['look', 'Look'], ['ground', 'Ground'], ['sky', 'Sky'], ['life', 'Life'], ['people', 'Peoples'], ['works', 'Works']];
+const AUTOSAVE_MS = 120e3;
+
+const saved = JSON.parse(localStorage.getItem('tellurion') ?? '{}');
+const prefs = Object.assign({ projection: 0, flow: 1, graticule: true, clouds: true, night: false, turning: false, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto' }, saved);
+const keep = () => localStorage.setItem('tellurion', JSON.stringify(prefs));
+
+let cat = null;
+let view = null;
+let stats = null;
+let place = null; // { lon, lat, data }
+let tool = 0;
+let group = null;
+let clade = 1;
+let radius = 0.07;
+let layer = 0;
+let speed = 1;
+let playing = false;
+let grabbed = null; // first end of a relocation
+let shown = null; // planet message for what is on screen
+let pending = null; // what to do once the next planet arrives
+let first = false;
+let surveyed = false;
+let track = [];
+let pings = [];
+let pointer = null;
+let ratio = 1;
+let panel = null;
+let lastSave = { at: 0, tick: 0 };
+let asks = 0;
+const replies = new Map();
+const ui = {};
+
+const worker = new Worker(new URL('./sim.worker.js', import.meta.url), { type: 'module' });
+const send = (m, move) => worker.postMessage(m, move ?? []);
+const ask = (m) => new Promise((done) => { m.id = ++asks; replies.set(m.id, done); send(m); });
+
+// ---------- messages from the simulation ----------
+const on = {
+  catalogue(m) { cat = m.data; ui.catalogue?.(); },
+  planet(m) {
+    shown = m;
+    first = true;
+    surveyed = m.surveyed;
+    view.set_planet(m.width, m.height, prefs.detail, m.seed, m.preset === 6);
+    track = [];
+    pings = [];
+    place = null;
+    grabbed = null;
+    $('place').hidden = true;
+  },
+  async frame(m) {
+    try {
+      view.upload(m.ground, m.skin, m.env);
+      for (const x of m.moves) view.apply_move(x.rot, x.map);
+      if (m.overlay && m.layer === layer) view.upload_overlay(m.overlay, !!cat.layers[layer].classes, 0.85);
+      if (m.flow && m.flowKind === prefs.flow) view.set_flow(m.flow, FLOWS[m.flowKind][1]);
+    } finally {
+      send({ t: 'ack' });
+    }
+    stats = m.stats;
+    if (first) {
+      first = false;
+      const p = pending ?? {};
+      pending = null;
+      store.startWorld(stats, p.from);
+      buildPanels();
+      if (p.from) store.history(['temp']).then((rows) => { track = rows.map((r) => ({ tick: r.tick, year: r.year, phase: r.phase, temp: r.v0 })).concat(track); }).catch(() => {});
+      lastSave = { at: performance.now(), tick: stats.tick };
+      if (cat.presets[stats.preset].real && surveyed) topography(cat.presets[stats.preset].key, !p.from, shown);
+    }
+    store.record(stats);
+    const prev = track.at(-1);
+    if (!prev || stats.tick > prev.tick) track.push({ tick: stats.tick, year: stats.year, phase: stats.phase, temp: stats.temp });
+    if (track.length > 4000) track = track.filter((_, i) => i % 2 === 0 || i === track.length - 1);
+    for (const e of m.events) {
+      store.event(e, stats.phase);
+      if (e.level >= 3) toast(e.text, 'big');
+      else if (e.kind === 3 && e.level === 2) toast(e.text);
+      if (Number.isFinite(e.lon) && e.level >= 2) pings.push({ lon: e.lon, lat: e.lat, at: performance.now(), hue: ['#ff9b5e', '#8fd694', '#ffd76e', '#cfe6ff'][e.kind] });
+    }
+    ui.tickMs = m.tickMs;
+    ui.gpu = m.gpu;
+    ui.dirty = true;
+    if (playing && performance.now() - lastSave.at > AUTOSAVE_MS && stats.tick > lastSave.tick) save('auto');
+  },
+  place(m) { replies.get(m.id)?.(m.data); replies.delete(m.id); },
+  saved(m) { replies.get(m.id)?.(m); replies.delete(m.id); },
+  biomes(m) { ui.biomes = m.data; if (panel === 'report') drawPanel(true); },
+  applied(m) { pings.push({ lon: m.lon, lat: m.lat, at: performance.now(), hue: '#ffe9b0' }); if (place) look(place.lon, place.lat); },
+  refused(m) { toast(m.text, 'bad'); },
+  toast(m) { toast(m.text); },
+  failed(m) { toast(`That save could not be opened: ${m.text}`, 'bad'); pending = null; },
+  crash(m) { setPlaying(false); toast(`Something went wrong in the simulation: ${m.text}`, 'bad', 15000); },
+};
+worker.onmessage = (e) => on[e.data.t]?.(e.data);
+worker.onerror = (e) => on.crash({ text: e.message });
+
+async function topography(key, fresh, forPlanet) {
+  try {
+    const r = await fetch(`${import.meta.env.BASE_URL}planets/${key}.topo`);
+    if (!r.ok) throw new Error(r.status);
+    const raw = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    if (forPlanet === shown) view.set_topography(raw, fresh);
+  } catch (e) {
+    toast('The surveyed relief did not load, so fine detail is invented.', '');
+    console.warn(e);
+  }
+}
+
+// ---------- toasts ----------
+function toast(text, cls = '', ms = cls === 'big' ? 7000 : 4500) {
+  const box = $('toasts');
+  if ([...box.children].some((c) => c.textContent === text)) return;
+  const t = h('div', { className: `toast ${cls}` }, text);
+  box.append(t);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => t.remove(), ms);
+}
+
+// ---------- starting, saving, loading ----------
+function setPlaying(v) {
+  playing = v;
+  send({ t: 'rate', rate: v ? SPEEDS[speed][1] : 0 });
+  ui.play?.replaceChildren(icon(v ? 'pause' : 'play'));
+  ui.play?.setAttribute('aria-label', v ? 'Pause' : 'Play');
+}
+const wantsGpu = (width) => prefs.gpu === 'on' || (prefs.gpu === 'auto' && width >= 512);
+function setLayer(i) {
+  layer = i;
+  if (!i) view.upload_overlay(new Uint8Array(), false, 0);
+  send({ t: 'layer', i });
+  legend();
+}
+async function begin(preset, seed, width) {
+  if (stats && stats.tick > lastSave.tick) await save('auto');
+  $('dialog').close();
+  pending = {};
+  send({ t: 'new', preset, seed, width, gpu: wantsGpu(width) });
+  send({ t: 'flow', kind: prefs.flow });
+  setLayer(preset === 6 ? 0 : layer === 26 ? 0 : layer);
+  view.fly_to(preset === 2 ? -100 : 10, 18, 1);
+  setPlaying(true);
+}
+async function save(kind, label = '') {
+  lastSave = { at: performance.now(), tick: stats?.tick ?? 0 };
+  const m = await ask({ t: 'save' });
+  if (kind === 'file') {
+    download(m.bytes, `${m.stats.name.replace(/[^\w-]+/g, '-')}-${m.stats.tick}.tellurion`);
+    return;
+  }
+  try {
+    await store.checkpoint(kind, label, m.bytes, m.stats);
+    if (kind === 'manual') toast('Saved.');
+  } catch (e) {
+    if (kind === 'manual') toast(`The save failed: ${e.message ?? e}`, 'bad');
+    console.warn(e);
+  }
+}
+async function open(bytes, from) {
+  if (stats && stats.tick > lastSave.tick) await save('auto');
+  pending = { from };
+  setPlaying(false);
+  send({ t: 'load', bytes, gpu: prefs.gpu === 'on' }, [bytes.buffer]);
+  send({ t: 'flow', kind: prefs.flow });
+  $('dialog').close();
+}
+function download(bytes, name) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([bytes])), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function pickFile() {
+  const f = h('input', { type: 'file', accept: '.tellurion' });
+  f.onchange = async () => f.files[0] && open(new Uint8Array(await f.files[0].arrayBuffer()), null);
+  f.click();
+}
+
+// ---------- dialogs ----------
+function dialog(...kids) {
+  const d = $('dialog');
+  d.replaceChildren(...kids);
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+}
+$('dialog').addEventListener('cancel', (e) => { if (!stats) e.preventDefault(); });
+const closer = () => (stats ? h('button.icon', { 'aria-label': 'Close', onclick: () => $('dialog').close() }, icon('close')) : null);
+
+async function newWorld() {
+  let pick = 0;
+  const seed = h('input', { type: 'number', min: 1, max: 999999, value: 1 + Math.floor(Math.random() * 99999) });
+  const grid = select([[256, '256 × 128 (quick)'], [512, '512 × 256'], [1024, '1024 × 512 (heavy)']], prefs.grid, (v) => { prefs.grid = +v; keep(); });
+  const detail = select([1024, 2048, 4096].filter((d) => d <= view.max_detail()).map((d) => [d, `${d} × ${d / 2}`]), prefs.detail, (v) => { prefs.detail = +v; keep(); });
+  const cards = cat.presets.map((p, i) => h('button.card', { 'aria-pressed': i === pick, onclick: () => { pick = i; cards.forEach((c, k) => c.setAttribute('aria-pressed', k === i)); }, ondblclick: () => go() },
+    h('img', { src: `${import.meta.env.BASE_URL}worlds/${p.key}.webp`, alt: '' }), h('h3', p.name), h('small', p.tag), h('p', p.blurb), h('p.aim', p.goal)));
+  const go = () => begin(pick, Math.max(1, +seed.value || 1), prefs.grid);
+  const recent = h('section', { hidden: true });
+  dialog(h('header', h('div', h('h2.brand', 'Tellurion'), h('p.dim', 'A planet to raise, from magma to machines.')), closer()),
+    recent,
+    h('section', h('h3', { style: { 'margin-bottom': '9px' } }, 'Choose a world'), h('div.worlds', cards),
+      h('div.options', h('label.field', h('small', 'Seed'), seed), h('label.field', h('small', 'Simulation grid'), grid), h('label.field', h('small', 'Surface detail'), detail), h('button.primary', { onclick: go }, 'Begin'))));
+  if (stats) return;
+  await opened;
+  const s = await store.saves().catch(() => []);
+  if (!s.length) return;
+  const latest = s[0];
+  recent.hidden = false;
+  recent.append(h('div.row', h('button.primary', { onclick: () => load(latest) }, `Continue ${JSON.parse(latest.summary).name}`),
+    h('span.dim', `${date(latest.year, JSON.parse(latest.summary).phase)}, saved ${ago(latest.created)}`), h('button', { onclick: saves }, 'All saves')));
+}
+const ago = (ms) => {
+  const s = (Date.now() - ms) / 1000;
+  return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} minutes ago` : s < 129600 ? `${Math.round(s / 3600)} hours ago` : `${Math.round(s / 86400)} days ago`;
+};
+async function load(row) {
+  try {
+    const r = await store.restore(row.id);
+    await open(r.bytes, { world: r.world, tick: r.tick });
+  } catch (e) {
+    toast(`That save could not be opened: ${e.message ?? e}`, 'bad');
+  }
+}
+const MODES = { lake: 'Saves and history live in a DuckLake inside this browser.', file: '', memory: '', none: '', opening: 'Opening the save lake…' };
+async function saves() {
+  await opened;
+  const list = h('ul.saves');
+  const snaps = h('ul');
+  const label = h('input', { type: 'text', placeholder: 'Name this moment', maxLength: 60 });
+  const draw = async () => {
+    const rows = await store.saves().catch(() => []);
+    list.replaceChildren(...(rows.length ? rows.map((r) => {
+      const s = JSON.parse(r.summary);
+      return h('li', h('div', h('b', r.label || `${s.name}, ${date(r.year, s.phase)}`), h('br'),
+        h('small', [r.label && `${s.name}, ${date(r.year, s.phase)}`, `${s.temp.toFixed(1)} °C`, s.people > 0 && `${people(s.people)} people`, r.kind === 'auto' && 'autosave', r.parent && `branched at tick ${short(r.fork_tick)}`, ago(r.created), `${short(r.bytes / 1e6, 2)} MB`].filter(Boolean).join(' · '))),
+      h('button', { onclick: () => load(r) }, 'Open'), h('button.icon', { 'aria-label': 'Delete this save', onclick: async () => { await store.remove(r.id); draw(); } }, icon('close')));
+    }) : [h('li.empty', 'No saves yet.')]));
+    const sn = await store.snapshots().catch(() => []);
+    snaps.replaceChildren(...sn.map((x) => h('li', h('small', `#${x.snapshot_id} · ${ago(x.at)} · `), x.commit_message ?? '')));
+    snaps.parentElement.hidden = !sn.length;
+  };
+  dialog(h('header', h('div', h('h2', 'Saves'), h('p.dim', MODES[store.mode] || store.note)), closer()),
+    stats && h('div.row', label, h('button.primary', { onclick: async () => { await save('manual', label.value.trim()); label.value = ''; draw(); } }, 'Save now')),
+    h('section', list),
+    h('p.dim', 'Opening a save starts a new branch. The history of the old one stays as it was.'),
+    h('section.row', stats && h('button', { onclick: () => save('file') }, 'Export this planet'), h('button', { onclick: pickFile }, 'Import a planet'),
+      h('button', { onclick: async () => { try { download(await store.export(), 'tellurion-history.duckdb'); } catch (e) { toast(`Export failed: ${e.message ?? e}`, 'bad'); } } }, 'Export history (DuckDB)')),
+    h('details', h('summary', 'Latest DuckLake snapshots'), snaps));
+  draw();
+}
+function help() {
+  const keys = [['Drag', 'Turn the planet'], ['Scroll, pinch, + −', 'Zoom'], ['Right-drag', 'Tilt and turn'], ['Shift-drag', 'Turn while a brush is chosen'], ['Space', 'Pause or play'], ['1 to 4', 'Speed'], ['.', 'One step'], ['Esc', 'Put the tool down'], ['P', 'Next projection'], ['S', 'Saves']];
+  dialog(h('header', h('h2', 'How this works'), closer()),
+    h('p', 'You spend Flux, the energy a planet can spare. It refills as the world warms, lives and learns. Tools on the left spend it. Levers on the right cost nothing, but the climate, oceans, rocks and living things all answer to each other, so expect side effects.'),
+    h('section', h('h3', 'Controls'), h('div.keys', { style: { 'margin-top': '8px' } }, keys.flatMap(([k, d]) => [h('kbd', k), h('span', d)]))),
+    h('section', h('h3', 'Display'), h('div.row', { style: { 'margin-top': '8px' } },
+      h('label.field', h('small', 'Climate on the graphics card'), select([['auto', 'For large grids'], ['on', 'Always'], ['off', 'Never']], prefs.gpu, (v) => { prefs.gpu = v; keep(); if (shown) send({ t: 'gpu', on: wantsGpu(shown.width) }); })),
+      h('small', `Drawing with ${view.adapter() || 'WebGPU'}. ${ui.tickMs ? `A step takes ${short(ui.tickMs, 2)} ms, climate on the ${ui.gpu ? 'graphics card' : 'processor'}.` : ''}`))));
+}
+function select(options, value, change) {
+  const s = h('select', options.map(([v, l]) => h('option', { value: v }, l)));
+  s.value = value;
+  s.onchange = () => change(s.value);
+  return s;
+}
+
+// ---------- frame of the interface ----------
+function build() {
+  ui.name = h('input', { 'aria-label': 'Planet name', maxLength: 40, spellcheck: false, onchange: () => { send({ t: 'name', name: ui.name.value }); ui.name.blur(); } });
+  ui.date = h('span.date');
+  ui.phase = h('small');
+  ui.play = h('button.icon', { onclick: () => setPlaying(!playing) });
+  ui.speed = SPEEDS.map(([n], i) => h('button', { onclick: () => { speed = i; setPlaying(true); drawSpeed(); } }, n));
+  const drawSpeed = () => ui.speed.forEach((b, i) => b.setAttribute('aria-pressed', i === speed));
+  ui.drawSpeed = drawSpeed;
+  ui.flux = h('b');
+  ui.income = h('small');
+  ui.goal = h('small');
+  ui.goalBar = h('div');
+  $('top').append(
+    h('div.pod.world', ui.name, h('div', ui.date, ui.phase)),
+    h('div.pod', ui.play, h('button.icon', { 'aria-label': 'One step', onclick: () => { setPlaying(false); send({ t: 'step', n: 1 }); } }, icon('step')), ui.speed),
+    h('div.pod', h('div.flux', { title: 'Energy for tools' }, h('small', 'Flux'), h('span', ui.flux, ' ', ui.income))),
+    h('div.pod.goal', { title: 'The goal of this world' }, ui.goal, h('div.meter', ui.goalBar)),
+    h('div.pod', h('button.icon', { 'aria-label': 'New world', title: 'New world', onclick: newWorld }, icon('planet')), h('button.icon', { 'aria-label': 'Saves', title: 'Saves', onclick: saves }, icon('save')), h('button.icon', { 'aria-label': 'Help and settings', title: 'Help and settings', onclick: help }, icon('help'))));
+  drawSpeed();
+  setPlaying(false);
+
+  ui.rail = TOOL_GROUPS.map(([g, name]) => h('button', { onclick: () => (g === 'look' ? choose(0) : flyout(group === g ? null : g)) }, icon(g), name));
+  $('rail').append(...ui.rail);
+
+  const panels = [['levers', 'Levers'], ['report', 'Report'], ['history', 'History'], ['log', 'Log']];
+  ui.tabs = panels.map(([k, n]) => h('button', { onclick: () => { panel = panel === k ? null : k; drawPanel(); } }, icon(k), n));
+  ui.panelKeys = panels.map((p) => p[0]);
+  $('tabs').append(...ui.tabs);
+
+  const groups = [...new Set(cat.layers.map((l) => l.group))];
+  ui.layer = h('select', { 'aria-label': 'Map layer', onchange: () => setLayer(+ui.layer.value) },
+    groups.map((g) => h('optgroup', { label: g }, cat.layers.map((l, i) => (l.group === g ? h('option', { value: i }, l.label) : null)))));
+  ui.legend = h('div', { style: { display: 'grid', gap: '6px' } });
+  const toggle = (key, name) => h('button.chip', { 'aria-pressed': prefs[key], onclick: (e) => { prefs[key] = !prefs[key]; e.currentTarget.setAttribute('aria-pressed', prefs[key]); keep(); options(); } }, name);
+  ui.projection = select(projections().map((n, i) => [i, n]), prefs.projection, (v) => { prefs.projection = +v; keep(); view.set_projection(+v); });
+  ui.projection.setAttribute('aria-label', 'Projection');
+  const flow = select(FLOWS.map(([n], i) => [i, n]), prefs.flow, (v) => { prefs.flow = +v; keep(); view.set_flow(new Float32Array(), 0); send({ t: 'flow', kind: +v }); });
+  flow.setAttribute('aria-label', 'Flow lines');
+  $('view').append(
+    h('div.pod.legend-pod', ui.layer, ui.legend),
+    h('div.pod', { style: { 'flex-wrap': 'wrap' } }, ui.projection, flow, toggle('graticule', 'Meridians'), toggle('clouds', 'Clouds'), toggle('night', 'Day and night'), toggle('turning', 'Turning'), toggle('labels', 'Names')),
+    h('div.pod', h('button.icon', { 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, icon('minus')), h('button.icon', { 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, icon('plus')), h('button.icon', { 'aria-label': 'Tilt', title: 'Tilt', onclick: () => view.tilt(view.tilt_now() > 0.9 ? -2 : 0.35) }, icon('tilt'))));
+  ui.stripes = h('canvas');
+  ui.span = h('div');
+  $('ribbon').append(ui.stripes, ui.span);
+  ui.stripes.onpointermove = (e) => {
+    const r = track[Math.floor(e.offsetX / ui.stripes.clientWidth * track.length)];
+    ui.stripes.title = r ? `${date(r.year, r.phase)}: ${r.temp.toFixed(1)} °C` : '';
+  };
+  legend();
+  options();
+  choose(0);
+}
+function options() {
+  view.set_options(prefs.graticule, prefs.clouds, prefs.night, prefs.turning);
+}
+function legend() {
+  const l = cat.layers[layer];
+  ui.layer.value = layer;
+  ui.legend.replaceChildren(h('small', l.help));
+  if (l.stops) {
+    ui.legend.append(h('div.ramp', { style: { background: `linear-gradient(90deg, ${l.stops.join(',')})` } }),
+      h('div.scale', h('span', short(l.lo)), h('span', `${l.unit}${l.log ? ', log scale' : ''}`), h('span', short(l.hi))));
+  } else if (l.classes?.length) ui.legend.append(h('div.classes', l.classes.map(([n, c]) => h('span', h('i', { style: { background: c } }), n))));
+}
+
+// ---------- tools ----------
+function choose(i) {
+  tool = i;
+  grabbed = null;
+  const t = cat.tools[i];
+  canvas.classList.toggle('aim', i !== 0);
+  if (!t.brush) view.set_brush(0, 0, 0);
+  ui.rail.forEach((b, k) => b.setAttribute('aria-pressed', TOOL_GROUPS[k][0] === (i ? t.group : 'look')));
+  if (i === 0) flyout(null);
+}
+function flyout(g) {
+  group = g;
+  const box = $('flyout');
+  box.hidden = !g;
+  ui.rail.forEach((b, k) => b.setAttribute('aria-expanded', TOOL_GROUPS[k][0] === g));
+  if (!g) return;
+  $('place').hidden = true;
+  const list = cat.tools.map((t, i) => {
+    if (t.group !== g) return null;
+    const b = h('button.tool', { 'aria-pressed': i === tool, title: t.help, onclick: () => {
+      if (t.global) { send({ t: 'apply', tool: i, lon: 0, lat: 0, radius, arg: 0 }); return; }
+      choose(tool === i ? 0 : i);
+      if (tool) flyout(g);
+    } }, h('b', t.label), h('span.cost', short(t.cost)), h('small', t.help));
+    b.dataset.cost = t.cost;
+    return b;
+  });
+  const sel = cat.tools[tool];
+  const kids = [...list];
+  if (sel.group === g && sel.brush) {
+    const out = h('span', `${Math.round(radius * 6371)} km`);
+    kids.push(h('label.field', h('span', 'Brush radius ', out), h('input', { type: 'range', min: 0.02, max: 0.35, step: 0.005, value: radius, oninput: (e) => { radius = +e.target.value; out.textContent = `${Math.round(radius * 6371)} km`; } })));
+  }
+  if (sel.group === g && (sel.key === 'seed' || sel.key === 'settle')) {
+    const s = select(cat.clades.map((c, i) => [i, c.name]).slice(1), clade, (v) => { clade = +v; note.textContent = about(); });
+    const about = () => { const c = cat.clades[clade]; return `${c.blurb}. ${c.sea ? 'Sea' : 'Land'}, best near ${c.topt} °C, needs ${pct(c.o2, 1)} oxygen.`; };
+    const note = h('small', about());
+    kids.push(h('label.field', h('span', 'Clade'), s, note));
+  }
+  if (sel.group === g && sel.key === 'move') kids.push(h('small', 'Click what to move, then where it should go.'));
+  box.replaceChildren(...kids.filter(Boolean));
+  drawCosts();
+}
+const drawCosts = () => { for (const b of $('flyout').querySelectorAll('.tool')) b.classList.toggle('poor', stats && +b.dataset.cost > stats.flux); };
+function act(lon, lat) {
+  const t = cat.tools[tool];
+  if (tool === 0) { look(lon, lat); return; }
+  if (t.key === 'move') {
+    if (!grabbed) { grabbed = [lon, lat]; toast('Now click where it should go.'); return; }
+    send({ t: 'relocate', tool, from: grabbed, to: [lon, lat] });
+    grabbed = null;
+    return;
+  }
+  send({ t: 'apply', tool, lon, lat, radius, arg: clade });
+}
+
+// ---------- inspecting a place ----------
+async function look(lon, lat) {
+  place = { lon, lat, at: performance.now() };
+  const data = await ask({ t: 'inspect', lon, lat });
+  if (!place || place.lon !== lon || place.lat !== lat) return;
+  place.data = data;
+  drawPlace();
+}
+const facts = (rows) => h('dl.facts', rows.filter(Boolean).map(([k, v, t]) => h('div', { title: t }, h('dt', k), h('dd', v))));
+const mass = (kg) => (kg >= 1000 ? `${short(kg / 1000)} t` : kg >= 1 ? `${short(kg)} kg` : kg >= 1e-3 ? `${short(kg * 1e3)} g` : `${short(kg * 1e6)} mg`);
+const watts = (w) => (w >= 1000 ? `${short(w / 1000)} kW` : w >= 1 ? `${short(w)} W` : w >= 1e-3 ? `${short(w * 1e3)} mW` : `${short(w * 1e6)} µW`);
+function drawPlace() {
+  const d = place.data;
+  const box = $('place');
+  if (group) return;
+  box.hidden = false;
+  const deg = (v, a, b) => `${Math.abs(v).toFixed(1)}° ${v >= 0 ? a : b}`;
+  box.replaceChildren(
+    h('header', h('div', h('h3', d.biome), h('small', `${deg(d.lat, 'N', 'S')}, ${deg(d.lon, 'E', 'W')}`)), h('button.icon', { 'aria-label': 'Close', onclick: () => { place = null; box.hidden = true; } }, icon('close'))),
+    h('section', facts([
+      [d.sea ? 'Depth' : 'Height', `${short(Math.abs(Math.round(d.elev)))} m`], ['Temperature', `${d.temp.toFixed(1)} °C`], d.sea ? ['Water', `${d.seaTemp.toFixed(1)} °C`] : ['Rain', `${short(Math.round(d.rain))} mm/yr`],
+      ['Sunlight', `${Math.round(d.sun)} W/m²`], d.ice > 1 && ['Ice', `${short(Math.round(d.ice))} m thick`],
+      ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
+      !d.sea && d.weath > 0 && ['Weathering', `×${short(d.weath)} the mean`], d.haze > 0.01 && ['Pollution', pct(Math.min(1, d.haze))], d.fossil > 0.05 && ['Coal and oil', pct(Math.min(1, d.fossil))],
+    ])),
+    d.canopyMax !== undefined && h('section', h('h3', 'Plants'), facts([
+      ['Cover', pct(d.flora)], ['Canopy', `${short(d.canopy, 2)} m`], ['Tallest it could be', `${short(d.canopyMax, 2)} m`, 'Where sap flow through the xylem, scaling as the fourth power of vessel width, can no longer feed the leaves'],
+      ['Held back by', d.limit || 'nothing much'], ['Fungi', pct(d.fungi)],
+    ])),
+    d.clade && h('section', h('h3', d.clade), h('p.dim', `${d.cladeBlurb}. ${d.grade}.`), facts([
+      ['Body', mass(d.mass)], ['Burns', watts(d.watts), 'Metabolic rate rises with the three-quarter power of body mass'], ['Generation', d.generation < 1 ? `${short(d.generation * 12, 2)} months` : `${short(d.generation, 2)} years`],
+      ['Density', d.density < 1 ? `1 per ${short(1 / Math.max(d.density, 1e-9), 2)} km²` : `${short(d.density, 2)} per km²`],
+    ])),
+    d.nation && h('section', h('h3', d.nation), facts([['Age', d.age], ['Living here', people(d.people)]])));
+}
+
+// ---------- drawer ----------
+function buildPanels() {
+  ui.levers = levers(cat, (i) => stats.levers[i], (i, v, done) => { send({ t: 'lever', i, v }); if (done) store.lever(stats.tick, cat.levers[i].key, v); });
+  ui.history = history(store);
+  ui.log = log(store, go);
+  drawPanel();
+}
+const go = (lon, lat) => { view.fly_to(lon, lat, Math.max(view.zoom(), 3)); pings.push({ lon, lat, at: performance.now(), hue: '#ffe9b0' }); };
+function drawPanel(keepScroll = false) {
+  const box = $('drawer');
+  ui.tabs.forEach((b, i) => b.setAttribute('aria-pressed', ui.panelKeys[i] === panel));
+  box.hidden = !panel || !stats;
+  if (box.hidden) return;
+  const top = keepScroll ? box.scrollTop : 0;
+  if (panel === 'levers') { box.replaceChildren(ui.levers.root); ui.levers.update(stats); }
+  if (panel === 'report') { if (!keepScroll) send({ t: 'biomes' }); box.replaceChildren(reports(cat, stats, ui.biomes, go)); }
+  if (panel === 'history') { ui.history.tick(stats.tick); box.replaceChildren(ui.history.root); ui.history.draw(); }
+  if (panel === 'log') { box.replaceChildren(ui.log.root); ui.log.draw(); }
+  box.scrollTop = top;
+}
+
+// ---------- slow refresh of words and numbers ----------
+let beat = 0;
+setInterval(() => {
+  if (!stats || !ui.dirty) return;
+  ui.dirty = false;
+  beat++;
+  if (document.activeElement !== ui.name) ui.name.value = stats.name;
+  ui.date.textContent = date(stats.year, stats.phase);
+  ui.phase.textContent = `${cat.phases[stats.phase]} age, ${step(stats.dt)} a step`;
+  ui.flux.textContent = short(Math.floor(stats.flux));
+  ui.income.textContent = `+${short(stats.income, 2)}`;
+  ui.goal.textContent = stats.won ? `Done: ${stats.goal}` : stats.goal;
+  ui.goalBar.style.width = `${Math.min(1, stats.won ? 1 : stats.done) * 100}%`;
+  drawCosts();
+  ribbon();
+  if (panel === 'levers') ui.levers.update(stats);
+  if (beat % 4 === 0 && panel === 'report' && !$('drawer').matches(':focus-within')) { send({ t: 'biomes' }); }
+  if (beat % 12 === 0 && playing && !$('drawer').querySelector('.tip:not([hidden]), textarea:focus')) {
+    if (panel === 'history') { ui.history.tick(stats.tick); ui.history.draw(); }
+    if (panel === 'log') ui.log.draw();
+  }
+  if (place && !$('place').hidden && performance.now() - place.at > 900) look(place.lon, place.lat);
+}, 250);
+
+const rgb = (s) => s.match(/\d+/g).map(Number);
+function ribbon() {
+  const c = ui.stripes;
+  const w = (c.width = Math.max(1, Math.round(c.clientWidth * ratio)));
+  const hgt = (c.height = Math.round(26 * ratio));
+  const g = c.getContext('2d');
+  if (!track.length) return;
+  const cool = track.filter((t) => t.temp < 200);
+  const temps = (cool.length ? cool : track).map((t) => t.temp);
+  const lo = Math.min(...temps);
+  const hi = Math.max(...temps);
+  const mid = (lo + hi) / 2;
+  const half = Math.max(1.5, (hi - lo) / 2);
+  const stops = cat.layers[7].stops.map(rgb);
+  for (let x = 0; x < w; x++) {
+    const t = track[Math.floor((x / w) * track.length)];
+    const f = Math.min(0.9999, Math.max(0, (t.temp - mid) / half / 2 + 0.5)) * (stops.length - 1);
+    const [a, b] = [stops[Math.floor(f)], stops[Math.floor(f) + 1]];
+    g.fillStyle = `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * (f % 1))).join(' ')})`;
+    g.fillRect(x, 0, 1, hgt);
+  }
+  g.fillStyle = '#101216';
+  for (let i = 1; i < track.length; i++) if (track[i].phase !== track[i - 1].phase) g.fillRect((i / track.length) * w - ratio, 0, 2 * ratio, hgt);
+  ui.span.replaceChildren(h('span', date(track[0].year, track[0].phase)), h('span', `Mean temperature through time, ${lo.toFixed(1)} to ${hi.toFixed(1)} °C`), h('span', date(stats.year, stats.phase)));
+}
+
+// ---------- names, works and pings over the planet ----------
+const WORK = ['Carbon stack', 'Oxygen loom', 'Nitrogen kiln', 'Mist engine', 'Carbon sink', 'Grove engine'];
+function overlay(now) {
+  const g = marks.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, marks.width, marks.height);
+  if (!stats) return;
+  const u = ratio;
+  const put = (items) => { const p = view.place(new Float32Array(items.flatMap((i) => [i.lon, i.lat]))); return items.map((i, k) => [i, p[k * 2], p[k * 2 + 1]]).filter((r) => Number.isFinite(r[1])); };
+  g.lineJoin = 'round';
+  g.textAlign = 'center';
+  if (prefs.labels) {
+    const taken = [];
+    const list = stats.polities.filter((p) => p.cells > 0 || stats.tick === 0).sort((a, b) => b.pop - a.pop).slice(0, 40);
+    for (const [p, x, y] of put(list)) {
+      const size = Math.min(17, 11.5 + Math.sqrt(p.cells) * 0.35) * u;
+      g.font = `600 ${size}px 'Archivo Variable', sans-serif`;
+      const w = g.measureText(p.name).width / 2 + 4 * u;
+      const box = [x - w, y - size * 1.7, x + w, y + 5 * u];
+      if (taken.some((b) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1])) continue;
+      taken.push(box);
+      g.beginPath();
+      g.arc(x, y, 3.2 * u, 0, 7);
+      g.fillStyle = cat.nations[p.id % 12];
+      g.fill();
+      g.lineWidth = 1.5 * u;
+      g.strokeStyle = '#fff';
+      g.stroke();
+      g.lineWidth = 3.5 * u;
+      g.strokeStyle = '#0c0f14d9';
+      g.strokeText(p.name, x, y - 8 * u);
+      g.fillStyle = p.war > 0 ? '#ffb1a3' : '#fbf6e9';
+      g.fillText(p.name, x, y - 8 * u);
+    }
+    g.font = `500 ${11 * u}px 'Archivo Variable', sans-serif`;
+    for (const [k, x, y] of put(stats.works)) {
+      g.fillStyle = '#dcb35c';
+      g.fillRect(x - 3.5 * u, y - 3.5 * u, 7 * u, 7 * u);
+      g.lineWidth = 3 * u;
+      g.strokeStyle = '#0c0f14d9';
+      g.strokeText(WORK[k.kind] ?? 'Engine', x, y + 15 * u);
+      g.fillStyle = '#f3e2b8';
+      g.fillText(WORK[k.kind] ?? 'Engine', x, y + 15 * u);
+    }
+  }
+  pings = pings.filter((p) => now - p.at < 2600).slice(-40);
+  for (const [p, x, y] of put(pings)) {
+    const f = Math.max(0, now - p.at) / 2600;
+    g.globalAlpha = 1 - f;
+    g.beginPath();
+    g.arc(x, y, (4 + 26 * Math.sqrt(f)) * u, 0, 7);
+    g.lineWidth = 2.5 * u;
+    g.strokeStyle = p.hue;
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  const spots = [place && !$('place').hidden && place, grabbed && { lon: grabbed[0], lat: grabbed[1] }].filter(Boolean);
+  for (const [, x, y] of put(spots)) {
+    g.beginPath();
+    g.arc(x, y, 8 * u, 0, 7);
+    g.lineWidth = 4 * u;
+    g.strokeStyle = '#0c0f14b0';
+    g.stroke();
+    g.lineWidth = 2 * u;
+    g.strokeStyle = '#dcb35c';
+    g.stroke();
+  }
+}
+
+// ---------- pointer and keys ----------
+const down = new Map();
+let moved = 0;
+let painted = null;
+const at = (e) => [e.clientX * ratio, e.clientY * ratio];
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  down.set(e.pointerId, at(e));
+  moved = 0;
+  painted = null;
+});
+canvas.addEventListener('pointermove', (e) => {
+  const p = at(e);
+  pointer = p;
+  const was = down.get(e.pointerId);
+  if (!was) return;
+  if (down.size === 2) {
+    const other = [...down.entries()].find(([id]) => id !== e.pointerId)[1];
+    const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const mid = [(p[0] + other[0]) / 2, (p[1] + other[1]) / 2];
+    view.zoom_at(d(p, other) / Math.max(1, d(was, other)), ...mid);
+    view.drag((was[0] + other[0]) / 2, (was[1] + other[1]) / 2, ...mid);
+    moved = 99;
+  } else {
+    moved += Math.hypot(p[0] - was[0], p[1] - was[1]) / ratio;
+    if (cat.tools[tool].brush && !e.shiftKey && e.buttons === 1) paint(p);
+    else if (moved > 4 && e.buttons & 2) { view.tilt((was[1] - p[1]) / ratio * 0.006); view.drag(was[0], p[1], p[0], p[1]); }
+    else if (moved > 4) view.drag(...was, ...p);
+  }
+  down.set(e.pointerId, p);
+});
+function paint(p) {
+  const w = view.pick(...p);
+  if (!w || !stats) return;
+  const far = !painted || Math.hypot((w[0] - painted[0]) * Math.cos(w[1] / 57.3), w[1] - painted[1]) / 57.3 > radius * 0.6;
+  if (!far) return;
+  painted = w;
+  act(...w);
+}
+canvas.addEventListener('pointerup', (e) => {
+  const was = down.size;
+  down.delete(e.pointerId);
+  if (was !== 1 || e.button !== 0 || !stats) return;
+  if (cat.tools[tool].brush && !e.shiftKey) { if (!painted) paint(at(e)); return; }
+  if (moved > 5) return;
+  const w = view.pick(...at(e));
+  if (w) act(...w);
+});
+canvas.addEventListener('pointercancel', (e) => down.delete(e.pointerId));
+canvas.addEventListener('pointerleave', () => { pointer = null; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.zoom_at(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0016)), ...at(e)); }, { passive: false });
+const zoom = (by) => view.zoom_at(by, canvas.width / 2, canvas.height / 2);
+addEventListener('keydown', (e) => {
+  if (e.target.matches('input:not([type=range]), textarea, select') || $('dialog').open || e.ctrlKey || e.metaKey || !stats) return;
+  const pan = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (pan && !e.target.matches('input')) view.drag(0, 0, pan[0] * 60 * ratio, pan[1] * 60 * ratio);
+  else if (e.key === ' ' && !e.target.matches('button')) setPlaying(!playing);
+  else if (e.key === '+' || e.key === '=') zoom(1.3);
+  else if (e.key === '-') zoom(1 / 1.3);
+  else if (e.key >= '1' && e.key <= '4') { speed = +e.key - 1; setPlaying(true); ui.drawSpeed(); }
+  else if (e.key === '.') { setPlaying(false); send({ t: 'step', n: 1 }); }
+  else if (e.key === 'Escape') choose(0);
+  else if (e.key === 'p') { ui.projection.selectedIndex = (ui.projection.selectedIndex + 1) % ui.projection.options.length; ui.projection.onchange(); }
+  else if (e.key === 's') saves();
+  else return;
+  e.preventDefault();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && stats && stats.tick > lastSave.tick) save('auto'); });
+
+function resize() {
+  ratio = Math.min(devicePixelRatio || 1, 2);
+  const [w, hgt] = [Math.round(innerWidth * ratio), Math.round(innerHeight * ratio)];
+  if (canvas.width === w && canvas.height === hgt) return;
+  for (const c of [canvas, marks]) [c.width, c.height] = [w, hgt];
+  view?.resize(w, hgt, ratio);
+  if (stats) ribbon();
+}
+let drawn = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!stats) return;
+  // Tests on a software renderer ask for fewer frames.
+  if (import.meta.env.DEV && window.calm && now - drawn < window.calm) return;
+  drawn = now;
+  const t = cat.tools[tool];
+  const w = t.brush && pointer ? view.pick(...pointer) : null;
+  view.set_brush(w?.[0] ?? 0, w?.[1] ?? 0, w ? radius : 0);
+  view.render(now);
+  overlay(now);
+}
+
+// ---------- start ----------
+const sorry = (title, text) => dialog(h('header', h('h2', title)), h('p', text));
+const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `Nothing can be saved in this browser. (${e.message ?? e})`; });
+(async () => {
+  resize();
+  if (!navigator.gpu) {
+    sorry('This browser cannot draw the planet', 'Tellurion needs WebGPU. Current versions of Chrome, Edge, Safari and Firefox have it on most computers. If yours does too, check that graphics acceleration is switched on.');
+    return;
+  }
+  try {
+    await init();
+    view = await View.create(canvas);
+  } catch (e) {
+    sorry('The planet could not be drawn', `Your graphics card or its driver refused WebGPU. ${e.message ?? e}`);
+    return;
+  }
+  resize();
+  view.resize(canvas.width, canvas.height, ratio);
+  if (!cat) await new Promise((r) => { ui.catalogue = r; });
+  build();
+  view.set_projection(prefs.projection);
+  addEventListener('resize', resize);
+  requestAnimationFrame(frame);
+  if (import.meta.env.DEV) window.game = { view, store, send, begin, get stats() { return stats; }, get ui() { return ui; } };
+  newWorld();
+  opened.then(() => { if (store.mode === 'memory' || store.mode === 'none') toast(store.note, '', 9000); });
+})();

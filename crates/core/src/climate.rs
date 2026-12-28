@@ -75,7 +75,7 @@ pub fn uniforms(w: &World) -> Uniforms {
         tau_g: g * (broad * (co2 + ch4) + 2.2 * w.steam * (w.water / 500.0).min(1.0)),
         tau_w: g * broad * 0.66,
         cloud_form: w.p[P::CloudFormation],
-        cloud_alb: 0.43 * w.p[P::CloudAlbedo],
+        cloud_alb: 0.465 * w.p[P::CloudAlbedo],
         rain: w.p[P::Rainfall],
         sea_air: w.p[P::SeaAirExchange],
         heat: w.magma * 3000.0,

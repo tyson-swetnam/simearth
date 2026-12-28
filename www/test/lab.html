@@ -30,7 +30,7 @@ window.send = (m) => w.postMessage(m);
 window.topo = async (name) => {
   const r = await fetch(`/planets/${name}.topo`);
   const s = r.body.pipeThrough(new DecompressionStream('gzip'));
-  view.set_topography(new Uint8Array(await new Response(s).arrayBuffer()));
+  view.set_topography(new Uint8Array(await new Response(s).arrayBuffer()), true);
 };
 let now = 1000;
 window.skip = (n) => { for (let i = 0; i < n; i++) view.advance(0.033); };
