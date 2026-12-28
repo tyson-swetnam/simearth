@@ -1,0 +1,414 @@
+//! The whole planet and the order in which its parts take turns.
+
+use crate::civ::{self, Economy, Polity};
+use crate::chem::{self, Chem};
+use crate::climate;
+use crate::geo::{self, Plate};
+use crate::grid::Grid;
+use crate::life::{self, NCLADES};
+use crate::moon::{self, Moon};
+use crate::params::{P, Params};
+use crate::rng::Rng;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(u8)]
+pub enum Kind {
+    Geology = 0,
+    Life = 1,
+    Civ = 2,
+    Player = 3,
+}
+
+#[derive(Clone, Debug)]
+pub struct Event {
+    pub tick: u64,
+    pub year: f64,
+    pub kind: Kind,
+    /// 1 note, 2 notable, 3 landmark.
+    pub level: u8,
+    pub cell: Option<u32>,
+    pub text: String,
+}
+
+/// Partial pressures in bar.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Air {
+    pub n2: f32,
+    pub o2: f32,
+    pub co2: f32,
+    pub ch4: f32,
+    /// Optical depth of airborne dust and soot.
+    pub dust: f32,
+}
+impl Air {
+    pub fn pressure(&self) -> f32 {
+        self.n2 + self.o2 + self.co2 + self.ch4
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Phase {
+    Forge = 0,
+    Broth = 1,
+    Bloom = 2,
+    Hearth = 3,
+    Engine = 4,
+}
+impl Phase {
+    pub const NAMES: [&str; 5] = ["Forge", "Broth", "Bloom", "Hearth", "Engine"];
+    /// Millions of years per tick.
+    pub fn dt(self) -> f32 {
+        [2.0, 2.0, 0.25, 20.0e-6, 1.0e-6][self as usize]
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Stats {
+    pub temp: f32,
+    pub rain: f32,
+    pub cloud: f32,
+    pub land: f32,
+    pub ice: f32,
+    pub micro: f32,
+    /// Mean plant cover over the whole planet, and over land alone.
+    pub flora: f32,
+    pub flora_land: f32,
+    pub fauna: f32,
+    pub fossil: f32,
+    pub fungi: f32,
+    /// Net primary production, Pg C per year.
+    pub npp_land: f32,
+    pub npp_sea: f32,
+    pub haze: f32,
+    /// Millions.
+    pub people: f32,
+    pub clades: [f32; NCLADES],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Work {
+    pub kind: u8,
+    pub cell: u32,
+    pub left: f32,
+}
+
+#[derive(Clone)]
+pub struct World {
+    pub name: String,
+    pub preset: u8,
+    pub seed: u64,
+    pub grid: Grid,
+    pub p: Params,
+    pub rng: Rng,
+    pub tick: u64,
+    pub year: f64,
+    pub dt: f32,
+    // Interior and crust
+    pub core_heat: f32,
+    pub magma: f32,
+    pub volcanic: f32,
+    pub thick: Vec<f32>,
+    pub age: Vec<f32>,
+    pub plate: Vec<u8>,
+    pub plates: Vec<Plate>,
+    pub plumes: Vec<[f32; 3]>,
+    pub lava: Vec<f32>,
+    pub elev: Vec<f32>,
+    pub impacts: u32,
+    // Moons
+    pub moons: Vec<Moon>,
+    pub ring: f32,
+    pub day_len: f32,
+    pub wander: f32,
+    // Water and air
+    /// Water inventories in metres spread over the whole globe.
+    pub water: f32,
+    pub permafrost: f32,
+    pub ice_gel: f32,
+    pub sea: f32,
+    pub steam: f32,
+    pub air: Air,
+    /// Climate state: [air temp at sea level, sea temp, vapour mbar, rain mm/yr].
+    pub cl: Vec<[f32; 4]>,
+    pub zonal: Vec<f32>,
+    pub ice: Vec<f32>,
+    // Geochemistry
+    pub chem: Chem,
+    pub rock: Vec<u8>,
+    /// Silicate weathering intensity, for display.
+    pub weath: Vec<f32>,
+    pub guilds: u16,
+    pub oxidised: u8,
+    pub sea_temp: f32,
+    // Life
+    pub micro: Vec<f32>,
+    pub flora: Vec<f32>,
+    pub flora_stage: u8,
+    pub flora_progress: f32,
+    pub fossil: Vec<f32>,
+    pub clade: Vec<u8>,
+    pub grade: Vec<u8>,
+    pub pop: Vec<f32>,
+    /// Typical body mass of the local animals, log10 kg.
+    pub mass: Vec<f32>,
+    pub fungi: Vec<f32>,
+    /// Net primary production, kg C/m²/yr, and canopy height, m.
+    pub npp: Vec<f32>,
+    pub height: Vec<f32>,
+    pub best_grade: [u8; NCLADES],
+    pub sparks: Vec<(u32, f32)>,
+    // People
+    pub civ_clade: u8,
+    pub civ: Vec<f32>,
+    pub polity: Vec<u8>,
+    pub polities: Vec<Polity>,
+    pub econ: Economy,
+    pub haze: Vec<f32>,
+    pub ark: f32,
+    pub departed: bool,
+    // Player
+    pub flux: f32,
+    pub works: Vec<Work>,
+    pub won: bool,
+    // Derived
+    /// Yearly mean sunlight at the top of the air for each row, W/m².
+    pub insol: Vec<f32>,
+    pub canopy_npp: f32,
+    pub canopy_height: f32,
+    pub stats: Stats,
+    pub events: Vec<Event>,
+    /// Plate rotations applied since the renderer last asked, one entry per move.
+    pub moves: Vec<PlateMove>,
+    pub track_moves: bool,
+}
+
+/// Enough to replay one crust move on a finer grid.
+#[derive(Clone, Debug)]
+pub struct PlateMove {
+    /// Plate owning each cell after the move.
+    pub plate: Vec<u8>,
+    /// Cells where new sea floor formed.
+    pub fresh: Vec<u8>,
+    /// Axis and angle for each plate.
+    pub rot: Vec<[f32; 4]>,
+}
+
+pub const MAX_FLUX: f32 = 5000.0;
+
+impl World {
+    pub fn blank(name: &str, seed: u64, w: usize) -> World {
+        let grid = Grid::new(w, w / 2);
+        let n = grid.n();
+        let h = grid.h;
+        World {
+            name: name.into(),
+            preset: 0,
+            seed,
+            p: Params::default(),
+            rng: Rng::new(seed),
+            tick: 0,
+            year: 0.0,
+            dt: 2.0,
+            core_heat: 1.0,
+            magma: 0.0,
+            volcanic: 1.0,
+            thick: vec![7.0; n],
+            age: vec![100.0; n],
+            plate: vec![0; n],
+            plates: vec![],
+            plumes: vec![],
+            lava: vec![0.0; n],
+            elev: vec![0.0; n],
+            impacts: 0,
+            moons: vec![],
+            ring: 0.0,
+            day_len: 24.0,
+            wander: 0.0,
+            water: 2690.0,
+            permafrost: 0.0,
+            ice_gel: 0.0,
+            sea: 0.0,
+            steam: 0.0,
+            air: Air { n2: 0.78, o2: 0.0, co2: 0.0003, ch4: 0.0, dust: 0.0 },
+            cl: vec![[14.0, 14.0, 8.0, 700.0]; n],
+            zonal: vec![14.0; h],
+            ice: vec![0.0; n],
+            micro: vec![0.0; n],
+            flora: vec![0.0; n],
+            flora_stage: 0,
+            flora_progress: 0.0,
+            fossil: vec![0.0; n],
+            clade: vec![0; n],
+            grade: vec![0; n],
+            pop: vec![0.0; n],
+            mass: vec![0.0; n],
+            fungi: vec![0.0; n],
+            npp: vec![0.0; n],
+            height: vec![0.0; n],
+            canopy_npp: 0.0,
+            canopy_height: 0.0,
+            insol: vec![340.0; h],
+            chem: Chem::modern(),
+            rock: vec![0; n],
+            weath: vec![0.0; n],
+            guilds: 0,
+            oxidised: 0,
+            sea_temp: 15.0,
+            best_grade: [0; NCLADES],
+            sparks: vec![],
+            civ_clade: 0,
+            civ: vec![0.0; n],
+            polity: vec![0; n],
+            polities: vec![],
+            econ: Economy::default(),
+            haze: vec![0.0; n],
+            ark: 0.0,
+            departed: false,
+            flux: 400.0,
+            works: vec![],
+            won: false,
+            stats: Stats::default(),
+            events: vec![],
+            moves: vec![],
+            track_moves: false,
+            grid,
+        }
+    }
+
+    pub fn event(&mut self, kind: Kind, level: u8, cell: Option<usize>, text: String) {
+        let cell = cell.map(|c| c as u32);
+        self.events.push(Event { tick: self.tick, year: self.year, kind, level, cell, text });
+    }
+    /// Cooling with height above the sea, °C.
+    pub fn lapse_drop(&self, c: usize) -> f32 {
+        6.5 * self.air.pressure().clamp(0.0, 1.0) * ((self.elev[c] - self.sea) / 1000.0).max(0.0)
+    }
+    /// Surface temperature, °C.
+    pub fn temp(&self, c: usize) -> f32 {
+        self.cl[c][0] - self.lapse_drop(c)
+    }
+    pub fn lead_tech(&self) -> f32 {
+        self.polities.iter().filter(|p| p.alive).map(|p| p.tech).fold(0.0, f32::max)
+    }
+    pub fn phase(&self) -> Phase {
+        if self.civ_clade != 0 {
+            if self.lead_tech() >= 5.0 { Phase::Engine } else { Phase::Hearth }
+        } else if self.stats.fauna > 0.0 {
+            Phase::Bloom
+        } else if self.stats.micro > 0.0 {
+            Phase::Broth
+        } else {
+            Phase::Forge
+        }
+    }
+
+    /// One tick with the climate solved on the CPU.
+    pub fn tick(&mut self) {
+        self.tick_with(true);
+    }
+
+    /// One tick. With `solve_climate` false the caller supplies `cl` itself (GPU path).
+    pub fn tick_with(&mut self, solve_climate: bool) {
+        let phase = self.phase();
+        self.dt = phase.dt();
+        let dt = self.dt;
+        self.tick += 1;
+        self.year += dt as f64 * 1e6;
+        self.magma *= (-dt / 26.0).exp();
+        if self.magma < 0.002 {
+            self.magma = 0.0;
+        }
+        climate::sunlight(self);
+        moon::step(self, dt);
+        geo::step(self, dt);
+        geo::solve_sea(self);
+        if solve_climate {
+            climate::step_cpu(self);
+        }
+        climate::reservoirs(self);
+        chem::step(self, dt);
+        life::step(self);
+        civ::step(self);
+        self.works_step();
+        self.measure();
+        self.income();
+        if !self.won {
+            if let Some((goal, done)) = self.goal() {
+                if done >= 1.0 {
+                    self.won = true;
+                    self.event(Kind::Player, 3, None, format!("Goal reached: {goal}"));
+                }
+            }
+        }
+    }
+
+    fn works_step(&mut self) {
+        for k in 0..self.works.len() {
+            let w = self.works[k];
+            match w.kind {
+                0 => self.air.co2 += 0.0006 + self.air.co2 * 0.004,
+                1 => self.air.o2 += 0.0006,
+                2 => self.air.n2 += 0.004,
+                3 => self.water += 2.5,
+                _ => self.air.co2 *= 0.965,
+            }
+            self.works[k].left -= 1.0;
+        }
+        self.works.retain(|w| w.left > 0.0);
+        self.sparks.iter_mut().for_each(|s| s.1 -= 1.0);
+        self.sparks.retain(|s| s.1 > 0.0);
+    }
+
+    pub fn measure(&mut self) {
+        let mut s = Stats::default();
+        let (mut wet, mut warmth) = (0f32, 0f32);
+        let g = &self.grid;
+        for j in 0..g.h {
+            let a = g.area[j];
+            let lift = (6.0 * g.lat[j]).cos();
+            let form = self.p[P::CloudFormation];
+            for c in j * g.w..(j + 1) * g.w {
+                let v = self.cl[c];
+                s.temp += a * self.temp(c);
+                s.rain += a * v[3];
+                s.cloud += a * climate::cloud(v[0], v[2], lift, form);
+                let land = self.elev[c] >= self.sea;
+                if land {
+                    s.land += a;
+                }
+                if (land && self.ice[c] > 40.0) || (!land && self.temp(c) < -5.0) {
+                    s.ice += a;
+                }
+                s.micro += a * self.micro[c];
+                s.flora += a * self.flora[c];
+                s.fossil += a * self.fossil[c];
+                s.fungi += a * self.fungi[c];
+                // 510 million km² turns kg/m² into petagrams.
+                if land { s.npp_land += 510.0 * a * self.npp[c] } else { s.npp_sea += 510.0 * a * self.npp[c] }
+                if !land {
+                    wet += a;
+                    warmth += a * v[1].max(-2.0);
+                }
+                s.haze += a * self.haze[c];
+                s.people += self.civ[c];
+                if self.clade[c] != 0 {
+                    s.fauna += a * self.pop[c];
+                    s.clades[self.clade[c] as usize] += a * self.pop[c];
+                }
+            }
+        }
+        s.flora_land = if s.land > 0.0 { s.flora / s.land } else { 0.0 };
+        self.sea_temp = if wet > 0.0 { warmth / wet } else { s.temp };
+        self.stats = s;
+    }
+
+    /// Flux gained per tick: the planet's own restlessness and its living mass.
+    pub fn income_rate(&self) -> f32 {
+        let s = &self.stats;
+        0.6 + 0.5 * self.volcanic.min(3.0) + 2.0 * s.micro + 6.0 * s.flora + 4.0 * s.fauna + 0.5 * self.lead_tech()
+    }
+    fn income(&mut self) {
+        self.flux = (self.flux + self.income_rate()).min(MAX_FLUX.max(self.flux));
+    }
+}

@@ -1,0 +1,251 @@
+//! Exact binary snapshots. A loaded world continues tick for tick as the
+//! original would have. All values little endian.
+
+use crate::chem::Chem;
+use crate::civ::{Economy, Polity};
+use crate::geo::Plate;
+use crate::life::NCLADES;
+use crate::moon::Moon;
+use crate::params::COUNT;
+use crate::world::{Air, Work, World};
+
+const MAGIC: &[u8; 4] = b"TLRN";
+pub const VERSION: u32 = 1;
+
+struct W(Vec<u8>);
+impl W {
+    fn u8(&mut self, v: u8) { self.0.push(v) }
+    fn u32(&mut self, v: u32) { self.0.extend(v.to_le_bytes()) }
+    fn u64(&mut self, v: u64) { self.0.extend(v.to_le_bytes()) }
+    fn f(&mut self, v: f32) { self.0.extend(v.to_le_bytes()) }
+    fn fs(&mut self, v: &[f32]) { v.iter().for_each(|x| self.f(*x)) }
+    fn str(&mut self, s: &str) {
+        self.u32(s.len() as u32);
+        self.0.extend(s.as_bytes());
+    }
+}
+struct R<'a>(&'a [u8]);
+type Res<T> = Result<T, String>;
+impl R<'_> {
+    fn take(&mut self, n: usize) -> Res<&[u8]> {
+        if self.0.len() < n {
+            return Err("Save file is cut short".into());
+        }
+        let (a, b) = self.0.split_at(n);
+        self.0 = b;
+        Ok(a)
+    }
+    fn u8(&mut self) -> Res<u8> { Ok(self.take(1)?[0]) }
+    fn u32(&mut self) -> Res<u32> { Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap())) }
+    fn u64(&mut self) -> Res<u64> { Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap())) }
+    fn f(&mut self) -> Res<f32> { Ok(f32::from_bits(self.u32()?)) }
+    fn fs(&mut self, out: &mut [f32]) -> Res<()> {
+        let b = self.take(out.len() * 4)?;
+        for (o, x) in out.iter_mut().zip(b.chunks_exact(4)) {
+            *o = f32::from_le_bytes(x.try_into().unwrap());
+        }
+        Ok(())
+    }
+    fn bytes(&mut self, out: &mut [u8]) -> Res<()> {
+        out.copy_from_slice(self.take(out.len())?);
+        Ok(())
+    }
+    fn count(&mut self, max: usize) -> Res<usize> {
+        let n = self.u32()? as usize;
+        if n > max { Err("Save file is damaged".into()) } else { Ok(n) }
+    }
+    fn str(&mut self) -> Res<String> {
+        let n = self.count(256)?;
+        String::from_utf8(self.take(n)?.to_vec()).map_err(|_| "Save file is damaged".into())
+    }
+}
+
+/// Scalars in one place so writing and reading cannot drift apart.
+macro_rules! scalars {
+    ($w:expr) => {
+        [
+            &mut $w.dt, &mut $w.core_heat, &mut $w.magma, &mut $w.volcanic, &mut $w.ring, &mut $w.day_len,
+            &mut $w.wander, &mut $w.water, &mut $w.permafrost, &mut $w.ice_gel, &mut $w.sea, &mut $w.steam,
+            &mut $w.flora_progress, &mut $w.ark, &mut $w.flux,
+        ]
+    };
+}
+macro_rules! float_fields {
+    ($w:expr) => {
+        [
+            &mut $w.thick, &mut $w.age, &mut $w.lava, &mut $w.elev, &mut $w.zonal, &mut $w.ice, &mut $w.micro,
+            &mut $w.flora, &mut $w.fossil, &mut $w.pop, &mut $w.civ, &mut $w.haze,
+            &mut $w.mass, &mut $w.fungi, &mut $w.npp, &mut $w.height, &mut $w.insol,
+        ]
+    };
+}
+macro_rules! byte_fields {
+    ($w:expr) => {
+        [&mut $w.plate, &mut $w.clade, &mut $w.grade, &mut $w.polity, &mut $w.rock]
+    };
+}
+
+impl World {
+    pub fn save(&mut self) -> Vec<u8> {
+        let mut o = W(Vec::with_capacity(self.grid.n() * 70));
+        o.0.extend(MAGIC);
+        o.u32(VERSION);
+        o.u32(self.grid.w as u32);
+        o.str(&self.name);
+        o.u8(self.preset);
+        o.u64(self.seed);
+        o.u64(self.rng.0);
+        o.u64(self.tick);
+        o.u64(self.year.to_bits());
+        o.u32(COUNT as u32);
+        o.fs(&self.p.0);
+        for s in scalars!(self) {
+            o.f(*s);
+        }
+        let a = self.air;
+        o.fs(&[a.n2, a.o2, a.co2, a.ch4, a.dust]);
+        self.chem.to_array().iter().for_each(|x| o.u64(x.to_bits()));
+        o.u32(self.guilds as u32);
+        o.u8(self.oxidised);
+        o.f(self.sea_temp);
+        o.u32(self.impacts);
+        for b in [self.flora_stage, self.civ_clade, self.departed as u8, self.won as u8] {
+            o.u8(b);
+        }
+        o.0.extend(self.best_grade);
+        o.u32(self.plates.len() as u32);
+        for p in &self.plates {
+            o.fs(&p.axis);
+            o.fs(&[p.rate, p.acc]);
+        }
+        o.u32(self.plumes.len() as u32);
+        self.plumes.iter().for_each(|p| o.fs(p));
+        o.u32(self.moons.len() as u32);
+        for m in &self.moons {
+            o.str(&m.name);
+            o.fs(&[m.mass, m.dist, m.incl, m.phase]);
+        }
+        o.u32(self.sparks.len() as u32);
+        for s in &self.sparks {
+            o.u32(s.0);
+            o.f(s.1);
+        }
+        o.u32(self.works.len() as u32);
+        for k in &self.works {
+            o.u8(k.kind);
+            o.u32(k.cell);
+            o.f(k.left);
+        }
+        o.u32(self.polities.len() as u32);
+        for p in &self.polities {
+            o.str(&p.name);
+            o.fs(&[p.tech, p.pop, p.unrest]);
+            o.u32(p.cells);
+            o.u32(p.home);
+            o.u8(p.war);
+            o.u8(p.alive as u8);
+        }
+        let e = self.econ;
+        o.fs(&[e.demand, e.met, e.emissions_ppm]);
+        o.fs(&e.supply);
+        for v in float_fields!(self) {
+            o.fs(v);
+        }
+        o.fs(self.cl.as_flattened());
+        for v in byte_fields!(self) {
+            o.0.extend(v.iter());
+        }
+        o.0
+    }
+
+    pub fn load(data: &[u8]) -> Result<World, String> {
+        let mut r = R(data);
+        if r.take(4)? != MAGIC {
+            return Err("Not a Tellurion save".into());
+        }
+        let v = r.u32()?;
+        if v != VERSION {
+            return Err(format!("Save format {v} is not supported (this build reads {VERSION})"));
+        }
+        let width = r.u32()? as usize;
+        if ![256, 512, 1024].contains(&width) {
+            return Err("Save file is damaged".into());
+        }
+        let name = r.str()?;
+        let mut w = World::blank(&name, 0, width);
+        let n = w.grid.n();
+        w.preset = r.u8()?.min(crate::scenario::PRESETS.len() as u8 - 1);
+        w.seed = r.u64()?;
+        w.rng.0 = r.u64()?;
+        w.tick = r.u64()?;
+        w.year = f64::from_bits(r.u64()?);
+        if r.u32()? as usize != COUNT {
+            return Err("Save file has a different set of levers".into());
+        }
+        r.fs(&mut w.p.0)?;
+        for s in scalars!(w) {
+            *s = r.f()?;
+        }
+        w.air = Air { n2: r.f()?, o2: r.f()?, co2: r.f()?, ch4: r.f()?, dust: r.f()? };
+        let mut chem = [0f64; Chem::N];
+        for x in chem.iter_mut() {
+            *x = f64::from_bits(r.u64()?);
+        }
+        w.chem = Chem::from_array(&chem);
+        w.guilds = r.u32()? as u16;
+        w.oxidised = r.u8()?;
+        w.sea_temp = r.f()?;
+        w.impacts = r.u32()?;
+        w.flora_stage = r.u8()?.min(4);
+        w.civ_clade = r.u8()?.min(NCLADES as u8 - 1);
+        w.departed = r.u8()? != 0;
+        w.won = r.u8()? != 0;
+        r.bytes(&mut w.best_grade)?;
+        for _ in 0..r.count(16)? {
+            w.plates.push(Plate { axis: [r.f()?, r.f()?, r.f()?], rate: r.f()?, acc: r.f()? });
+        }
+        for _ in 0..r.count(64)? {
+            w.plumes.push([r.f()?, r.f()?, r.f()?]);
+        }
+        for _ in 0..r.count(16)? {
+            w.moons.push(Moon { name: r.str()?, mass: r.f()?, dist: r.f()?, incl: r.f()?, phase: r.f()? });
+        }
+        for _ in 0..r.count(100_000)? {
+            w.sparks.push((r.u32()?, r.f()?));
+        }
+        for _ in 0..r.count(64)? {
+            w.works.push(Work { kind: r.u8()?, cell: r.u32()?, left: r.f()? });
+        }
+        for _ in 0..r.count(crate::civ::MAX_POLITIES)? {
+            w.polities.push(Polity {
+                name: r.str()?, tech: r.f()?.clamp(0.0, 8.0), pop: r.f()?, unrest: r.f()?,
+                cells: r.u32()?, home: r.u32()?, war: r.u8()?, alive: r.u8()? != 0,
+            });
+        }
+        w.econ = Economy { demand: r.f()?, met: r.f()?, emissions_ppm: r.f()?, supply: [0.0; 5] };
+        r.fs(&mut w.econ.supply)?;
+        for v in float_fields!(w) {
+            r.fs(v)?;
+        }
+        r.fs(w.cl.as_flattened_mut())?;
+        for v in byte_fields!(w) {
+            r.bytes(v)?;
+        }
+        // Indices are used unchecked by the simulation, so vet them here.
+        let (np, nq) = (w.plates.len() as u8, w.polities.len() as u8);
+        let ok = np > 0
+            && w.plate.iter().all(|&p| p < np)
+            && w.polity.iter().all(|&p| p <= nq)
+            && w.clade.iter().all(|&c| c < NCLADES as u8)
+            && w.grade.iter().all(|&g| g <= 6)
+            && w.rock.iter().all(|&g| g <= 4)
+            && w.polities.iter().all(|p| p.war <= nq && (p.home as usize) < n)
+            && w.sparks.iter().all(|s| (s.0 as usize) < n)
+            && w.works.iter().all(|s| (s.cell as usize) < n);
+        if !ok {
+            return Err("Save file is damaged".into());
+        }
+        w.measure();
+        Ok(w)
+    }
+}
