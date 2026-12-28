@@ -1,0 +1,2 @@
+# simearth
+vibe coded SimEarth
