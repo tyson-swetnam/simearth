@@ -109,6 +109,13 @@ pub fn create(preset: u8, seed: u64, w: usize) -> World {
             populate(&mut world);
         }
     }
+    if preset == 1 {
+        // Put just enough water in the sea to stand at today's shoreline.
+        let g = &world.grid;
+        let held: f32 = (0..g.n()).map(|c| (-world.elev[c]).max(0.0) * g.area[c / g.w]).sum();
+        world.water = held + world.ice_gel;
+        geo::solve_sea(&mut world);
+    }
     world.measure();
     let opening = match preset {
         0 => "Dust and rock have gathered into a glowing sphere.",

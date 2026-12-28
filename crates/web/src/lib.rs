@@ -6,6 +6,8 @@ mod json;
 mod layers;
 pub mod proj;
 pub mod sim;
+#[cfg(target_arch = "wasm32")]
+mod view;
 
 use wasm_bindgen::prelude::*;
 

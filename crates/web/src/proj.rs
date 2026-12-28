@@ -175,7 +175,7 @@ impl Camera {
         let k = (FOV / 2.0).tan();
         if kind == GLOBE {
             // The globe's silhouette is its tangent cone; leave a margin for air and moons.
-            1.45 / (k * aspect.min(1.0)) - 0.4
+            1.28 / (k * aspect.min(1.0)) - 0.4
         } else {
             1.04 * (h / k).max(w / (k * aspect))
         }
@@ -270,20 +270,27 @@ impl Camera {
     pub fn pixel(&self) -> f32 {
         2.0 * self.dist() * (FOV / 2.0).tan() / self.size.1
     }
-    /// Longitude half-span, and latitude range, that the mesh needs to cover.
-    pub fn window(&self) -> (f32, f32, f32) {
+    /// Angular radius about the centre that can be on screen.
+    pub fn reach(&self) -> f32 {
         if self.t < 1.0 {
-            return (PI, -FRAC_PI_2, FRAC_PI_2);
+            return PI;
         }
         let d = self.dist();
         let half = d * (FOV / 2.0).tan() * (1.0f32.max(self.size.0 / self.size.1));
         let slant = 1.0 / (self.tilt.cos() - (FOV / 2.0).tan() * self.tilt.sin()).max(0.12);
-        let r = if self.to == GLOBE {
+        if self.to == GLOBE {
             let horizon = (1.0 / (1.0 + self.eye()[2])).acos() + 0.06 + self.tilt * 0.6;
             horizon.min(half * 1.6 * slant.powi(2) + 0.02)
         } else {
             half * 1.8 * slant.powi(2) + 0.02
-        };
+        }
+    }
+    /// Half-width in longitude, then south and north limits, of what can be on screen.
+    pub fn window(&self) -> (f32, f32, f32) {
+        if self.t < 1.0 {
+            return (PI, -FRAC_PI_2, FRAC_PI_2);
+        }
+        let r = self.reach();
         let (lo, hi) = (self.lat - r, self.lat + r);
         if r > 1.1 || (self.to > 4 && r > 0.6) || lo < -1.45 || hi > 1.45 {
             return (PI, lo.max(-FRAC_PI_2), hi.min(FRAC_PI_2));

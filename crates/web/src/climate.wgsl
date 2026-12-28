@@ -40,6 +40,10 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let h = here.x; let alb = here.y; let ocean = here.z; let veg = here.w;
     let e = j * k.w + wrap(i + 1);
     let wst = j * k.w + wrap(i - 1);
+    let lat = 3.14159265 * (0.5 - (f32(j) + 0.5) / f32(k.h));
+    let span = clamp(i32(floor(1.0 / cos(lat) + 0.5)), 1, 12);
+    let far_e = j * k.w + wrap(i + span);
+    let far_w = j * k.w + wrap(i - span);
     let n = select(c, c - k.w, j > 0u);
     let so = select(c, c + k.w, j + 1u < k.h);
 
@@ -54,7 +58,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let kk = 0.17;
     let net = absorbed + k.heat - olr + mix_ * (row.zonal - t) + sea * (sea_t - t);
     var t1 = t + kk * net / (1.0 + kk * (slope + mix_ + sea));
-    t1 += 0.16 * (src[e].x + src[wst].x + src[n].x + src[so].x - 4.0 * t);
+    t1 += 0.16 * (0.5 * (src[far_e].x + src[far_w].x + src[e].x + src[wst].x) + src[n].x + src[so].x - 4.0 * t);
     let to1 = sea_t + (t1 - sea_t) * select(0.5, 0.10 * (0.2 + 0.8 * min(k.sea_air, 2.0)), ocean > 0.5);
 
     let y = clamp(f32(j) + row.v, 0.0, f32(k.h - 1u));

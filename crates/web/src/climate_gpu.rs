@@ -1,7 +1,6 @@
 //! Runs the climate's cell step as a compute shader and reads the result back.
 
 use tellurion_core::{World, climate};
-use wgpu::util::DeviceExt;
 
 pub struct ClimateGpu {
     device: wgpu::Device,
@@ -36,6 +35,8 @@ pub async fn device(label: &str, limits: impl Fn(&wgpu::Adapter) -> wgpu::Limits
         required_limits: limits(&adapter),
         ..Default::default()
     }).await.map_err(|e| format!("No WebGPU device: {e}"))?;
+    let what = label.to_string();
+    device.on_uncaptured_error(std::sync::Arc::new(move |e: wgpu::Error| crate::console_error(&format!("WebGPU ({what}): {e}"))));
     Ok((adapter, device, queue))
 }
 
@@ -108,9 +109,4 @@ impl ClimateGpu {
         self.read.unmap();
         Ok(())
     }
-}
-
-/// Small helper shared with the renderer.
-pub fn init_buffer(device: &wgpu::Device, data: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
-    device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: data, usage })
 }

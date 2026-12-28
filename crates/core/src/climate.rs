@@ -187,6 +187,9 @@ pub fn rows(w: &mut World, inp: &[[f32; 4]], u: &Uniforms) -> Vec<Row> {
 /// Where the air over a row came from. Winds depend only on latitude, so the
 /// offsets and bilinear weights are the same for the whole row.
 struct Upwind {
+    /// How many columns make one equatorial cell width at this latitude: heat mixes over
+    /// distance, not over grid columns.
+    span: usize,
     di: usize,
     j0: usize,
     j1: usize,
@@ -198,7 +201,8 @@ fn upwind(g: &Grid, row: &Row, j: usize) -> Upwind {
     let x = -row[2];
     let j0 = y as usize;
     let di = (x.floor() as i32).rem_euclid(g.w as i32) as usize;
-    Upwind { di, j0: j0 * g.w, j1: (j0 + 1).min(g.h - 1) * g.w, fx: x - x.floor(), fy: y - y.floor() }
+    let span = ((1.0 / g.cos[j]).round() as usize).clamp(1, 12);
+    Upwind { span, di, j0: j0 * g.w, j1: (j0 + 1).min(g.h - 1) * g.w, fx: x - x.floor(), fy: y - y.floor() }
 }
 
 /// Advance one cell. State is [air temp at sea level °C, sea temp °C, vapour mbar, rain mm/yr].
@@ -209,6 +213,7 @@ fn cell(g: &Grid, u: &Uniforms, row: &Row, up: &Upwind, inp: &[[f32; 4]], src: &
     let [h, alb, ocean, veg] = inp[c];
     let e = j * g.w + wrap(i + 1);
     let wst = j * g.w + wrap(i + g.w - 1);
+    let (far_e, far_w) = (j * g.w + wrap(i + up.span), j * g.w + wrap(i + g.w - up.span));
     let n = if j > 0 { c - g.w } else { c };
     let s = if j + 1 < g.h { c + g.w } else { c };
 
@@ -223,7 +228,7 @@ fn cell(g: &Grid, u: &Uniforms, row: &Row, up: &Upwind, inp: &[[f32; 4]], src: &
     let k = 0.17;
     let net = absorbed + u.heat - olr + mix * (row[1] - t) + sea * (to - t);
     let mut t1 = t + k * net / (1.0 + k * (slope + mix + sea));
-    t1 += 0.16 * (src[e][0] + src[wst][0] + src[n][0] + src[s][0] - 4.0 * t);
+    t1 += 0.16 * (0.5 * (src[far_e][0] + src[far_w][0] + src[e][0] + src[wst][0]) + src[n][0] + src[s][0] - 4.0 * t);
     let to1 = to + (t1 - to) * if ocean > 0.5 { 0.10 * (0.2 + 0.8 * u.sea_air.min(2.0)) } else { 0.5 };
 
     // Moisture: upwind lookup, evaporation, rain.
@@ -279,7 +284,7 @@ pub fn reservoirs(w: &mut World) {
         let t = w.cl[c][0] - w.lapse_drop(c);
         let land = w.elev[c] > w.sea;
         let target = if land && !cold_start && w.water > 1.0 {
-            ((-6.0 - t) / 22.0).clamp(0.0, 1.0) * 2600.0 * (0.12 + w.cl[c][3] / 500.0).min(1.0)
+            ((-9.0 - t) / 20.0).clamp(0.0, 1.0) * 2600.0 * (0.12 + w.cl[c][3] / 500.0).min(1.0)
         } else {
             0.0
         };

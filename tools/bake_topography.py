@@ -3,7 +3,7 @@
 
 Writes, per planet (metres, north row first, longitude -180..180):
   crates/core/data/<name>.i16      512x256 int16, embedded in the simulation
-  www/public/planets/<name>.topo.gz  4096x2048 surface detail, fetched on demand:
+  www/public/planets/<name>.topo  4096x2048 surface detail, fetched on demand:
       gzip of int16 rows, quantised to STEP metres, each value stored as the
       difference from its left neighbour, low bytes first then high bytes.
 
@@ -33,7 +33,7 @@ def save(name, a):
     out = os.path.join(ROOT, "www/public/planets")
     os.makedirs(out, exist_ok=True)
     blob = gzip.compress(d[0::2] + d[1::2], 9, mtime=0)
-    open(os.path.join(out, name + ".topo.gz"), "wb").write(blob)
+    open(os.path.join(out, name + ".topo"), "wb").write(blob)
     print("  detail: %.1f MB" % (len(blob) / 1e6))
 
 
