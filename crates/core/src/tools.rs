@@ -94,7 +94,9 @@ impl World {
                 let name = moon_name(self);
                 let (mass, dist, incl) = (self.rng.range(0.2, 1.4), self.rng.range(22.0, 70.0), self.rng.range(0.0, 25.0));
                 self.event(Kind::Player, 3, None, "play.moon", format!("{name} has been caught and circles the planet."));
-                self.moons.push(Moon { name, mass, dist, incl, phase: 0.0 });
+                // Each comes in on a side of its own, away from those already there.
+                let phase = 2.4 * self.moons.len() as f32;
+                self.moons.push(Moon { name, mass, dist, incl, phase });
             }
             "sling" => {
                 let m = self.moons.iter_mut().min_by(|a, b| a.dist.total_cmp(&b.dist)).ok_or("There is no moon to move")?;
