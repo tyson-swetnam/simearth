@@ -463,7 +463,11 @@ fn older_saves_still_open() {
     w.air.sulphur = 0.0;
     // Version 8 added what goes wrong with the planet, at the very end.
     let whole = w.save();
-    let new = whole[..whole.len() - 56].to_vec();
+    // and version 9 who else is here, after that.
+    let mut eighth = whole[..whole.len() - 34].to_vec();
+    eighth[4..8].copy_from_slice(&8u32.to_le_bytes());
+    assert!(World::load(&eighth).unwrap().save() == whole, "a game from version 8 saved again is a new save");
+    let new = whole[..whole.len() - 34 - 56].to_vec();
     let n = w.grid.n();
     let mut seventh = new.clone();
     seventh[4..8].copy_from_slice(&7u32.to_le_bytes());

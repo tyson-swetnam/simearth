@@ -2,7 +2,7 @@
 // WebGPU drawing, the DuckLake store, saving, branching, exporting. Needs Playwright.
 //
 //   npm run test                    (on a machine without a screen: xvfb-run npm run test)
-//   npm run test -- map | store     (one half only; the two can run side by side)
+//   npm run test -- map | store | voices     (one part only; the two can run side by side)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const half = process.argv[2];
-const PORT = half === 'map' ? 5378 : 5377;
+const PORT = { map: 5378, voices: 5379 }[half] ?? 5377;
 const www = new URL('..', import.meta.url).pathname;
 const bundled = existsSync(join(www, 'public/duckdb/index.json'));
 
@@ -47,7 +47,81 @@ try {
   // Buttons are pressed directly: Playwright waits for a still page, which software rendering is slow to give.
   const press = (sel, text) => page.evaluate(([s, t]) => [...document.querySelectorAll(s)].find((b) => b.textContent.includes(t)).click(), [sel, text]);
 
-  if (half !== 'store') {
+  if (!half || half === 'voices') {
+    // A stand-in for the browser's own model, which test browsers do not have: it remembers what it was asked and does as it is told.
+    await page.addInitScript(() => {
+      window.asked = [];
+      window.answer = {};
+      if (location.hash !== '#mind') { delete window.LanguageModel; return; }
+      window.LanguageModel = {
+        availability: async () => 'downloadable',
+        create: async (o) => {
+          const m = new EventTarget();
+          o.monitor?.(m);
+          m.dispatchEvent(Object.assign(new Event('downloadprogress'), { loaded: 0.5, total: 1 }));
+          return { destroy() {}, clone: async () => ({ destroy() {}, prompt: async (text, { responseConstraint: shape }) => {
+            window.asked.push({ nature: o.initialPrompts[0].content, text, shape });
+            if (window.answer === null) throw new Error('no');
+            return JSON.stringify({ say: 'I am <b>awake</b>.', ...Object.fromEntries(Object.entries(shape.properties).filter(([k]) => k !== 'say').map(([k, v]) => [k, v.enum ? v.enum[0] : true])), ...window.answer });
+          } }) };
+        },
+      };
+    });
+    const panel = () => page.evaluate(() => game.voices.root.textContent);
+    const tick = (n) => step(n).then(() => page.waitForTimeout(1500));
+    const talk = () => page.evaluate(() => [...document.querySelectorAll('.talk li')].map((l) => `${l.className}: ${l.querySelector('span').textContent}`));
+    const say = async (t) => {
+      const before = (await talk()).length;
+      await page.evaluate((t) => { const f = document.querySelector('.say'); f.querySelector('input').value = t; f.requestSubmit(); }, t);
+      await page.waitForFunction((n) => document.querySelectorAll('.talk li').length >= n + 2, before);
+    };
+    const open = async (hash, who) => {
+      await page.goto('about:blank');
+      await page.goto(`http://localhost:${PORT}/${hash}`);
+      await page.waitForSelector('.worlds .card');
+      await begin(2);
+      await press('#tabs button', 'Voices');
+      await press('.voices .chips button', who);
+      await page.waitForFunction((w) => (w === 'Both' ? game.stats.others.every((o) => o.here) : game.stats.others[w === 'Wick' ? 0 : 1].here), who);
+      await page.waitForTimeout(600);
+    };
+    await open('', 'Both');
+    check('without a model they keep to a script', /short script/.test(await panel()) && await page.evaluate(() => document.querySelector('.say').hidden), await panel());
+    await press('.voices .chips button', 'What should I do?');
+    check('and Wick still gives advice', (await talk()).at(-1).startsWith('wick: ') && (await talk()).at(-1).length > 20, await talk());
+    for (let i = 0; i < 14 && !(await page.evaluate(() => game.stats.others[1].acts)); i++) await tick(20);
+    check('Cinder makes trouble', await page.evaluate(() => game.stats.others[1].acts > 0) && (await talk()).some((t) => t.startsWith('cinder: ')), await talk());
+
+    await open('#mind', 'Both');
+    check('a model is not fetched unasked', /22 GB/.test(await panel()) && !(await page.evaluate(() => asked.length)), await panel());
+    await press('.voices button', 'Give them minds');
+    await page.waitForFunction(() => !document.querySelector('.say').hidden);
+    await press('.face', 'Wick');
+    await page.evaluate(() => { window.answer = { do: 'nothing' }; });
+    await say('How are we doing?');
+    const first = await page.evaluate(() => asked[0]);
+    check('Wick is told the state of the planet and answers', (await talk()).at(-1) === 'wick: I am <b>awake</b>.' && /You are Wick/.test(first.nature) && /Mean temperature/.test(first.text) && /How are we doing/.test(first.text) && !/undefined|NaN|null/.test(first.text), [await talk(), first]);
+    await press('.face', 'Cinder');
+    await page.evaluate(() => { window.answer = { peace: true }; });
+    await say('Nice weather.');
+    await tick(1);
+    const calm = await page.evaluate(() => game.stats.others[1].peace);
+    const had = await page.evaluate(() => game.stats.flux);
+    await say('I will pay you for peace.');
+    await tick(1);
+    check('Cinder can be talked into peace, for a price, and not by accident', calm === 0 && await page.evaluate((had) => game.stats.others[1].peace > 0 && game.stats.flux < had - 90, had), [calm, had]);
+    await page.evaluate(() => { window.answer = {}; window.asked = []; });
+    for (let i = 0; i < 14 && !(await page.evaluate(() => asked.some((a) => /your turn/.test(a.text)))); i++) await tick(20);
+    const turn = await page.evaluate(() => asked.find((a) => /your turn/.test(a.text)));
+    check('the model picks its move from a list the game wrote', turn?.shape.properties.move.enum.length > 1 && turn.shape.required.includes('move'), turn);
+    await press('.face', 'Wick');
+    await page.evaluate(() => { window.answer = null; });
+    for (let i = 0; i < 3; i++) await say('Are you there?').catch(() => {});
+    await page.waitForFunction(() => /Give them minds/.test(game.voices.root.textContent)).catch(() => {});
+    check('a model that stops answering hands over to the script', /Give them minds/.test(await panel()) && (await talk()).at(-1).startsWith('wick: '), await panel());
+  }
+
+  if (!half || half === 'map') {
     block = false;
     await start();
     await begin(2);
@@ -153,7 +227,7 @@ try {
     await page.waitForTimeout(500);
     block = true;
   }
-  if (half !== 'map') await store();
+  if (!half || half === 'store') await store();
   check('no page errors', errors.length === 0, errors);
 
   async function store() {

@@ -10,7 +10,7 @@ use crate::params::COUNT;
 use crate::world::{Hoop, Air, Work, World};
 
 const MAGIC: &[u8; 4] = b"TLRN";
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 /// Version 2 knew fourteen clades and nothing of mirror life. It can still be read.
 const CLADES_V2: usize = 14;
 
@@ -193,6 +193,11 @@ impl World {
         o.u32(k.stood as u32 | (k.fell as u32) << 16);
         o.u32(t.cell);
         o.fs(&[k.rest, k.sun, k.rain, k.aid, k.owed, t.age, t.left, t.size, t.from, t.held, self.air.sulphur]);
+        for x in self.others {
+            o.u8(x.here as u8);
+            o.fs(&[x.flux, x.peace, x.wait]);
+            o.u32(x.acts);
+        }
         o.0
     }
 
@@ -327,6 +332,11 @@ impl World {
             let t = &mut k.now;
             for x in [&mut k.rest, &mut k.sun, &mut k.rain, &mut k.aid, &mut k.owed, &mut t.age, &mut t.left, &mut t.size, &mut t.from, &mut t.held, &mut w.air.sulphur] {
                 *x = r.f()?;
+            }
+        }
+        if v > 8 {
+            for x in &mut w.others {
+                *x = crate::others::Other { here: r.u8()? != 0, flux: r.f()?, peace: r.f()?, wait: r.f()?, acts: r.u32()? };
             }
         }
         // Indices are used unchecked by the simulation, so vet them here.

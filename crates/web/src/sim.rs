@@ -7,7 +7,7 @@ use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::{PRESETS, family, taken};
 use tellurion_core::tools::TOOLS;
 use tellurion_core::world::{MAX_FLUX, Phase};
-use tellurion_core::{World, bio, chem, civ, climate, create, crops, hoops, koppen, life, petal, trials};
+use tellurion_core::{World, bio, chem, civ, climate, create, crops, hoops, koppen, life, others, petal, trials};
 use wasm_bindgen::prelude::*;
 
 /// Everything about the game that never changes, for building the interface.
@@ -178,6 +178,16 @@ impl Sim {
         self.w.measure();
         Ok(())
     }
+    /// Who else is here: 1 for Wick, 2 for Cinder, 3 for both. See `others`.
+    pub fn invite(&mut self, who: u8) { others::invite(&mut self.w, who); }
+    pub fn other_act(&mut self, who: usize, tool: usize, cell: usize, radius: f32, say: &str) -> Result<(), String> {
+        others::act(&mut self.w, who, tool, cell, radius, say)?;
+        self.w.measure();
+        Ok(())
+    }
+    pub fn other_stir(&mut self, say: &str) -> Result<(), String> { others::stir(&mut self.w, say).map_err(String::from) }
+    pub fn other_share(&mut self) -> Result<f32, String> { others::share(&mut self.w).map_err(String::from) }
+    pub fn make_peace(&mut self) -> Result<(), String> { others::make_peace(&mut self.w).map_err(String::from) }
     pub fn relocate(&mut self, from: usize, to: usize) -> Result<(), String> {
         self.w.relocate(from, to).map_err(String::from)
     }
@@ -335,6 +345,7 @@ impl Sim {
             .num("darkShare", if w.preset == tellurion_core::petal::PRESET { tellurion_core::petal::dark_share(w) } else { 0.5 })
             .num("tech", w.lead_tech()).num("civClade", w.civ_clade).bool("civSea", w.civ_clade != 0 && life::CLADES[w.civ_clade as usize].realm == life::Realm::Sea).num("nations", nations as u32).num("ark", w.ark).num("wish", w.wish).num("build", w.build)
                 .num("qubits", w.qubits).num("reach", (0..w.polities.len()).filter(|&i| w.polities[i].alive).map(|i| hoops::reach(w, i)).max().unwrap_or(0) as u32).num("standing", hoops::standing(w)).raw("hoops", list(w.hoops.iter().map(|h| list([num(h.done), num(h.clade), num(h.nation), num(h.ruin)])))).bool("departed", w.departed)
+            .raw("others", list(w.others.iter().map(|o| Obj::new().bool("here", o.here).num("flux", o.flux).num("peace", o.peace).num("wait", o.wait).num("acts", o.acts).end())))
             .raw("trials", self.trials()).num("sulphur", a.sulphur)
             .num("demand", w.econ.demand).num("met", w.econ.met).num("emissions", w.econ.emissions_ppm)
             .raw("supply", list(w.econ.supply.iter().map(|x| num(*x))))

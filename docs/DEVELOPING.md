@@ -59,6 +59,7 @@ holds for the CPU climate; a graphics card may round differently and send a long
 | `civ.rs` | Peoples, energy, progress, trade, war, pacts, plague, arks |
 | `hoops.rs` | Quantum computing; rings round planet, moon and sun; who builds them, how they fail and fall |
 | `trials.rs` | Troubles: what goes wrong, how it is measured, what failing costs, what levers cost |
+| `others.rs` | Wick and Cinder: their purses, which tools each may use, stirring, gifts and peace |
 | `moon.rs`, `petal.rs` | Orbits and tides; Petalworld |
 | `params.rs`, `tools.rs` | The 32 levers; the 27 tools and their costs |
 | `scenario.rs`, `save.rs` | Starting worlds; exact binary snapshots |
@@ -134,6 +135,23 @@ a picture and a sound for its cue.
 
 Works that change the air act more gently when a step is short (`brief` in `works_step`). After touching any of this, or `pace`, or the speed of progress, play it
 both ways: `cargo run --release --example trials -- 1 3300 7 1 idle` should get nowhere, and `busy`, which answers every trouble, should reach the arks.
+
+### Wick and Cinder
+
+Three layers, so that no language model can break a game:
+
+- `others.rs` decides what is **possible**: purse, tools, pauses, peace. It refuses everything else, whoever asks.
+- `minds.js` lists what is **sensible** now (`moves`), chooses by weight when there is no model (`pick`), and puts the world into a few lines of words (`facts`). It has
+  no page and no browser in it.
+- `tongue.js` is the browser's own model through the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api). Each question goes to a fresh copy of a session that knows only
+  its nature, with the facts of the moment, so the context never fills up. `responseConstraint` holds the answer to a JSON shape in which the move is one of the listed ones.
+  Answers can be slow, wrong or missing: `voices.js` checks that the move is still possible, and after three failures the script takes over.
+
+Everything a model says is shown as text, never as HTML, and cut to length in `tidy`. The API exists only in a window, not in a worker, and may need a click before it
+downloads anything. Test browsers have no model, so `browser.mjs voices` puts a stand-in in its place; try changes to the words by hand in a real Chrome.
+
+`node www/test/minds.mjs` plays without a page and checks that every move can be made. With `3400 7 2 busy` it plays one game against Cinder: a player who answers
+every trouble should finish some hundreds of steps later than with `0`, and `1 idle` should get nowhere.
 
 ### Rings
 

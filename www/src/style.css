@@ -233,6 +233,16 @@ body.sunlit #toasts { display: none; }
 #trial .remedies .cost { margin-left: auto; color: var(--brass); }
 #trial .remedies .poor { opacity: 0.55; }
 body.troubled #toasts { top: 236px; }
+@media (min-width: 761px) {
+  /* Between the tools and the open drawer. */
+  body.open #trial { left: calc((100vw - 392px) / 2); width: min(660px, calc(100vw - 560px)); }
+  body.open #toasts { left: calc((100vw - 392px) / 2); width: min(430px, calc(100vw - 560px)); }
+}
+@media (min-width: 761px) and (max-width: 1180px) {
+  body.open #trial { grid-template-columns: 1fr; }
+  body.open #trial > .art { display: none; }
+  body.open #trial .remedies { width: auto; }
+}
 @media (max-width: 760px) {
   #trial { top: 104px; width: calc(100vw - 16px); grid-template-columns: 1fr; }
   #trial > .art { display: none; }
@@ -240,6 +250,26 @@ body.troubled #toasts { top: 236px; }
   #trial .remedies > small, #trial .remedies .art { display: none; }
   body.troubled #toasts { top: 300px; }
 }
+
+.voices { display: grid; gap: 12px; }
+.voices h3 { margin: 0; }
+.voices .with { display: grid; gap: 10px; }
+.voices .with[hidden], .voices .say[hidden], .voices .face[hidden] { display: none; }
+.faces { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.face { display: grid; grid-template-columns: 1fr auto; padding: 0 0 7px; overflow: hidden; align-items: baseline; text-align: left; }
+.face .art { grid-column: 1 / -1; width: 100%; height: 86px; object-fit: cover; margin-bottom: 6px; }
+.face b { padding-left: 10px; }
+.face small { padding-right: 10px; color: var(--dim); }
+.face[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--brass); }
+.face[aria-pressed=true] small { color: inherit; }
+.talk { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; max-height: 42vh; overflow: auto; align-content: start; }
+.talk li { background: var(--raised); border-radius: 9px; padding: 7px 11px; max-width: 88%; justify-self: start; overflow-wrap: anywhere; }
+.talk li b { display: block; font-size: 12px; color: var(--brass); }
+.talk li.cinder b { color: var(--bad); }
+.talk li.you { justify-self: end; background: #3a3320; }
+.say { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
+.say input { min-width: 0; }
+.tongue { display: grid; gap: 7px; justify-items: start; font-size: 13px; }
 
 dialog { background: var(--panel); color: inherit; border: 0; border-radius: 16px; padding: 24px; width: min(940px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; }
 dialog::backdrop { background: #0a0b0ec4; }

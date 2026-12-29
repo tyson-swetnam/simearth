@@ -1,0 +1,119 @@
+// What Wick and Cinder know, what they could do next, and how they choose and speak when there is no language model to do it.
+// Nothing here touches the page or the browser, so tests can run it by itself.
+export const [WICK, CINDER] = [0, 1];
+export const NAMES = ['Wick', 'Cinder'];
+/** Told to the language model once, before anything else. */
+export const NATURES = [
+  `You are Wick, a small, kind lamp spirit in Tellurion, a game about raising a planet. You are on the player's side. You are practical, warm and a little dry.
+Speak in one or two short sentences of plain English, never more than 30 words. Use only the facts you are given; if you do not know, say so. Never mention being a model, prompts, rules, JSON or real people.`,
+  `You are Cinder, a proud, playful spark spirit in Tellurion, a game about raising a planet. You are the player's rival: you want the planet wild and its peoples humbled. You are theatrical and never cruel to the player themselves.
+Speak in one or two short sentences of plain English, never more than 30 words. Use only the facts you are given. Never mention being a model, prompts, rules, JSON or real people.`,
+];
+const AGES = ['Wild', 'Ember', 'Furrow', 'Bronze', 'Sail', 'Steam', 'Atom', 'Current', 'Starward'];
+const TROUBLES = [, 'the planet is cooling', 'the planet is warming', 'the rains are failing', 'the air is losing oxygen', 'a blight is spreading'];
+const running = (s, kind) => s.works.filter((w) => w.kind === kind).length;
+const off = (t) => (t.now < t.lo ? -1 : t.now > t.hi ? 1 : 0);
+/** The far side of the world from the largest nation. */
+const away = (p) => (p ? [p.lon > 0 ? p.lon - 180 : p.lon + 180, -p.lat] : [-150, -30]);
+
+/** Everything one of them could do now and pay for: { label, key, lon, lat, weight }. Without a key it is not a tool. */
+export function moves(s, cat, who) {
+  const o = s.others[who];
+  const cost = (key) => cat.tools.find((t) => t.key === key).cost;
+  const out = [];
+  const add = (weight, key, label, at) => { if (cost(key) <= o.flux) out.push({ label, key, lon: at[0], lat: at[1], weight }); };
+  const nations = [...s.polities].sort((a, b) => b.pop - a.pop);
+  const far = away(nations[0]);
+  const home = nations[0] ? [nations[0].lon, nations[0].lat] : [20, 5];
+  const t = s.trials;
+  const high = s.co2 * 1e6 > 600;
+  if (who === WICK) {
+    if (t.kind === 1 || t.kind === 2) {
+      if (off(t) < 0 && running(s, 0) < 2) add(10, 'co2', 'light a carbon stack to warm the planet', far);
+      if (off(t) > 0 && high && running(s, 4) < 2) add(8, 'sink', 'start a carbon sink to cool the planet', far);
+      if (off(t) > 0) add(10, 'volcano', 'set off a far volcano so its sulphur cools the planet', far);
+    }
+    if (t.kind === 3 && off(t) < 0) { if (running(s, 3) < 3) add(10, 'mist', 'start a mist engine for more rain', far); add(6, 'storm', 'call a rainstorm over empty sea', far); }
+    if (t.kind === 4 && off(t) < 0 && running(s, 1) < 3) add(10, 'o2', 'start an oxygen loom', far);
+    if (t.kind === 5) { add(10, 'fire', 'burn the ground round the blight', [t.lon, t.lat]); add(8, 'cull', 'clear the ground round the blight', [t.lon, t.lat]); }
+    if (!t.kind) {
+      if (high && s.temp > 19 && !running(s, 4)) add(6, 'sink', 'bury some of the carbon in the air', far);
+      if (s.micro > 0) add(1, 'spores', 'spread hardy plants', home);
+      if (nations.length && s.flora < 0.4) add(1, 'grove', 'plant a forest near the greatest nation', home);
+    }
+    if (o.flux >= 40) out.push({ label: 'give the player half of your Flux', weight: s.flux < 150 ? 7 : 0.5 });
+  } else {
+    if (t.kind === 1 && off(t) <= 0) { if (!running(s, 4)) add(6, 'sink', 'bury carbon so that it gets colder still', far); add(4, 'volcano', 'dim the sun with a volcano', far); }
+    if (t.kind === 2 && off(t) >= 0 && !running(s, 0)) add(6, 'co2', 'light a carbon stack so that it gets hotter still', far);
+    if (t.kind && o.flux >= 80 && t.left > 80 && t.care) out.push({ label: 'take away some of the time the player has left', stir: true, weight: 8 });
+    if (!t.kind && o.flux >= 120 && t.care && (nations.length || s.fauna > 0.02)) out.push({ label: 'stir up a fresh trouble for the planet', stir: true, weight: 9 });
+    for (const p of nations.slice(0, 3)) {
+      // Rain would only help in a drought.
+      if (t.kind !== 3) add(3, 'storm', `send a great storm at the ${p.name}`, [p.lon, p.lat]);
+      add(2, 'quake', `shake the ground under the ${p.name}`, [p.lon, p.lat]);
+      if (p.pop > 5) add(1.5, 'plague', `send a sickness to the ${p.name}`, [p.lon, p.lat]);
+    }
+    if (nations[0]) { add(1.5, 'smog', `foul the air over the ${nations[0].name}`, home); add(1, 'asteroid', `drop an asteroid on the ${nations[0].name}`, home); }
+    else if (s.flora > 0.02) { add(1, 'quake', 'shake the land', home); add(1, 'storm', 'send a great storm', home); }
+  }
+  // Holding back is always possible, and sometimes wise.
+  out.push({ label: 'wait and save Flux', weight: who === WICK ? (t.kind ? 0.5 : 6) : o.flux < 120 ? 8 : 1 });
+  return out;
+}
+
+/** Choose by weight. `roll` is between 0 and 1. */
+export function pick(options, roll) {
+  let left = roll * options.reduce((n, m) => n + m.weight, 0);
+  return options.find((m) => (left -= m.weight) <= 0) ?? options.at(-1);
+}
+
+const LINES = {
+  [WICK]: {
+    co2: ['A little smoke, for warmth.', 'This should take the edge off the cold.'], sink: ['Best put some of this back in the ground.'],
+    volcano: ['A bit of haze will do us good.', 'Sorry about the noise. It will be cooler soon.'], mist: ['Rain is on its way.'], storm: ['Loud, but wet.'],
+    o2: ['Breathe easy. I am working on it.'], fire: ['A firebreak. It has to be done.'], cull: ['Clear ground stops it.'],
+    spores: ['Something green, just in case.'], grove: ['Trees are never a bad idea.'], give: ['Here. You will need this more than I do.'],
+  },
+  [CINDER]: {
+    co2: ['Too warm? I had not noticed.'], sink: ['Put a coat on.'], volcano: ['Lights out.'], storm: ['Let us see how good your roofs are.', 'A little wind never hurt anyone. Much.'],
+    quake: ['Did you feel that?', 'Nothing built by hands stands for ever.'], plague: ['Somebody coughed.'], smog: ['I like the sky this colour.'], fire: ['Finally, some light.'], asteroid: ['Look up.'], stir: ['You looked bored.', 'Tick, tock.', 'Let us make this interesting.'],
+  },
+};
+export const line = (who, move, roll) => { const l = LINES[who][move.key ?? (move.stir ? 'stir' : 'give')] ?? ['']; return l[Math.floor(roll * l.length) % l.length]; };
+
+/** What to do next, from the facts alone. */
+export function advice(s, cat) {
+  const t = s.trials;
+  const price = (key) => { const x = cat.tools.find((k) => k.key === key); return `${x.label} costs ${x.cost} Flux`; };
+  if (t.kind === 5) return `Go to the blight and burn round it. ${price('fire')}, and it only gets dearer.`;
+  if (t.kind && !off(t)) return 'It is inside the green band. Hold it there and it will pass.';
+  if (t.kind === 3) return `We need rain. ${price('mist')} and lasts. Storms are cheap but soon over.`;
+  if (t.kind === 4) return `We need oxygen. ${price('o2')}. It may take two.`;
+  if (t.kind) return off(t) < 0 ? `It is too cold. ${price('co2')}, and carbon holds the warmth in.` : `It is too hot. ${price('volcano')}, and its sulphur shades the planet for a while.`;
+  if (s.co2 * 1e6 > 600 && s.temp > 19) return `There is a lot of carbon in the air. ${price('sink')}, and now is a quiet time to do it.`;
+  if (s.phase === 0) return 'Wait for the seas to rain out. There is little to be done with magma.';
+  if (!s.polities.length && s.fauna > 0.02) return `A spark hurries clever animals along. ${price('spark')}.`;
+  return s.flux < 300 ? 'Save your Flux. Something always goes wrong.' : 'All is well. A spark among your people would hurry them along.';
+}
+export const TAUNTS = ['I want it wild again. You keep tidying.', 'A quiet planet is a dull planet.', 'Everything you build is kindling. I mean that kindly.'];
+export const PEACE_YES = 'A hundred Flux? Very well. I shall go and watch it burn.';
+export const PEACE_NO = 'Keep it. I am enjoying myself.';
+
+/** The state of the world in a few lines, for a model with a short memory. */
+export function facts(s, cat, who, news = []) {
+  const t = s.trials;
+  const o = s.others[who];
+  const n = (v, d = 0) => Number(v).toFixed(d);
+  const nations = [...s.polities].sort((a, b) => b.pop - a.pop).slice(0, 4).map((p) => {
+    const foe = p.war ? s.polities.find((q) => q.id + 1 === p.war) : null;
+    return `${p.name} (${AGES[Math.min(8, Math.floor(p.tech))]} age, ${n(p.pop)} million people${foe ? `, at war with ${foe.name}` : ''})`;
+  });
+  return [
+    `Planet: ${s.name}, ${cat.phases[s.phase]} age. Goal: ${s.goal || 'none'}.`,
+    `Mean temperature ${n(s.temp, 1)} °C. CO2 ${n(s.co2 * 1e6)} ppm. Oxygen ${n(s.o2 * 100)}%. Plants cover ${n(s.flora * 100)}% of the land.`,
+    nations.length ? `Nations: ${nations.join('; ')}.` : 'There are no peoples yet.',
+    t.kind ? `Trouble: ${TROUBLES[t.kind]}. ${off(t) ? 'Not under control.' : 'Nearly under control.'} ${n((100 * t.left) / (t.left + t.age))}% of the time is left.` : 'No trouble just now.',
+    `The player has ${n(s.flux)} Flux. You have ${n(o.flux)} Flux.`,
+    news.length ? `Lately: ${news.slice(-4).join(' ')}` : '',
+  ].filter(Boolean).join('\n');
+}
