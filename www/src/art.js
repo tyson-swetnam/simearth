@@ -5,6 +5,9 @@ import { h } from './dom.js';
 const byCue = new Map();
 for (const s of manifest.sets) for (const x of s.items) for (const c of x.cues) byCue.set(c, { src: `${import.meta.env.BASE_URL}art/${s.key}/${x.key}.svg`, title: x.title });
 
+// Worlds have portraits already, on the cards of the opening screen. First Light opens on its accretion instead.
+['earth', 'mars', 'venus', 'sirocco', 'rime', 'petalworld'].forEach((k, i) => byCue.set(`world.${i + 1}`, { src: `${import.meta.env.BASE_URL}worlds/${k}.webp`, title: k }));
+
 export const picture = (cue) => (cue && byCue.get(cue)) || null;
 /** An image for a cue, or null. Words beside it say the same thing, so it needs no alt text. */
 export function art(cue, cls = '') {

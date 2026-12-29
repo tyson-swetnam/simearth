@@ -94,7 +94,7 @@
    {"key": "moon-capture", "title": "A new moon", "cues": ["play.moon", "tool.moon", "tool.sling"], "show": "A grey potato-shaped body swinging in past the night side of a planet, faint curved path behind it."},
    {"key": "mountains", "title": "Mountains rising", "cues": ["tool.raise"], "show": "Folded rock layers buckling up into snowy peaks, section cut along the front."},
    {"key": "rift", "title": "Ground sinking", "cues": ["tool.lower"], "show": "A long rift valley with stepped walls, a new narrow lake along its floor."},
-   {"key": "accretion", "title": "A world gathers", "cues": ["play.open"], "show": "Dust and boulders spiralling into a glowing young sphere, its star behind."}
+   {"key": "accretion", "title": "A world gathers", "cues": ["world.0"], "show": "Dust and boulders spiralling into a glowing young sphere, its star behind."}
   ]},
   {"key": "land", "title": "Ages on land", "size": [640, 400], "where": "Age and turning-point notices for peoples who live on land", "items": [
    {"key": "fire", "title": "Fire", "cues": ["civ.fire"], "show": "A small first campfire in a rock shelter, light on the walls, dark forest outside."},

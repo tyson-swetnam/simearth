@@ -140,7 +140,7 @@ pub struct World {
     // Geochemistry
     pub chem: Chem,
     pub rock: Vec<u8>,
-    /// Silicate weathering intensity, for display.
+    /// Silicate weathering as a multiple of the mean over Earth's land, for display.
     pub weath: Vec<f32>,
     pub guilds: u16,
     pub oxidised: u8,

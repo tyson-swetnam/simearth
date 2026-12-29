@@ -27,7 +27,7 @@
    {"key": "deep-sea-people", "title": "Peoples of the sea", "cues": ["root.sea"], "mood": "The same ages, heard through water", "mode": "As the age", "bpm": null, "meter": "As the age", "motif": "As the age", "voices": ["glass and bowed metal replace strings", "whale-long glides replace flute", "clicks and shell rattles replace drums", "no fire crackle"], "form": "A re-voicing of each age, not a separate tune: slower attacks, long echo, top end rolled off at 4 kHz.", "seconds": null}
   ],
   "stings": [
-   {"key": "ocean-of-fire", "title": "A world gathers", "cues": ["play.open"], "feeling": "Vast, slow arrival", "motif": "D2/4 A2/4", "voices": ["sub swell", "bowed iron"], "seconds": 8},
+   {"key": "ocean-of-fire", "title": "A world gathers", "cues": ["world.*"], "feeling": "Vast, slow arrival", "motif": "D2/4 A2/4", "voices": ["sub swell", "bowed iron"], "seconds": 8},
    {"key": "first-cell", "title": "Life begins", "cues": ["life.origin"], "feeling": "The smallest possible joy", "motif": "D5/1 A5/1 B5/1 F#5/1 E5/4", "voices": ["celesta alone", "then one warm chord under it"], "seconds": 12},
    {"key": "blue-sky", "title": "The sky turns blue", "cues": ["life.oxygen"], "feeling": "Beauty bought with a dying", "motif": "F4/2 A4/2 C#5/4 | D5/6", "voices": ["strings opening upward", "low choir fading out"], "seconds": 14},
    {"key": "guild", "title": "A new way of living", "cues": ["life.guild.*"], "feeling": "Curiosity", "motif": "A4/.5 B4/.5 E5/2", "voices": ["marimba", "bubble grains"], "seconds": 5},

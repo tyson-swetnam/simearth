@@ -228,6 +228,8 @@ pub fn pet(t: f32, sun: f32) -> f32 {
     1.26 * s / (s + 0.066) * rn * 12.9
 }
 
+/// Mean of the raw silicate rate over Earth's land, so maps can show multiples of it.
+const LAND_MEAN: f32 = (SIL_REF / 0.29) as f32;
 /// Map-wide weathering relative to modern Earth: (silicate, carbonate).
 pub fn weathering(w: &mut World) -> (f64, f64) {
     let (mut sil, mut carb) = (0f64, 0f64);
@@ -254,7 +256,7 @@ pub fn weathering(w: &mut World) -> (f64, f64) {
         let (ls, lc) = LITH[w.rock[c].min(4) as usize];
         let a = w.grid.area[j];
         let ws = ls * q * arr.min(12.0) * bare * acid;
-        w.weath[c] = ws;
+        w.weath[c] = ws / LAND_MEAN;
         sil += (a * ws) as f64;
         // Calcite dissolves readily, and better in the cold.
         carb += (a * lc * q * (1.0 - 0.012 * (t - 14.0)).clamp(0.3, 1.5) * bare * acid) as f64;
