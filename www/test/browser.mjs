@@ -96,7 +96,8 @@ try {
     check('and stay up while playing', await page.evaluate(() => document.querySelectorAll('#drawer .chart path').length) >= 4);
     await page.evaluate(() => { document.querySelector('details.sql').open = true; });
     await press('#drawer .chip', 'Warmest and coldest');
-    check('SQL answers', await page.waitForFunction(() => /Earth/.test(document.querySelector('details.sql > div:last-child').textContent)).then(() => true, () => false), await page.evaluate(() => document.querySelector('details.sql > div:last-child').textContent));
+    // The answer takes a tenth of a second, but without a graphics card the page may be busy drawing for many more.
+    check('SQL answers', await page.waitForFunction(() => /Earth/.test(document.querySelector('details.sql > div:last-child').textContent), null, { timeout: 90000 }).then(() => true, () => false), await page.evaluate(() => document.querySelector('details.sql > div:last-child').textContent));
     await press('#tabs button', 'History');
     await page.evaluate(() => game.send({ t: 'rate', rate: 0 }));
     await page.waitForTimeout(500);
