@@ -18,6 +18,8 @@ export function h(spec, attrs, ...kids) {
   el.append(...kids.flat(3).filter((x) => x !== null && x !== undefined && x !== false));
   return el;
 }
+/** Put these in a box in place of what it held, leaving out what is not there; the browser itself would write "undefined". */
+export const fill = (box, ...kids) => box.replaceChildren(...kids.flat(3).filter((x) => x !== null && x !== undefined && x !== false));
 const NS = 'http://www.w3.org/2000/svg';
 export function svg(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(NS, tag);

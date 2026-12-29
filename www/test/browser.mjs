@@ -72,6 +72,19 @@ try {
     await page.evaluate(async () => { window.told?.click(); let t = performance.now(); for (let i = 0; i < 14; i++) { game.view.render((t += 500)); await new Promise((r) => setTimeout(r, 400)); } });
     check('and leads there, close up', await page.waitForFunction(() => game.view.zoom() > 5 && !document.getElementById('place').hidden).then(() => true, () => false), await page.evaluate(() => game.view.zoom()));
 
+    // The card for a place says only what there is to say, wherever it is.
+    const cards = await page.evaluate(async () => {
+      const said = [];
+      for (const [lon, lat] of [[0, 0], [-150, 0], [-150, -60], [10, 20], [100, 40], [0, -88], [-60, -5], [135, -25], [-40, 75]]) {
+        document.getElementById('place').hidden = true;
+        await game.look(lon, lat);
+        const text = document.getElementById('place').textContent;
+        if (!/Temperature/.test(text) || /undefined|null|NaN|false/.test(text)) said.push([lon, lat, text.slice(0, 200)]);
+      }
+      return said;
+    });
+    check('the card for a place has no gaps', !cards.length, cards);
+
     // Charts and questions work while time runs.
     await page.evaluate(() => game.send({ t: 'rate', rate: 8 }));
     await press('#tabs button', 'History');

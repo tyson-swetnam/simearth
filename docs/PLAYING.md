@@ -177,8 +177,8 @@ best chances. Which one gets there first is different on every world.
 
 ### Towns, roads and trade
 
-The first towns come with farming, then the wheel, a market and paved roads. Each people builds in its own shape: pyramids,
-square blocks, pentagons or domes. Roads turn into rails, and then into fast ones. Rivers show where towns will want to be: at a river's mouth, along its banks, on a
+The first towns come with farming, then the wheel, a market and paved roads. Seen from above, each kind builds in
+a style of its own, from reefs and webs to foundries, in its nation's colours. Roads turn into rails, and then into fast ones. Rivers show where towns will want to be: at a river's mouth, along its banks, on a
 sheltered bay, where cold water full of fish wells up off a coast (west-facing shores in the dry latitudes), and on flat ground with good
 rain. Forest makes poor farmland until it has been burned off. Roads run straight over open country and bend round mountains; railways
 may tunnel under them. Ships take the shortest way by water. Goods go by cart, sailing ship, steam train,
@@ -220,6 +220,33 @@ Once a nation reaches the Starward age, arks are built as fast as the energy sup
 
 You can watch it. Satellites appear late in the Atom age, then rockets rise from the great cities, and a light shows on the moon. The arks
 are built in orbit and beside the moon, a frame at first and then a hull, and when they are ready they leave one after another. Time waits for them.
+
+### Rings
+
+Some peoples would rather stay, and build a ring. It starts with **quantum computing**, late in the Current age: no ring can be
+flown without it, and paying for research brings it sooner. Then stations gather from all round the planet, take their places and
+are knitted together. A closed ring is later given ground and rain, and at last cities and further rings across it. A moon can have
+one too. Every kind builds its own sort.
+
+Left to themselves, hardly any peoples do this: about one in a hundred. You can change that.
+
+- **Spark.** Each *Spark* on a people that already has minds widens what they can imagine, and the chance climbs steeply with each.
+- **Made minds.** Wrights and Vatkin start as if they had been sparked three times.
+- **The list beside the goal** appears in the Current age and asks for arks, a ring or a ring round the moon. What a people cannot
+  yet imagine is greyed, with the number of sparks still needed. A planet's or a moon's ring needs two, the sun's needs five.
+
+A ring has to be flown. If the people who can do that are gone, it hangs dark, sheds pieces, and in time is a band of rubble such as
+Saturn has. Anyone who learns to fly it again before then can mend it. War is worse: a ring can be **brought down**. It falls all
+along the equator as a string of impacts, ends whatever stood there, and throws life back a very long way.
+
+### The ring round the sun
+
+The last thing there is to build. A people with a finished ring of its own takes the asteroid belt apart, then the outer
+planets, and lays a ring round the sun itself. **Ring round the sun** appears among the view buttons as soon as it is begun. There you can turn the
+whole system by dragging, watch the planets go, and, when the ring has closed, stand on it. It has music that is heard nowhere else.
+
+The report gives a **civilization type** from the first ships on. It creeps towards one while a people learns to use its planet. On the
+day the ring round the sun closes it is **Type II**, a stellar civilization, and there is nothing further to reach.
 
 ## Reading the planet
 

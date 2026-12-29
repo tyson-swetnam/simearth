@@ -57,6 +57,8 @@ after Watson and Lovelock.
   the sea, some go back to it, a forest can wake as one mind, and late peoples let designed life and robots loose.
 - **Mirror life.** Very rarely a stone brings life of the opposite hand. Neither kind can eat the other, and they compete.
 - **Moons.** Tides, day length, axial tilt and tidal heat follow from real orbits. Moons drift away, or fall and become rings.
+- **Rings.** With quantum computing, and rarely, a people stays and knits its stations into a ring round the planet. A ring can be lost,
+  crumble into rubble or be brought down in a war. The last of them, round the sun, takes the outer planets to build and makes a Type II civilization.
 - **Fire and fuel.** Fire needs oxygen and something to burn. Peoples who have it open the forest, thin the big animals,
   and farm. Swamp forests become peat and then coal; plankton in still, shallow seas becomes oil. Both take tens of
   millions of years, so a young world gives its engineers nothing to burn, and nobody gets to use a seam twice.

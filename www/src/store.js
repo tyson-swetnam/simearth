@@ -267,12 +267,10 @@ export class Store {
 
   /** Several statements as one transaction, which in a DuckLake is one named snapshot. */
   async #commit(message, statements) {
-    await this.#q('BEGIN');
+    if (this.mode === 'none') throw new Error(this.note);
     try {
-      if (this.mode === 'none') throw new Error(this.note);
-      if (this.mode === 'lake') await this.#q(`CALL lake.set_commit_message('Tellurion', ${lit(message)})`);
-      for (const s of statements) await this.#q(s);
-      await this.#q('COMMIT');
+      // Sent as one: each answer has to wait its turn behind the drawing of the planet.
+      await this.#q(['BEGIN', ...(this.mode === 'lake' ? [`CALL lake.set_commit_message('Tellurion', ${lit(message)})`] : []), ...statements, 'COMMIT'].join(';\n'));
     } catch (e) {
       await this.#q('ROLLBACK').catch(() => {});
       throw e;

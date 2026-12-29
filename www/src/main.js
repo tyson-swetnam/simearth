@@ -4,7 +4,7 @@ import { art, pictures, portrait } from './art.js';
 import { Atlas } from './atlas.js';
 import { zoneYear } from './charts.js';
 import { Sound } from './audio/sound.js';
-import { h, icon, short, pct, people, date, step, clock } from './dom.js';
+import { h, fill, icon, short, pct, people, date, step, clock } from './dom.js';
 import { Store } from './store.js';
 import { Pins } from './pins.js';
 import { Wild } from './wild.js';
@@ -264,7 +264,7 @@ function pickFile() {
 // ---------- dialogs ----------
 function dialog(...kids) {
   const d = $('dialog');
-  d.replaceChildren(...kids);
+  fill(d, ...kids);
   if (!d.open) { d.showModal(); sound.touch('open'); }
   d.scrollTop = 0;
 }
@@ -518,7 +518,7 @@ function drawPlace() {
   if (group) return;
   box.hidden = false;
   const deg = (v, a, b) => `${Math.abs(v).toFixed(1)}° ${v >= 0 ? a : b}`;
-  box.replaceChildren(
+  fill(box,
     art(`biome.${d.biomeId}`, 'banner') ?? '',
     h('header', h('div', h('h3', d.biome), h('small', `${deg(d.lat, 'N', 'S')}, ${deg(d.lon, 'E', 'W')}`)), h('button.icon', { 'aria-label': 'Close', onclick: () => { place = null; box.hidden = true; } }, icon('close'))),
     d.nation && h('section', h('h3', d.nation), facts([['Age', d.age], ['Living here', people(d.people)], ...standing(d.nation)])),
@@ -830,7 +830,7 @@ const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `No
   view.set_projection(prefs.projection);
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV) window.game = { cat, sun, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get ui() { return ui; } };
+  if (import.meta.env.DEV) window.game = { cat, on, look, sun, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get ui() { return ui; } };
   newWorld();
   opened.then(() => { if (store.mode === 'memory' || store.mode === 'none') toast(store.note, '', 9000); });
 })();

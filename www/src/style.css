@@ -184,6 +184,7 @@ td.num { font-variant-numeric: tabular-nums; }
 
 #sun { position: fixed; inset: 0; z-index: 4; background: #05060f; }
 #sun[hidden] { display: none; }
+body.sunlit #toasts { display: none; }
 #sun canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
 #sun canvas:active { cursor: grabbing; }
 .sunbar { position: absolute; left: var(--edge); right: var(--edge); bottom: var(--edge); display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; pointer-events: none; }
