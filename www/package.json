@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "wasm": "bash ../scripts/build-wasm.sh",
-    "dev": "npm run wasm && vite",
-    "build": "npm run wasm && vite build",
+    "lake": "bash ../scripts/fetch-duckdb.sh || echo The game will fetch DuckLake from duckdb.org instead.",
+    "dev": "npm run wasm && npm run lake && vite",
+    "build": "npm run wasm && npm run lake && vite build",
     "preview": "vite preview",
     "test": "node test/browser.mjs"
   },

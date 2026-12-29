@@ -1,0 +1,128 @@
+// Smoke test: plays the game in Chromium and checks the parts that only exist in a browser,
+// WebGPU drawing, the DuckLake store, saving, branching, exporting. Needs Playwright.
+//
+//   npm run test                    (on a machine without a screen: xvfb-run npm run test)
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const PORT = 5377;
+const www = new URL('..', import.meta.url).pathname;
+const bundled = existsSync(join(www, 'public/duckdb/index.json'));
+
+const server = spawn('npx', ['vite', '--port', PORT, '--strictPort'], { cwd: www, detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+await new Promise((r) => { server.stdout.on('data', (d) => /Local/.test(d) && r()); setTimeout(r, 10000); });
+
+let failed = 0;
+const check = (name, ok, more = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `  ${JSON.stringify(more)}`}`);
+};
+const browser = await chromium.launch({
+  channel: 'chromium', headless: false,
+  args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan',
+    '--use-angle=swiftshader', '--use-gl=angle', '--ignore-gpu-blocklist', '--disable-background-networking', '--disable-component-update'],
+});
+try {
+  const page = await (await browser.newContext({ viewport: { width: 1000, height: 640 } })).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.setDefaultTimeout(30000);
+  await page.addInitScript(() => { window.calm = 2000; });
+  let block = true;
+  if (bundled) await page.route('**/*.duckdb_extension.wasm', (r) => (block ? r.abort() : r.continue()));
+
+  const start = async () => { await page.goto(`http://localhost:${PORT}/`); await page.waitForSelector('.worlds .card'); };
+  const begin = async (n) => { await page.click(`.card:nth-child(${n})`); await page.click('text=Begin'); await page.waitForFunction(() => window.game?.stats); await page.evaluate(() => game.send({ t: 'rate', rate: 0 })); };
+  const step = async (n) => {
+    const to = await page.evaluate(() => game.stats.tick) + n;
+    await page.evaluate((n) => game.send({ t: 'step', n }), n);
+    await page.waitForFunction((t) => game.stats.tick >= t, to);
+  };
+  // Buttons are pressed directly: Playwright waits for a still page, which software rendering is slow to give.
+  const press = (sel, text) => page.evaluate(([s, t]) => [...document.querySelectorAll(s)].find((b) => b.textContent.includes(t)).click(), [sel, text]);
+
+  // First visit, with the extension unreachable: a plain DuckDB file has to do.
+  await start();
+  if (bundled) {
+    await begin(3);
+    await step(12);
+    await page.evaluate(() => game.store.flush());
+    check('falls back to a DuckDB file', await page.evaluate(() => game.store.mode) === 'file', await page.evaluate(() => game.store.note));
+    await page.keyboard.press('s');
+    await page.fill('dialog input[type=text]', 'Before the lake');
+    await press('dialog button', 'Save now');
+    await page.waitForSelector('.saves >> text=Before the lake');
+    block = false;
+    await start();
+  }
+  // Second visit: the lake opens and takes the earlier save in.
+  await begin(2);
+  let saves = await page.evaluate(async () => (await game.store.saves()).map((s) => s.label));
+  check('opens a DuckLake', await page.evaluate(() => game.store.mode) === 'lake', await page.evaluate(() => game.store.note));
+  if (bundled) check('moves earlier saves into it', saves.includes('Before the lake'), saves);
+
+  await step(10);
+  const water = await page.evaluate(() => game.stats.water);
+  await page.evaluate(() => game.send({ t: 'apply', tool: 8, lon: -150, lat: 5, radius: 1, arg: 0 }));
+  await page.waitForTimeout(500);
+  await step(1);
+  const wet = await page.evaluate(() => game.stats.water);
+  check('an ice comet brings water', wet > water + 5, [water, wet]);
+
+  await page.keyboard.press('s');
+  await page.fill('dialog input[type=text]', 'After the comet');
+  await press('dialog button', 'Save now');
+  await page.waitForSelector('.saves >> text=After the comet');
+  const saved = await page.evaluate(() => game.stats.tick);
+  await page.evaluate(() => document.querySelector('dialog').close());
+  await step(15);
+  const id = await page.evaluate(async () => (await game.store.saves()).find((s) => s.label === 'After the comet').id);
+  await page.keyboard.press('s');
+  await page.waitForSelector('.saves >> text=After the comet');
+  await press('.saves button', 'Open');
+  await page.waitForFunction((t) => game.stats.tick === t, saved);
+  await page.evaluate(() => game.send({ t: 'rate', rate: 0 }));
+  await step(6);
+  const past = await page.evaluate(async () => ({ history: await game.store.history(['temp']), worlds: (await game.store.sql('SELECT parent, fork_tick FROM worlds WHERE parent IS NOT NULL')).rows }));
+  check('opening a save starts a branch', past.worlds.length === 1 && past.worlds[0][1] === saved, past.worlds);
+  check('the branch keeps the history before it', past.history[0].tick <= 1 && past.history.at(-1).tick === saved + 6, past.history.at(-1));
+  const snaps = await page.evaluate(async () => (await game.store.snapshots()).map((s) => s.commit_message));
+  check('every commit is a named snapshot', snaps.some((s) => s?.includes('branched')), snaps);
+
+  const file = await page.evaluate(async () => [...await game.store.export()].slice(8, 12).map((c) => String.fromCharCode(c)).join('')).catch((e) => e.message);
+  check('exports the history as a DuckDB file', file === 'DUCK', file);
+
+  // A planet goes out as a file and comes back the same.
+  const openSaves = async () => { await page.evaluate(() => { document.querySelector('dialog').close(); document.activeElement?.blur(); }); await page.keyboard.press('s'); };
+  await openSaves();
+  await page.waitForSelector('dialog >> text=Export this planet');
+  const got = page.waitForEvent('download');
+  await press('dialog button', 'Export this planet');
+  const path = join(mkdtempSync(join(tmpdir(), 'tellurion-')), 'planet.tellurion');
+  await (await got).saveAs(path);
+  const at = await page.evaluate(() => [game.stats.tick, game.stats.temp]);
+  await step(3);
+  await openSaves();
+  await page.waitForSelector('dialog >> text=Import a planet');
+  const chooser = page.waitForEvent('filechooser');
+  await press('dialog button', 'Import a planet');
+  await (await chooser).setFiles(path);
+  await page.waitForFunction((t) => game.stats.tick === t, at[0]).catch(() => {});
+  check('a planet survives export and import', JSON.stringify(await page.evaluate(() => [game.stats.tick, game.stats.temp])) === JSON.stringify(at), at);
+
+  await start();
+  saves = await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 0)); return (await game.store.saves()).map((s) => s.id); });
+  check('saves outlive a reload', saves.includes(id), saves);
+  check('no page errors', errors.length === 0, errors);
+} catch (e) {
+  check('ran to the end', false, e.message);
+} finally {
+  await browser.close();
+  process.kill(-server.pid);
+}
+console.log(failed ? `${failed} failed` : 'all passed');
+process.exit(failed ? 1 : 0);

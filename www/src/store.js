@@ -47,6 +47,9 @@ const plain = (v) => {
   return v;
 };
 
+/** DuckDB-WASM keeps what it calls opfs://name in this folder. */
+const files = async (root) => (await root.getDirectoryHandle('duckdb', { create: true })).getDirectoryHandle('fs', { create: true });
+
 export class Store {
   mode = 'opening'; // 'lake' | 'file' | 'memory' | 'none'
   note = '';
@@ -68,12 +71,15 @@ export class Store {
     return run;
   }
   async #q(sql) {
+    if (!this.#con) return [];
     const t = await this.#con.query(sql);
     const names = t.schema.fields.map((f) => f.name);
     return t.toArray().map((r) => Object.fromEntries(names.map((n) => [n, plain(r[n])])));
   }
 
-  async open() {
+  /** Anything asked of the store meanwhile waits in line behind this. */
+  open() { return this.#do(() => this.#open()); }
+  async #open() {
     try {
       const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), new Worker(workerUrl));
       await db.instantiate(wasmUrl);
@@ -86,7 +92,8 @@ export class Store {
       return;
     }
     const root = await navigator.storage?.getDirectory?.().catch(() => null);
-    const had = async (name) => !!root && !!(await root.getFileHandle(name).catch(() => null));
+    const own = root && await files(root);
+    const had = async (name) => !!own && !!(await own.getFileHandle(name).catch(() => null));
     const [hadLake, hadFile] = [await had('tellurion.ducklake'), await had('tellurion.duckdb')];
     let why = '';
     let ext = false;
@@ -127,7 +134,7 @@ export class Store {
     }
     await this.#q('USE lake');
     for (const [name, cols] of Object.entries(TABLES)) await this.#q(`CREATE TABLE IF NOT EXISTS ${name}(${cols})`);
-    if (this.mode === 'lake' && hadFile) await this.#adoptFile(root);
+    if (this.mode === 'lake' && hadFile) await this.#adoptFile(own);
     navigator.storage?.persist?.().catch(() => {});
     this.#timer = setInterval(() => this.flush().catch((e) => console.warn(e)), 8000);
   }
@@ -140,7 +147,7 @@ export class Store {
     for (const x of ['parquet', 'json', 'ducklake']) await this.#q(`INSTALL ${x}`).then(() => this.#q(`LOAD ${x}`));
   }
   /** Bring saves made while the extension was unavailable into the lake. */
-  async #adoptFile(root) {
+  async #adoptFile(dir) {
     try {
       await this.#db.registerOPFSFileName(FILE);
       await this.#db.registerOPFSFileName(`${FILE}.wal`);
@@ -148,7 +155,7 @@ export class Store {
       await this.#commit('Moved earlier saves into the lake', Object.keys(TABLES).map((t) => `INSERT INTO ${t} BY NAME SELECT * FROM old.${t}`));
       await this.#q('DETACH old');
       await this.#db.dropFiles([FILE, `${FILE}.wal`]);
-      for (const n of ['tellurion.duckdb', 'tellurion.duckdb.wal']) await root.removeEntry(n).catch(() => {});
+      for (const n of ['tellurion.duckdb', 'tellurion.duckdb.wal']) await dir.removeEntry(n).catch(() => {});
     } catch (e) {
       console.warn('Could not bring in earlier saves:', e);
     }
@@ -158,6 +165,7 @@ export class Store {
   async #commit(message, statements) {
     await this.#q('BEGIN');
     try {
+      if (this.mode === 'none') throw new Error(this.note);
       if (this.mode === 'lake') await this.#q(`CALL lake.set_commit_message('Tellurion', ${lit(message)})`);
       for (const s of statements) await this.#q(s);
       await this.#q('COMMIT');
@@ -167,7 +175,7 @@ export class Store {
     }
   }
 
-  get ready() { return !!this.#con && this.mode !== 'opening'; }
+  get ready() { return this.mode !== 'none'; }
 
   startWorld({ name, preset, seed, width }, from = null) {
     const id = uid();
@@ -285,16 +293,32 @@ export class Store {
   async export() {
     await this.flush();
     return this.#do(async () => {
-      const f = 'tellurion-history.duckdb';
-      await this.#q(`ATTACH '${f}' AS out`);
+      const root = await navigator.storage?.getDirectory?.().catch(() => null);
+      if (!root) throw new Error('This browser has no private file storage to build the file in');
+      const dir = await files(root);
+      const name = 'tellurion-export.duckdb';
+      const paths = [`opfs://${name}`, `opfs://${name}.wal`];
+      const clear = async () => {
+        await this.#db.dropFiles(paths).catch(() => {});
+        for (const n of [name, `${name}.wal`]) await dir.removeEntry(n).catch(() => {});
+      };
+      await clear();
       try {
-        for (const t of Object.keys(TABLES)) await this.#q(`CREATE TABLE out.${t} AS SELECT * ${t === 'checkpoints' ? 'EXCLUDE (data)' : ''} FROM lake.${t}`);
+        for (const f of paths) await this.#db.registerOPFSFileName(f);
+        await this.#q(`ATTACH '${paths[0]}' AS out`);
+        try {
+          for (const t of Object.keys(TABLES)) await this.#q(`CREATE TABLE out.${t} AS SELECT * ${t === 'checkpoints' ? 'EXCLUDE (data)' : ''} FROM lake.${t}`);
+          await this.#q('CHECKPOINT out');
+        } finally {
+          await this.#q('DETACH out');
+        }
+        await this.#db.flushFiles();
+        await this.#db.dropFiles(paths);
+        const file = await (await dir.getFileHandle(name)).getFile();
+        return new Uint8Array(await file.arrayBuffer());
       } finally {
-        await this.#q('DETACH out');
+        await clear();
       }
-      const bytes = await this.#db.copyFileToBuffer(f);
-      await this.#db.dropFile(f);
-      return bytes;
     });
   }
 }
