@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WB="${WASM_BINDGEN:-wasm-bindgen}"
-want=$(grep -oP 'wasm-bindgen = "=\K[^"]+' crates/web/Cargo.toml)
+want=$(sed -n 's/.*wasm-bindgen = "=\([^"]*\)".*/\1/p' crates/web/Cargo.toml)
 if ! have=$("$WB" --version 2>/dev/null); then
   echo "wasm-bindgen is missing. Install it with:  cargo install wasm-bindgen-cli --version $want" >&2
   exit 1
