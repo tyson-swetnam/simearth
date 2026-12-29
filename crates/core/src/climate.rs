@@ -4,7 +4,7 @@
 //! (a 1-D energy balance model). `cell` then relaxes every grid cell locally and
 //! carries moisture on the prevailing winds. `cell` only reads the previous state,
 //! so it runs unchanged as a compute shader (`crates/web/src/climate.wgsl`);
-//! keep the two in step.
+//! keep the two in step. `www/test/climate.mjs` compares them.
 
 use crate::grid::Grid;
 use crate::params::P;
@@ -33,7 +33,8 @@ pub struct Uniforms {
 }
 
 /// Per-row inputs: insolation, zonal-mean temperature, eastward wind, northward
-/// wind (cells per step), and large-scale lift.
+/// wind (cells per step), large-scale lift, and how many columns make one equatorial cell
+/// width: heat mixes over distance, not over grid columns.
 pub type Row = [f32; 8];
 
 /// Saturation vapour pressure, mbar (Tetens), from a table: this is the hottest
@@ -148,7 +149,7 @@ pub fn rows(w: &mut World, inp: &[[f32; 4]], u: &Uniforms) -> Vec<Row> {
             -(3.0 * lat).cos() * 1.7 * spd / g.cos[j].max(0.35),
             -0.45 * (6.0 * lat).sin() * spd,
             lift,
-            0.0,
+            (1.0 / g.cos[j]).round().clamp(1.0, 12.0),
             0.0,
             0.0,
         ]);
@@ -189,8 +190,6 @@ pub fn rows(w: &mut World, inp: &[[f32; 4]], u: &Uniforms) -> Vec<Row> {
 /// Where the air over a row came from. Winds depend only on latitude, so the
 /// offsets and bilinear weights are the same for the whole row.
 struct Upwind {
-    /// How many columns make one equatorial cell width at this latitude: heat mixes over
-    /// distance, not over grid columns.
     span: usize,
     di: usize,
     j0: usize,
@@ -203,8 +202,7 @@ fn upwind(g: &Grid, row: &Row, j: usize) -> Upwind {
     let x = -row[2];
     let j0 = y as usize;
     let di = (x.floor() as i32).rem_euclid(g.w as i32) as usize;
-    let span = ((1.0 / g.cos[j]).round() as usize).clamp(1, 12);
-    Upwind { span, di, j0: j0 * g.w, j1: (j0 + 1).min(g.h - 1) * g.w, fx: x - x.floor(), fy: y - y.floor() }
+    Upwind { span: row[5] as usize, di, j0: j0 * g.w, j1: (j0 + 1).min(g.h - 1) * g.w, fx: x - x.floor(), fy: y - y.floor() }
 }
 
 /// Advance one cell. State is [air temp at sea level °C, sea temp °C, vapour mbar, rain mm/yr].

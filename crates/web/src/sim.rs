@@ -72,6 +72,27 @@ impl Sim {
     pub fn gpu_on(&self) -> bool {
         self.gpu.is_some()
     }
+    /// Step two copies of this world's climate `steps` times, one on the CPU and one on the graphics
+    /// card, and report how far apart they end. Only the climate runs, so nothing random gets in the
+    /// way. For `www/test/climate.mjs`.
+    pub async fn climate_gap(&mut self, steps: usize) -> Result<String, String> {
+        let data = self.w.save();
+        let (mut cpu, mut gpu) = (World::load(&data)?, World::load(&data)?);
+        let card = ClimateGpu::new(cpu.grid.w, cpu.grid.h).await?;
+        for _ in 0..steps {
+            climate::step_cpu(&mut cpu);
+            card.step(&mut gpu).await?;
+        }
+        let n = cpu.grid.n();
+        Ok(list(["air", "sea", "vapour", "rain"].iter().enumerate().map(|(k, name)| {
+            let gap = |c: usize| (cpu.cl[c][k] - gpu.cl[c][k]).abs();
+            // A value that is not a number must not slip through as "no difference".
+            let worst = (0..n).max_by(|&a, &b| gap(a).total_cmp(&gap(b))).unwrap_or(0);
+            let moved = (0..n).map(|c| (cpu.cl[c][k] - self.w.cl[c][k]).abs()).fold(0.0, f32::max);
+            Obj::new().str("name", name).num("max", gap(worst)).num("mean", (0..n).map(gap).sum::<f32>() / n as f32)
+                .num("moved", moved).num("row", (worst / cpu.grid.w) as f32).num("cpu", cpu.cl[worst][k]).num("gpu", gpu.cl[worst][k]).end()
+        })))
+    }
     pub async fn tick(&mut self) -> Result<(), String> {
         self.w.begin();
         let mut done = false;

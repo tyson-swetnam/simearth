@@ -72,8 +72,8 @@ Every rate must therefore be **per year, multiplied by `dt`** (which is in milli
 
 `sim.rs` packs textures and JSON for the page. `view.rs` draws one mesh through any projection; `proj.rs` holds the
 projections for picking and labels, and **the shader has the same formulas**, so change both. `layers.rs` lists map overlays.
-`climate_gpu.rs` runs the climate as a compute shader. `climate.wgsl` is a hand-kept copy of the cell step in `climate.rs`, and **no
-test compares the two yet**, so change both together. By default the graphics card is used for grids of 512 and up.
+`climate_gpu.rs` runs the climate as a compute shader. `climate.wgsl` is a hand-kept copy of the cell step in `climate.rs`, so
+change both together; `www/test/climate.mjs` runs the two side by side and fails if they part. By default the graphics card is used for grids of 512 and up.
 
 ### `www/src`: the page
 
@@ -124,7 +124,8 @@ Nothing is recorded; it is all made in the browser with Web Audio.
 cargo test --release                       # planet and bridge, a few minutes with the build
 node www/audio/check.mjs                   # every cue has a picture and a sound, and every score adds up
 node www/art/check.mjs                     # every picture is there and follows the style rules
-cd www && npm test                         # the game in a real browser; use xvfb-run without a screen
+node www/test/climate.mjs                  # the climate on the graphics card against the processor; needs www/pkg
+cd www && npm test                         # that, then the game in a real browser; use xvfb-run without a screen
 ```
 
 The browser test needs Playwright with Chromium, and is slow on a machine with no graphics card. In development builds

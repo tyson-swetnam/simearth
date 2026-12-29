@@ -85,7 +85,8 @@ It is a game with honest mechanisms, not a research model. Rates are tuned so a 
 cargo test --release                                      # the planet
 node www/audio/render.mjs earth earth.wav 60            # perform a theme into a file
 node www/audio/check.mjs && node www/art/check.mjs        # every event has a picture and a sound
-cd www && npm test                                        # the whole game in a real browser
+node www/test/climate.mjs                                 # the climate shader against the Rust original
+cd www && npm test                                        # that, then the whole game in a real browser
 cargo run --release --example ages -- 1 900               # a history of Earth in the terminal
 ```
 

@@ -1,10 +1,11 @@
-// The same equations as `cell` in crates/core/src/climate.rs. Keep the two in step.
+// The same equations as `cell` in crates/core/src/climate.rs. Keep the two in step;
+// www/test/climate.mjs compares them.
 struct Uniforms {
     tau_g: f32, tau_w: f32, cloud_form: f32, cloud_alb: f32,
     rain: f32, sea_air: f32, heat: f32, lapse: f32,
     w: u32, h: u32, wet: f32, pad: u32,
 }
-struct Row { sun: f32, zonal: f32, u: f32, v: f32, lift: f32, a: f32, b: f32, c: f32 }
+struct Row { sun: f32, zonal: f32, u: f32, v: f32, lift: f32, span: f32, b: f32, c: f32 }
 
 @group(0) @binding(0) var<uniform> k: Uniforms;
 @group(0) @binding(1) var<storage, read> rows: array<Row>;
@@ -40,8 +41,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let h = here.x; let alb = here.y; let ocean = here.z; let veg = here.w;
     let e = j * k.w + wrap(i + 1);
     let wst = j * k.w + wrap(i - 1);
-    let lat = 3.14159265 * (0.5 - (f32(j) + 0.5) / f32(k.h));
-    let span = clamp(i32(floor(1.0 / cos(lat) + 0.5)), 1, 12);
+    let span = i32(row.span);
     let far_e = j * k.w + wrap(i + span);
     let far_w = j * k.w + wrap(i - span);
     let n = select(c, c - k.w, j > 0u);
