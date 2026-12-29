@@ -22,6 +22,17 @@ pub fn albedo(all: f32, pale: f32) -> f32 {
     GROUND + (DARK - GROUND) * (all - pale).max(0.0) + (PALE - GROUND) * pale
 }
 
+/// The dark blooms' share of all blooms.
+pub fn dark_share(w: &World) -> f32 {
+    let (mut dark, mut all) = (0.0, 1e-9);
+    for c in 0..w.grid.n() {
+        let a = w.grid.area[c / w.grid.w];
+        all += a * w.flora[c];
+        dark += a * (w.flora[c] - w.pale[c]).max(0.0);
+    }
+    dark / all
+}
+
 pub fn step(w: &mut World) {
     let was = w.stats.flora;
     let sun = w.p[P::Solar];

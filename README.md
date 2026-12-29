@@ -71,11 +71,13 @@ It is a game with honest mechanisms, not a research model. Rates are tuned so a 
 | `crates/web` | The bridge to the browser, map layers, WebGPU drawing and the GPU climate |
 | `www/src` | Interface, history store and charts |
 | `www/art` | Picture manifest, drawing guide and checker; the pictures are in `www/public/art` |
-| `www/audio` | Music and sound manifest and guide (written, not yet recorded or synthesized) |
+| `www/src/audio` | The music, played live with Web Audio: instruments (`voices.js`), player (`score.js`), the written themes (`themes.js`) |
+| `www/audio` | Music and sound manifest and guide. The seven planet themes are built; ages, landmarks and effects are still to come |
 | `tools` | Bakes real topography into the game's format |
 
 ```sh
 cargo test --release                                      # the planet
+node www/audio/render.mjs earth earth.wav 60            # perform a theme into a file
 node www/audio/check.mjs && node www/art/check.mjs        # every event has a picture and a sound
 cd www && npm test                                        # the whole game in a real browser
 cargo run --release --example ages -- 1 900               # a history of Earth in the terminal

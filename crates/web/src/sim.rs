@@ -198,6 +198,7 @@ impl Sim {
             .num("star", climate::star(w.year) * w.p[P::Solar]).num("impacts", w.impacts)
             .raw("moons", list(w.moons.iter().map(|m| Obj::new().str("name", &m.name).num("mass", m.mass).num("dist", m.dist)
                 .num("period", m.period()).num("tide", m.tide()).num("radius", m.radius()).end())))
+            .num("darkShare", if w.preset == tellurion_core::petal::PRESET { tellurion_core::petal::dark_share(w) } else { 0.5 })
             .num("tech", w.lead_tech()).num("civClade", w.civ_clade).num("nations", nations as u32).num("ark", w.ark).bool("departed", w.departed)
             .num("demand", w.econ.demand).num("met", w.econ.met).num("emissions", w.econ.emissions_ppm)
             .raw("supply", list(w.econ.supply.iter().map(|x| num(*x))))

@@ -1,6 +1,9 @@
 // Does everything that happens in the game have a picture and a sound? Do the notes make sense?
 //   node audio/check.mjs
 import { readFileSync, readdirSync } from 'node:fs';
+import { compile } from '../src/audio/score.js';
+import { THEMES } from '../src/audio/themes.js';
+import { VOICES } from '../src/audio/voices.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const art = JSON.parse(read('../art/manifest.json'));
@@ -38,5 +41,22 @@ for (const [g, list] of Object.entries(groups)) {
     }
   }
 }
-console.log(bad ? `${bad} gaps` : `${cues.size} cues, each with a picture and a sound`);
+// The scores: every part plays a known instrument, the beats add up and bar lines fall on bars.
+for (const [key, t] of Object.entries(THEMES)) {
+  if (!Object.values(audio.music).flat().some((x) => x.key === key)) no(`${key} is not in the manifest`);
+  for (const [name, s] of Object.entries(t.sections)) {
+    try {
+      for (const p of compile({ ...t, sections: { [name]: s } }).sections[name].parts) if (!VOICES[p.voice]) no(`${key}/${name}: no instrument called ${p.voice}`);
+    } catch (e) { no(`${key}: ${e.message}`); }
+    for (const line of [s.chords, ...Object.values(s.parts).map((p) => p.line)]) {
+      let at = 0;
+      for (const w of line?.split(/\s+/) ?? []) {
+        if (w !== '|') at += +(w.split('/')[1] ?? 1);
+        else if (Math.abs(at / t.bar - Math.round(at / t.bar)) > 1e-6) no(`${key}/${name}: a bar line at beat ${at}`);
+      }
+    }
+  }
+  for (const state of [{}, { temp: 15, ice: 0 }]) for (const lap of [0, 1]) for (const n of t.order(state, lap)) if (!t.sections[n]) no(`${key}: no section called ${n}`);
+}
+console.log(bad ? `${bad} gaps` : `${cues.size} cues, each with a picture and a sound; ${Object.keys(THEMES).length} themes in good order`);
 process.exitCode = bad ? 1 : 0;

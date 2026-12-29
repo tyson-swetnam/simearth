@@ -30,7 +30,8 @@ when the arks lift.
 
 - **Choosing the music.** `world.<preset>` plays on its own, except on First Light, where `phase.<n>` themes stand in
   until a people light a fire. From then on `civ.age.<n>` leads and the planet theme returns when they are gone.
-  Changes wait for a bar line and cross over four beats.
+  Changes between ages wait for a bar line and cross over four beats. A new world is a hard cut, so its theme starts at
+  once, crossing over the same four beats.
 - **Sea peoples** (`sea.*` cues) use the same tunes through the `deep-sea-people` voicing.
 - **Landmarks** quieten music by 8 dB and rise in the key now playing. If two land together the higher level wins and the
   other is dropped, never queued: at geological speed a queue would lag the world.
@@ -46,6 +47,15 @@ top end is lost.
 
 Animal voices scale with the simulation: pitch falls with body mass to the power −0.4, cold-blooded calls quicken
 with warmth, and how often you hear a kind follows its share of the living.
+
+## Where it stands
+
+Built: the seven planet themes. They are notes, not recordings: `www/src/audio/themes.js` holds the score and
+`voices.js` the instruments, performed live so that parts can follow the planet (`level`, `skew`, `order`). After every
+second time through there are 25 seconds of quiet. Until the ages are written, a planet keeps its theme throughout.
+
+`node audio/render.mjs earth out.wav 60 '{"flora":0.5}'` performs a theme into a file for a given planet. Aim for
+−20 LUFS, peaks under −3 dB, and the tune no quieter than the rest (`"only"` and `"without"` take part names).
 
 ## Care
 

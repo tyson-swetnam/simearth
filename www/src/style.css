@@ -213,11 +213,12 @@ kbd { font: 12px ui-monospace, monospace; background: var(--raised); border-radi
   :root { --edge: 8px; }
   #top { flex-wrap: wrap; gap: 6px; }
   .world { min-width: 0; padding: 4px 10px; }
-  .world input { width: 120px; font-size: 16px; }
+  .world input { width: 104px; font-size: 16px; }
   .world small { display: none; }
   .clock { order: 5; }
   .pod { min-height: 44px; padding: 4px; }
-  .flux { padding: 0 8px; min-width: 0; }
+  .flux { padding: 0 6px; min-width: 0; }
+  .flux span small { display: none; }
   #rail, #tabs { top: 122px; }
   #flyout, #place { top: 122px; width: min(270px, calc(100vw - 132px)); max-height: 46dvh; }
   #drawer { left: 0; right: 0; bottom: 0; top: 42%; width: auto; border-radius: 14px 14px 0 0; z-index: 3; background: var(--panel); }

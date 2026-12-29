@@ -37,6 +37,8 @@ const PATHS = {
   pause: 'M8 5v14M16 5v14',
   step: 'M6 5v14l9-7ZM18 5v14',
   layers: 'M12 3 3 8l9 5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',
+  sound: 'M4 10v4h3l5 4V6l-5 4ZM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11',
+  mute: 'M4 10v4h3l5 4V6l-5 4ZM16 10l4 4M20 10l-4 4',
   save: 'M5 4h11l3 3v13H5ZM8 4v5h7V4M8 20v-6h8v6',
   planet: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16',
   close: 'M6 6l12 12M18 6 6 18',

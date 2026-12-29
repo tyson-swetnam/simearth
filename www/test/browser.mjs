@@ -65,6 +65,24 @@ try {
   check('opens a DuckLake', await page.evaluate(() => game.store.mode) === 'lake', await page.evaluate(() => game.store.note));
   if (bundled) check('moves earlier saves into it', saves.includes('Before the lake'), saves);
 
+  // Sound: the click that began the world lets it play, and it is really sounding.
+  const loud = () => page.evaluate(async () => {
+    const { ctx, master } = game.music;
+    const ear = ctx.createAnalyser();
+    master.connect(ear);
+    const d = new Float32Array(ear.fftSize);
+    let top = 0;
+    for (let i = 0; i < 40 && top < 0.001; i++) { await new Promise((r) => setTimeout(r, 250)); ear.getFloatTimeDomainData(d); top = Math.max(top, ...d.map(Math.abs)); }
+    master.disconnect(ear);
+    return [game.music.playing, ctx.state, top];
+  });
+  const [theme, state, top] = await loud();
+  check('the world has its theme', theme === 'earth' && state === 'running' && top > 0.001, [theme, state, top]);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('m');
+  check('M silences it', await page.waitForFunction(() => game.music.ctx.state === 'suspended').then(() => true, () => false));
+  await page.keyboard.press('m');
+
   await step(10);
   const water = await page.evaluate(() => game.stats.water);
   await page.evaluate(() => game.send({ t: 'apply', tool: 8, lon: -150, lat: 5, radius: 1, arg: 0 }));
