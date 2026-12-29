@@ -188,6 +188,35 @@ try {
     await start();
     saves = await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 0)); return (await game.store.saves()).map((s) => s.id); });
     check('saves outlive a reload', saves.includes(id), saves);
+    // Reloads come in rows: a log that is read back and then written over is only missed the time after.
+    const count = async () => (await game.store.sql('SELECT (SELECT count(*) FROM telemetry), (SELECT count(*) FROM worlds), (SELECT count(*) FROM checkpoints), (SELECT count(*) FROM events)')).rows[0];
+    const kept = [];
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(async () => {
+        game.store.startWorld({ name: 'Again', preset: 1, seed: 1, width: 256 });
+        game.store.event({ tick: 1, year: 1, kind: 0, level: 1, text: 'Something', cue: '' }, 1);
+        await game.store.flush();
+      });
+      kept.push(await page.evaluate(count));
+      await start();
+      await page.evaluate(() => game.store.saves());
+      kept.push(await page.evaluate(count));
+    }
+    check('and several in a row', kept[0][1] > 0 && kept.every((k, i) => !i || k.every((v, j) => v >= kept[i - 1][j])), kept);
+    const hurt = await page.evaluate(async () => {
+      const { store } = game;
+      const rows = async () => (await store.sql('SELECT count(*) FROM telemetry')).rows[0][0];
+      const before = await rows();
+      // A save from before worlds had files of their own.
+      await store.sql("INSERT INTO checkpoints SELECT 'old-one', world, tick, year, 'manual', 'Old', created, summary, 3, from_hex('4B0400') FROM checkpoints LIMIT 1");
+      const old = (await store.restore('old-one')).bytes.length;
+      await store.remove('old-one');
+      // Run the database out of memory; it should start again by itself and lose nothing.
+      const why = await store.sql("SET memory_limit = '1MB'").then(() => store.sql('SELECT count(*) FROM (SELECT list(i) FROM range(9000000) t(i) GROUP BY i % 7)')).then(() => '', (e) => e.message);
+      return { before, after: await rows(), mode: store.mode, limit: (await store.sql("SELECT current_setting('memory_limit')")).rows[0][0], old, why, charts: (await store.history(['temp'])).length };
+    });
+    check('starts again when memory runs out', hurt.mode === 'lake' && hurt.after >= hurt.before && hurt.before > 0 && !/ 0 bytes|1000.0 KiB|976/.test(hurt.limit), hurt);
+    check('opens saves kept inside the lake', hurt.old === 1, hurt);
     await begin(2);
     await step(6);
     const moved = await page.evaluate(async () => {
