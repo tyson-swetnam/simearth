@@ -52,7 +52,8 @@ holds for the CPU climate; a graphics card may round differently and send a long
 | `bio.rs`, `life.rs` | Plant physics and metabolic scaling; clades, dispersal, evolution, biomes |
 | `mirror.rs` | Life of the opposite hand: arrival, sorting, landfall |
 | `fuel.rs` | Peat, coal and oil; fire and what people do to land |
-| `civ.rs` | Peoples, energy, progress, war, plague, arks |
+| `koppen.rs` | The year's twelve months at a place, and its climate class |
+| `civ.rs` | Peoples, energy, progress, trade, war, pacts, plague, arks |
 | `moon.rs`, `petal.rs` | Orbits and tides; Petalworld |
 | `params.rs`, `tools.rs` | The 32 levers; the 27 tools and their costs |
 | `scenario.rs`, `save.rs` | Starting worlds; exact binary snapshots |
@@ -85,6 +86,9 @@ No framework. `dom.js` has `h()` for making elements.
 | `main.js` | Start-up, input, tools, dialogs, the frame loop |
 | `sim.worker.js` | Runs ticks and answers messages, strictly one at a time |
 | `panels.js`, `charts.js` | Levers, report, history, log |
+| `atlas.js` | Towns, roads, and what moves on them |
+| `space.js` | Satellites, rockets, and the arks |
+| `pins.js` | Pins for kinds and nations |
 | `store.js` | DuckDB, DuckLake, saves, branches, export |
 | `art.js` | Finds a picture for a cue |
 | `audio/` | Everything heard (below) |
@@ -92,6 +96,16 @@ No framework. `dom.js` has `h()` for making elements.
 Messages to the worker are `{ t: name, … }`, handled by the function of that name in `handlers`: `new`, `load`, `ack`, `rate`,
 `step`, `apply`, `relocate`, `lever`, `layer`, `flow`, `inspect`, `listen`, `save` and others. Replies are handled by `on` in
 `main.js`. A `frame` is sent only after the last was acknowledged, so a slow page slows drawing and not the simulation.
+
+`towns.rs` in `crates/web` works out where the towns are and which roads, sea lanes and air routes join them. It is only for show: nothing
+in the simulation reads it. The worker sends it at most about once a second, and `atlas.js` draws it on a canvas over the planet.
+
+### Peoples and strangers
+
+A `Polity` has its own `clade`, a `want` from 0 to 1 and what it lacks. `w.apart` holds how estranged each pair is and `w.trade` how much they
+exchange. The chances are in three places in `civ.rs`: `temper` (whom to fight), `hatred` (whether a war becomes a purge) and `accord`
+(pacts). After touching them run `cargo run --release --example strangers`, which plays many Earths and prints wars, pacts and purges by
+want, kinship and ethics. Wars should rise with want on every row, pacts should fall, and purges should be rare and need low ethics.
 
 ### History
 
@@ -140,6 +154,7 @@ To look at the planet without a browser, from the top folder:
 | `run -- <world> <ticks> [seed] [width]` | A full run |
 | `sum -- <world> <ticks> <seed> <samples>` | One line per sample |
 | `deep`, `drift`, `fuel -- <world> <ticks> <every> [seed]` | Ocean chemistry, climate drift, buried fuel |
+| `strangers -- [clade]` | How want, distance and ethics bear on war and peace between two kinds |
 | `kinds -- <world> <ticks> <seeds> [mirror tick]` | Which kinds arise and who gets to think, over many seeds; can drop a mirror stone |
 | `calib`, `bench -- [width]` | Calibration against modern Earth, milliseconds per subsystem |
 

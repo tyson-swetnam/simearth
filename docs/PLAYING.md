@@ -50,6 +50,16 @@ metabolism, and whose land it is.
 Stereographic. The list at the lower left colours it by any of 29 other readings, from sea-floor age to pollution. Flow lines
 show winds, ocean currents or plate motion.
 
+Buttons along the bottom switch these on and off:
+
+- **Day and night.** After dark, towns show firelight, then lamps, then electric light along their streets and roads.
+- **Towns and roads.** What peoples have built, and what is moving between.
+- **Names**, for nations.
+- **Species pins** and **People pins.** A pin stands where each kind, or each nation, is strongest. Click one to go there and
+  read about it.
+
+When something happens somewhere, its notice is a button: click it to go to the place. The Log does the same for older events.
+
 ## Flux and tools
 
 Tools cost **Flux**, the energy a planet can spare. It refills every step, faster with volcanoes, microbes, plants,
@@ -161,6 +171,29 @@ lever makes an arrival more likely, and a Mirror stone makes it certain.
 Most kinds can. Siphonids, Medusids and Mudfins never do, and Inkwits, Mantlewalkers, Loomkin and warm-blooded kinds have the
 best chances. Which one gets there first is different on every world.
 
+### Towns, roads and trade
+
+The first towns come with farming, then the wheel, a market and paved roads. Each people builds in its own shape: pyramids,
+square blocks, pentagons or domes. Roads turn into rails, and then into fast ones. Goods go by cart, sailing ship, steam train,
+airship, container ship and high-speed train as a people learns to make them. Trade makes good part of what a nation lacks, keeps
+strangers from growing apart, and stops when they go to war.
+
+### Living beside others
+
+One world can hold several clever kinds. If another is ready when the first people is already settled, it can light its own
+fire, and **Found a people** sets one down if you have that kind selected under *Seed life*.
+
+Peoples who meet may trade, swear to share the world, or fight. What decides it:
+
+- **Want.** Each nation needs food, water, fuel or power for its numbers. The shorter it is, the likelier it is to fight. The
+  place card and the report say who is short of what.
+- **Distance.** Kin parted by mountains, water or a long way grow into strangers, and strangers are easier to hate. Contact and
+  trade undo it slowly.
+- **Philosophy** effort makes war less likely, and most of all the worst kind.
+
+A war between strangers, in hard times and with little philosophy, can become an attempt to leave nobody alive. The log says so when it
+does. You can end the shortage, raise philosophy, or part the two. Plenty on both sides and a little philosophy bring a lasting promise instead.
+
 ### Coal, oil and the way to engines
 
 Swamp forest buried under water becomes peat and then coal. Plankton in still, shallow, airless sea becomes oil. Both take
@@ -172,8 +205,13 @@ live. Burning them warms the planet; that CO₂ is really in the air.
 
 Once a nation reaches the Starward age, arks are built as fast as the energy supply meets demand. The goal bar shows progress.
 
+You can watch it. Satellites appear late in the Atom age, then rockets rise from the great cities, and a light shows on the moon. The arks
+are built in orbit and beside the moon, a frame at first and then a hull, and when they are ready they leave one after another. Time waits for them.
+
 ## Reading the planet
 
+- **Climate zones** in the map list are the thirty classes of the Köppen system, worked out from each month's warmth and rain. Click
+  the ground for the name of its zone and its year in a chart. A world outside those limits, such as Venus, has none.
 - **Report**: climate, air, sea chemistry, life, peoples and energy, as they are now.
 - **History**: charts of the whole past, as lines or a table. *Ask the history in SQL* lets you put your own questions to it.
 - **Log**: every event, with a picture. Click one to go there.

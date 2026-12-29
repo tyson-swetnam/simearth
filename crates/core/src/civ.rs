@@ -906,7 +906,7 @@ fn politics(w: &mut World) {
             {
                 nuclear_war(w, k, f);
             }
-        } else if w.rng.chance(0.08 * pace * (0.3 + 2.0 * unrest + hunger + 2.5 * w.polities[k].want.powi(2)) * (1.7 - 0.7 * ethics).max(0.05)) {
+        } else if w.rng.chance(0.08 * pace * (0.12 + 1.6 * unrest + hunger + 6.0 * w.polities[k].want.powi(2)) * (1.7 - 0.7 * ethics).max(0.05)) {
             // Pick a quarrel with somebody they have met.
             let met: Vec<usize> = (0..w.polities.len())
                 .filter(|&o| o != k && w.polities[k].known >> o & 1 == 1 && w.polities[o].alive && w.polities[o].war == 0).collect();
@@ -945,7 +945,7 @@ pub fn temper(w: &World, k: usize, o: usize) -> f32 {
 }
 /// The chance, each step of a war, that it turns into an attempt to leave nobody.
 pub fn hatred(want: f32, apart: f32, ethics: f32) -> f32 {
-    1.2 * apart * apart * (want - 0.3).max(0.0) * (1.25 - ethics).max(0.0)
+    1.6 * apart * apart * (want - 0.12).max(0.0) * (1.25 - ethics).max(0.0)
 }
 /// What lies between two capitals, 0 for open ground to 1, and what most of it is.
 fn barrier(w: &World, a: usize, b: usize) -> (f32, &'static str) {

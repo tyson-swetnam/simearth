@@ -151,7 +151,7 @@ async function topography(key, fresh, forPlanet) {
 
 // ---------- toasts ----------
 /** Thinking has a face: that of whoever has begun to think. */
-const face = (e) => (e.cue === 'life.dawn' && stats.polities.length === 0 && e.clade ? `clade.${e.clade}.clever` : e.cue);
+const face = (e) => (e.cue === 'life.dawn' && e.clade ? `clade.${e.clade}.clever` : e.cue);
 /** The arks take a while to go, and the next step after them is an age long. Time waits. */
 function departure() {
   sky.leave(performance.now());

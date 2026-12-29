@@ -4,7 +4,7 @@
 use tellurion_core::params::P;
 use tellurion_core::{civ, create, life};
 
-const RUNS: u64 = 4;
+const RUNS: u64 = 8;
 const STEPS: usize = 300;
 type Table = [[f32; 5]; 9];
 

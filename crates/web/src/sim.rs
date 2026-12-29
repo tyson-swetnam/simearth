@@ -301,7 +301,7 @@ impl Sim {
             match e.cell {
                 Some(c) => {
                     let (lon, lat) = w.grid.lonlat(c as usize);
-                    o.num("lon", lon).num("lat", lat)
+                    o.num("lon", lon).num("lat", lat).num("clade", w.clade[c as usize])
                 }
                 None => o,
             }.end()
