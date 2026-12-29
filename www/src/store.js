@@ -16,7 +16,7 @@ export const SERIES = [
   ['n2', 'n2'], ['o2', 'o2'], ['co2', 'co2'], ['ch4', 'ch4'], ['dust', 'dust'], ['pressure', 'pressure'],
   ['ph', 'ph'], ['omega', 'omega'], ['anoxia', 'anoxia'], ['dic', 'dic'], ['alk', 'alk'], ['ca', 'ca'], ['so4', 'so4'],
   ['po4', 'po4'], ['no3', 'no3'], ['fe', 'fe'], ['corg', 'corg'], ['ccarb', 'ccarb'],
-  ['micro', 'micro'], ['flora', 'flora'], ['fauna', 'fauna'], ['fungi', 'fungi'], ['npp_land', 'nppLand'], ['npp_sea', 'nppSea'],
+  ['micro', 'micro'], ['flora', 'flora'], ['fauna', 'fauna'], ['fungi', 'fungi'], ['mirror', 'mirror'], ['mirror_land', 'mirrorLand'], ['npp_land', 'nppLand'], ['npp_sea', 'nppSea'],
   ['haze', 'haze'], ['fossil', 'fossil'], ['peat', 'peat'], ['coal', 'coal'], ['oil', 'oil'], ['worked', 'worked'], ['people', 'people'], ['tech', 'tech'], ['nations', 'nations'],
   ['demand', 'demand'], ['met', 'met'], ['emissions', 'emissions'],
   ['core_heat', 'coreHeat'], ['volcanic', 'volcanic'], ['water', 'water'], ['star', 'star'], ['day_len', 'dayLen'], ['tide', 'tide'], ['flux', 'flux'],

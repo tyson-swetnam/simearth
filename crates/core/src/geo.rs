@@ -457,6 +457,9 @@ fn random_impacts(w: &mut World, dt: f32) {
         let size = 0.35 + w.rng.f().powi(6) * 2.2;
         let icy = w.rng.chance(0.3);
         impact(w, c, size, icy);
+        if !icy {
+            crate::mirror::stowaway(w);
+        }
     }
 }
 

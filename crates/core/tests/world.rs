@@ -2,7 +2,7 @@ use tellurion_core::chem;
 use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::PRESETS;
 use tellurion_core::tools::TOOLS;
-use tellurion_core::{World, bio, civ, create, geo, life, petal};
+use tellurion_core::{World, bio, civ, create, geo, life, mirror, petal};
 
 fn run(w: &mut World, n: usize) {
     for _ in 0..n {
@@ -161,6 +161,7 @@ fn every_tool_works_and_costs() {
         let green = (0..w.grid.n()).max_by(|&a, &b| w.flora[a].total_cmp(&w.flora[b])).unwrap();
         let c = match t.key {
             "wave" => sea,
+            "mirror" => (0..w.grid.n()).find(|&c| w.elev[c] < w.sea && w.temp(c) > 15.0).unwrap(),
             "fire" | "spores" => green,
             "seed" => (0..w.grid.n()).find(|&c| w.civ[c] == 0.0 && life::suitability(&w, 11, c) > 0.3).unwrap(),
             "settle" => (0..w.grid.n()).find(|&c| w.civ[c] == 0.0 && w.elev[c] > w.sea && civ::capacity(&w, c, 2.0) > 0.02).unwrap(),
@@ -311,4 +312,137 @@ fn thin_air_holds_no_flame() {
     assert!(tellurion_core::fuel::flame(&w) > 0.9);
     w.air.o2 = 0.08;
     assert!(tellurion_core::fuel::flame(&w) == 0.0);
+}
+
+/// Version 2 knew fourteen kinds and no mirror life; its saves are the same bytes without those.
+#[test]
+fn older_saves_still_open() {
+    let mut w = create(1, 3, 256);
+    run(&mut w, 5);
+    w.best_grade.fill(0);
+    let known = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6, 1, 2];
+    w.best_grade[..14].copy_from_slice(&known);
+    let new = w.save();
+    let n = w.grid.n();
+    // The mirror block sits just before the byte-wide fields at the end.
+    let bytes = new.len() - 5 * n;
+    let mirror = bytes - 4 * n - 1;
+    let grades = new.windows(25).position(|x| x[..14] == known && x[14..].iter().all(|&b| b == 0)).unwrap();
+    let mut old = new[..grades + 14].to_vec();
+    old.extend(&new[grades + 25..mirror]);
+    old.extend(&new[bytes..]);
+    old[4..8].copy_from_slice(&2u32.to_le_bytes());
+    let mut back = World::load(&old).unwrap();
+    assert_eq!(back.best_grade, w.best_grade);
+    assert_eq!((&back.clade, &back.elev, back.mirror_tale), (&w.clade, &w.elev, 0));
+    assert!(back.mirror.iter().all(|&m| m == 0.0));
+    assert_eq!(back.save(), new, "an old game saved again is a new save");
+}
+
+/// A world like Earth with its animals but nobody thinking yet.
+fn wild(seed: u64) -> World {
+    let mut w = create(1, seed, 256);
+    w.civ.fill(0.0);
+    w.polity.fill(0);
+    w.polities.clear();
+    w.civ_clade = 0;
+    for g in w.grade.iter_mut().chain(w.best_grade.iter_mut()) {
+        *g = (*g).min(3);
+    }
+    w
+}
+
+/// Every way in and out of the water: the parents must live next to where the children can.
+#[test]
+fn animals_leave_the_sea_and_go_back() {
+    let crowd = |w: &mut World, id: u8| for c in 0..w.grid.n() {
+        if life::suitability(w, id, c) > 0.3 {
+            (w.clade[c], w.grade[c], w.pop[c]) = (id, 4, 0.8);
+        }
+    };
+    std::thread::scope(|s| for (child, parent) in [(14, 11), (15, 9), (16, 10), (17, 6), (18, 5), (19, 4), (7, 19)] { s.spawn(move || {
+        assert!(life::CLADES[child].parents.contains(&parent));
+        let mut w = wild(4);
+        for c in 0..w.grid.n() {
+            if w.clade[c] as usize == child {
+                (w.clade[c], w.grade[c], w.pop[c]) = (0, 0, 0.0);
+            }
+        }
+        (w.stats.clades[child], w.best_grade[child]) = (0.0, 0);
+        // Hurry it along.
+        w.p[P::Mutation] = 10.0;
+        let born = (0..150).any(|_| {
+            crowd(&mut w, parent);
+            w.tick();
+            w.events.iter().any(|e| e.cue == format!("clade.{child}"))
+        });
+        assert!(born, "{} never came of {}", life::CLADES[child].name, life::CLADES[parent as usize].name);
+    }); });
+    let mut w = wild(4);
+    run(&mut w, 60);
+    // Coasts move under them, so a few are always caught inland; they do not last.
+    let shore = |c: &usize| w.clade[*c] != 0 && w.pop[*c] > 0.1 && life::CLADES[w.clade[*c] as usize].realm == life::Realm::Shore;
+    let (all, lost) = (0..w.grid.n()).filter(shore).fold((0, 0), |a, c| (a.0 + 1, a.1 + !life::edge(&w, c) as usize));
+    assert!(all > 100 && lost * 10 < all, "{lost} of {all} shore animals are far from water");
+}
+
+#[test]
+fn a_forest_can_think_without_felling_itself() {
+    let mut w = wild(2);
+    w.civ_clade = life::COMMONROOT;
+    let worth = |w: &World, c: usize| life::suitability(w, life::COMMONROOT, c) * civ::capacity(w, c, 1.0);
+    let c = (0..w.grid.n()).max_by(|&a, &b| worth(&w, a).total_cmp(&worth(&w, b))).unwrap();
+    w.civ_clade = 0;
+    life::seed_clade(&mut w, life::COMMONROOT, c, 0.12);
+    civ::found(&mut w, c, 3.0);
+    let before = w.stats.flora;
+    run(&mut w, 260);
+    assert_eq!(w.civ_clade, life::COMMONROOT);
+    assert!(w.lead_tech() > 4.0 && w.stats.people > 5.0, "tech {} people {}", w.lead_tech(), w.stats.people);
+    assert!(w.stats.flora > 0.8 * before, "forests {} from {before}", w.stats.flora);
+}
+
+#[test]
+fn makers_let_things_loose() {
+    let mut w = create(1, 2, 256);
+    w.p[P::EfEthics] = 0.0;
+    w.polities.iter_mut().for_each(|p| p.tech = p.tech.max(7.45));
+    let mut seen = Vec::new();
+    for _ in 0..150 {
+        w.tick();
+        seen.extend(std::mem::take(&mut w.events).into_iter().map(|e| e.cue));
+        if w.departed {
+            break;
+        }
+    }
+    for cue in ["civ.vatkin", "civ.wardens"] {
+        assert!(seen.iter().any(|x| x == cue), "no {cue} in {seen:?}");
+    }
+    assert!(w.stats.clades[life::VATKIN as usize] > 0.001, "the Vatkin died out");
+}
+
+/// Mirror life takes hold, feeds its own animals and nobody else's, and leaves the chemistry alone.
+#[test]
+fn mirror_life_keeps_to_itself() {
+    let mut w = wild(3);
+    let c = (0..w.grid.n()).filter(|&c| w.elev[c] < w.sea).max_by(|&a, &b| w.micro[a].total_cmp(&w.micro[b])).unwrap();
+    let (fish, green) = (life::suitability(&w, 4, c), w.micro[c]);
+    assert!(fish > 0.0 && mirror::seed(&mut w, c));
+    assert_eq!(life::suitability(&w, 4, c), 0.0, "fish can eat mirror plankton");
+    assert!(life::suitability(&w, life::WIDDERSHELLS, c) > 0.0);
+    assert!(life::suitability(&w, life::VATKIN, c) >= 0.0 && w.micro[c] >= green);
+    // Give it half a planet.
+    for c in 0..w.grid.n() / 2 {
+        w.mirror[c] = 1.0;
+    }
+    run(&mut w, 120);
+    assert!(w.mirror.iter().all(|m| (0.0..=1.0).contains(m)));
+    assert!((0.2..0.95).contains(&w.stats.mirror), "share {}", w.stats.mirror);
+    let mixed = (0..w.grid.n()).filter(|&c| (0.2..0.8).contains(&w.mirror[c])).count();
+    assert!(mixed * 5 < w.grid.n(), "{mixed} cells still mixed");
+    assert!(w.stats.clades[life::WIDDERSHELLS as usize] > 0.0, "no mirror animals");
+    // And when it is gone, it is gone.
+    w.mirror.fill(0.0);
+    run(&mut w, 2);
+    assert_eq!(w.mirror_tale, mirror::GONE);
 }

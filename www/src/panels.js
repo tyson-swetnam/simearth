@@ -80,7 +80,8 @@ export function reports(cat, s, biomes, go) {
     biomes && sect('Biomes', bars(biomes.filter((b) => b.share > 0.002).sort((a, b) => b.share - a.share).map((b) => ({ name: b.name, value: b.share, color: b.color })), (v) => pct(v, v < 0.1 ? 1 : 0))),
     sect('Microbes and fungi', s.guilds ? h('ul.guilds', cat.guilds.map(([n, d], i) => (s.guilds >> i) & 1 ? h('li', art(`life.guild.${i}`), h('span', h('b', n), ' ', d)) : null)) : h('p.dim', 'Nothing lives here yet.')),
     sect('Plants', facts([['Most advanced', cat.floraStages[s.floraStage]], ['Cover on land', pct(s.flora)], ['Land production', `${short(s.nppLand)} Pg C/yr`], ['Sea production', `${short(s.nppSea)} Pg C/yr`]])),
-    sect('Animals', animals.length ? h('ul.clades', animals.map((c) => h('li', { title: `${c.blurb}. Best near ${c.topt} °C. Spreads by: ${c.dispersal.toLowerCase()}.` },
+    s.mirror > 0 && sect('Mirror life', facts([['Share of all microbes and plants', pct(s.mirror, 1)], ['Share of land plants', pct(s.mirrorLand, 1)]]), h('p.dim', 'Built the other way round, molecule by molecule. Nothing of one hand can live on the other.')),
+    sect('Creatures', animals.length ? h('ul.clades', animals.map((c) => h('li', { title: `${c.blurb}. ${c.from}. ${c.home}, best near ${c.topt} °C. Spreads by: ${c.dispersal.toLowerCase()}.` },
       art(`clade.${c.i}`), h('b', h('i', { style: { background: c.color } }), c.name), h('span', c.share > 0 ? cat.grades[c.best] : 'extinct'), h('small', c.share > 0 ? pct(c.share, 1) : ''))))
       : h('p.dim', 'None yet. Animals need oxygen: about 0.4% for the first, 10% for the largest.')),
     (s.coal > 1e-4 || s.oil > 1e-4 || s.peat > 1e-4) && sect('Buried sunlight', facts([
@@ -118,7 +119,7 @@ const CHARTS = {
     { title: 'Waters without oxygen', unit: '%', series: [['Anoxic', 'anoxia * 100']], zero: true },
   ],
   Life: [
-    { title: 'Living cover', unit: '% of what could be', series: [['Microbes', 'micro * 100'], ['Plants', 'flora * 100'], ['Animals', 'fauna * 100'], ['Fungi', 'fungi * 100']], zero: true },
+    { title: 'Living cover', unit: '% of what could be', series: [['Microbes', 'micro * 100'], ['Plants', 'flora * 100'], ['Animals', 'fauna * 100'], ['Fungi', 'fungi * 100'], ['Mirror life', 'mirror * 100']], zero: true },
     { title: 'Production', unit: 'Pg carbon a year', series: [['Land', 'npp_land'], ['Sea', 'npp_sea']], zero: true },
   ],
   People: [

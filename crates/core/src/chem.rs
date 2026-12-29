@@ -322,7 +322,8 @@ pub fn step(w: &mut World, dt: f32) {
         let anox = (1.0 - 0.86 * o / newp.max(0.05)).clamp(0.0, 1.0);
         let mocb = F_MOCB * newp * sea_life.min(3.0).sqrt() * up * (0.8 + 0.6 * anox);
         // Until something can eat wood, dead forests pile up as coal.
-        let locb = F_LOCB * land_life * (fert(atm) / fert(co2_0).max(0.03)).min(3.0) * up * if woodrot { 1.0 } else { 1.9 };
+        // Leaves work better in thinner oxygen (less photorespiration, fewer fires), and bury more.
+        let locb = F_LOCB * land_life * (1.7 - 0.7 * o).clamp(0.6, 1.7) * (fert(atm) / fert(co2_0).max(0.03)).min(3.0) * up * if woodrot { 1.0 } else { 1.9 };
         let phosw = F_PHOS * (0.75 * sil.min(4.0) + 0.25 * carbw_rel.min(3.0)) * warm.min(6.0).sqrt();
         let pyrb = if sulph { F_PYR * (c.so4 / SO4_NOW) * mocb / F_MOCB * (0.3 + 5.0 * anox) } else { 0.0 };
         let gypb = F_GYP * (c.so4 / SO4_NOW) * (c.ca / CA_NOW).min(3.0);

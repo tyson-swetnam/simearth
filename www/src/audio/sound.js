@@ -105,7 +105,7 @@ export class Sound {
     if (this.preview !== null) return { world, home, age: null, sea: false };
     const people = s.nations > 0;
     const age = people ? themes.get(`civ.age.${Math.min(8, Math.max(1, Math.floor(s.tech)))}`) : world === 0 ? themes.get(`phase.${Math.min(3, s.phase)}`) : null;
-    return { world, home, age, sea: people && s.civClade >= 1 && s.civClade <= 5 };
+    return { world, home, age, sea: people && s.civSea };
   }
   #choose() {
     const r = this.#repertoire();

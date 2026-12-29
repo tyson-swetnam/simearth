@@ -353,7 +353,7 @@ fn populate(w: &mut World) {
             let s = life::suitability(w, id as u8, c);
             if s < 0.12 { 0.0 } else { s * CLADES[id].vigour * (1.0 + 0.8 * crate::rng::fbm(d, 2.5, 3, luck[id])) }
         };
-        let best = (1..life::MACHINES as usize).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap();
+        let best = (1..NCLADES).filter(|&id| life::commonplace(id)).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap();
         if score(best) > 0.0 {
             w.clade[c] = best as u8;
             w.pop[c] = 0.6;
@@ -402,6 +402,7 @@ impl World {
             self.micro[c] = s.micro[f];
             self.flora[c] = s.flora[f];
             self.pale[c] = s.pale[f];
+            self.mirror[c] = s.mirror[f];
             self.fungi[c] = s.fungi[f];
             self.npp[c] = s.npp[f];
             self.height[c] = s.height[f];
@@ -418,6 +419,7 @@ impl World {
             self.zonal[j] = s.zonal[j / k];
         }
         self.flora_stage = s.flora_stage;
+        self.mirror_tale = s.mirror_tale;
         self.best_grade = s.best_grade;
         self.civ_clade = s.civ_clade;
         self.era = s.era;

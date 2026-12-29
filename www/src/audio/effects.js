@@ -39,6 +39,33 @@ export const STINGS = {
     k.play('celesta', 'D5/1 A5/1 B5/1 F#5/1 | E5/4', { bpm: 62, v: 0.75 });
     k.play('warm', 'D3+A3+D4+F#4/5', { at: 3.7, bpm: 62, v: 0.7 });
     k.play('celesta', 'E6/1 A5/3', { at: 6, bpm: 62, v: 0.35 }); } },
+  // The tune that greeted the first cell, back to front, every note swelling into silence.
+  mirror: { d: 13, duck: 0.15, wet: 0.7, make(k) {
+    const up = (key, at, d, v, pan) => { for (const [h, g] of [[1, 1], [2.76, 0.25], [5.4, 0.08]]) k.tone({ at, d, f: 440 * 2 ** ((key + k.shift - 69) / 12) * h, curve: [[0, 0], [0.55, 0.12], [0.85, 0.5], [1, 1]], r: 0.02, v: v * g, pan }); };
+    [[76, 0, 2.6], [78, 2.7, 0.95], [83, 3.7, 0.95], [81, 4.7, 0.95], [74, 5.7, 1.6]].forEach(([key, at, d], i) => up(key, at, d, 0.17, i % 2 ? -0.5 : 0.5));
+    k.tone({ d: 7.3, f: 73.4 * 2 ** (k.shift / 12), a: 3, r: 0.2, v: 0.035 });
+    k.play('celesta', 'D5/1 A5/1 B5/1 F#5/1 | E5/4', { at: 7.9, bpm: 74, v: 0.5 });
+    [[66, 7.9], [71, 8.7], [69, 9.5], [62, 10.3]].forEach(([key, at], i) => up(key - 12, at, 0.75, 0.1, i % 2 ? -0.7 : 0.7)); } },
+  'two-hands': { d: 11, duck: 0.3, wet: 0.6, make(k) {
+    // A line and its inversion, starting on one note and pulling apart until they no longer agree.
+    k.play('strings', 'D4/1 E4/1 F#4/1 A4/1 | B4/2 C#5/4', { bpm: 72, v: 0.75 });
+    k.play('cello', 'D4/1 C4/1 Bb3/1 G3/1 | F3/2 Eb3/4', { bpm: 72, v: 0.75 });
+    k.play('sub', 'D2/8', { at: 3.2, bpm: 72, v: 0.6 }); k.play('gong', 'D3/4', { at: 5, bpm: 72, v: 0.25 }); } },
+  'mirror-shore': { d: 6, duck: 0.45, minor: true, wet: 0.5, make(k) {
+    k.play('harp', 'D6/.5 A5/.5 G5/.5 F5/.5 D5/.5 C5/.5 Bb4/.5 A4/2', { bpm: 108, v: 0.6 }); k.play('warm', 'D3+F3+Bb3/6', { at: 0.5, bpm: 108, v: 0.45 });
+    k.grains(0.4, 3, 18, (at) => k.noise({ at, d: 0.14, f: k.any(2200, 4600), q: 1, curve: [[0, 0], [0.8, 0.4], [1, 1]], r: 0.01, v: 0.018, pan: k.any(-0.8, 0.8) })); } },
+  'one-hand': { d: 6, duck: 0.45, minor: true, wet: 0.7, make(k) { k.play('celesta', 'E5/1 F#5/1 B5/1 A5/1 | D5/3', { bpm: 84, v: 0.5 }); k.play('warm', 'D3+A3/4', { at: 2.6, bpm: 84, v: 0.4 }); } },
+  loosed: { d: 9, duck: 0.35, wet: 0.45, make(k) {
+    // Glass under strain, a crack, a drip; then small quick feet, and that creature's own call.
+    k.tone({ d: 1.5, f: 1450, to: 1780, a: 0.8, r: 0.05, v: 0.04 }); k.tone({ d: 1.5, f: 1466, to: 1840, a: 0.9, r: 0.05, v: 0.035 });
+    k.note('glass', 86, 1.55, 0.3, 0.9); k.grains(1.56, 0.9, 22, (at) => k.note('glass', k.any(88, 106), at, 0.1, k.any(0.08, 0.3)), 2.2); k.noise({ at: 1.55, d: 0.05, f: 4200, type: 'highpass', a: 0.001, r: 0.12, v: 0.12 });
+    k.play('pizz', 'D4/.25 A4/.25 D4/.25 A4/.25 E4/.25 B4/.25 F4/.25 C5/.25 | F#4/1', { at: 3, bpm: 96, v: 0.7 }); k.play('hum', 'D3+Ab3/4', { at: 3, bpm: 96, v: 0.45 });
+    const t = k.t; k.t += 5.8; call(k, 22); k.t = t; } },
+  heirs: { d: 14, duck: 0.15, wet: 0.6, make(k) {
+    // The caretakers' music box finds the tune its makers used to sing, and the rest of the band is still in there.
+    k.play('musicbox', 'D5/1 A5/1 B5/1 F#5/1 | E5/3', { bpm: 72, v: 0.7 }); k.tone({ at: 0.2, d: 9, f: 60, type: 'triangle', a: 1.5, r: 1.5, v: 0.05, wob: [2.2, 30] });
+    k.play('epiano', 'D4/1 A4/1 B4/1 F#4/1 | E4/2 A4/4', { at: 5.2, bpm: 80, v: 0.55 }); k.play('strings', 'D3+A3+F#4/4 | A2+E3+C#4/2 D3+A3+D4/5', { at: 5.2, bpm: 80, v: 0.6 });
+    k.grains(4.4, 0.8, 5, (at) => { const f = k.any(800, 1500); k.tone({ at, d: 0.07, f, to: f * k.any(0.8, 1.5), fm: [1.5, 0.5], a: 0.004, r: 0.03, v: 0.035 }); }); } },
   'blue-sky': { d: 14, duck: 0.15, wet: 0.6, make(k) {
     k.play('strings', 'F4/2 A4/2 C#5/4 | D5/6', { bpm: 66, v: 0.8 });
     k.play('strings', 'F3+A3/4 F3+A3/4 | D3+A3+F#4/6', { bpm: 66, v: 0.6 });
@@ -148,6 +175,11 @@ export const ACTIONS = {
     k.noise({ d: 4.4, f: 1700, soft: true, q: 0.5, a: 1.2, r: 0.8, v: 0.06 }); k.noise({ at: 1.9, d: 2.4, f: 130, type: 'lowpass', curve: [[0, 0], [0.08, 1], [0.3, 0.35], [0.45, 0.7], [1, 0]], r: 0.3, v: 0.2 }); } },
   asteroid: { d: 3.5, make: (k) => asteroid(k) },
   comet: { d: 5, make: (k) => asteroid(k, true) },
+  // An asteroid, and what crawls out of it: the same arrival heard backwards.
+  mirror: { d: 5, wet: 0.5, make(k) {
+    rush(k, 0.75, 0.04); thump(k, 0.79, 60, 0.4, 0.6); k.noise({ at: 0.79, d: 0.9, f: 900, to: 160, type: 'lowpass', curve: [[0, 1], [0.2, 0.4], [1, 0]], r: 0.3, v: 0.12 });
+    [74, 81, 80, 86].forEach((key, i) => k.tone({ at: 1.5 + i * 0.5, d: 0.62, f: 440 * 2 ** ((key + k.shift - 69) / 12), curve: [[0, 0], [0.6, 0.15], [1, 1]], r: 0.02, v: 0.1, pan: i % 2 ? -0.6 : 0.6 }));
+    k.noise({ at: 1.4, d: 2.3, f: 5200, to: 1800, q: 0.8, curve: [[0, 0], [0.7, 0.3], [1, 1]], r: 0.03, v: 0.035 }); } },
   'moon-catch': { d: 4, wet: 0.6, make(k) { k.tone({ d: 2.6, f: 200, to: 55, a: 0.5, r: 1.2, v: 0.2 }); k.tone({ d: 2.6, f: 402, to: 111.5, type: 'triangle', a: 0.5, r: 1.2, v: 0.12 }); k.tone({ d: 2.6, f: 600, to: 164, a: 0.6, r: 1, v: 0.05 }); } },
   'moon-sling': { d: 3, wet: 0.7, make(k) { k.tone({ d: 1.9, f: 55, to: 220, a: 0.2, r: 0.8, v: 0.18 }); k.tone({ d: 1.9, f: 111, to: 450, type: 'triangle', a: 0.2, r: 0.8, v: 0.1 }); k.noise({ at: 1, d: 1, f: 1500, to: 5000, q: 1.5, a: 0.5, r: 0.8, v: 0.02 }); } },
   seed: { d: 3, make(k) { k.tone({ d: 0.06, f: 480, to: 1250, a: 0.006, r: 0.07, v: 0.2 }); k.tone({ at: 0.13, d: 0.04, f: 800, to: 1600, a: 0.004, r: 0.05, v: 0.09 }); k.t += 0.55; call(k, k.more.clade); } },

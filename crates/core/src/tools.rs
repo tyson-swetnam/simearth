@@ -20,7 +20,7 @@ pub struct Tool {
 const fn t(key: &'static str, label: &'static str, group: &'static str, cost: f32, brush: bool, global: bool, help: &'static str) -> Tool {
     Tool { key, label, group, cost, brush, global, help }
 }
-pub const TOOLS: [Tool; 27] = [
+pub const TOOLS: [Tool; 28] = [
     t("inspect", "Inspect", "look", 0.0, false, false, "Read the conditions at a point."),
     t("raise", "Raise land", "ground", 6.0, true, false, "Thicken the crust under the brush."),
     t("lower", "Lower land", "ground", 6.0, true, false, "Thin the crust under the brush."),
@@ -48,6 +48,7 @@ pub const TOOLS: [Tool; 27] = [
     t("mist", "Mist engine", "works", 180.0, false, false, "Draws deep water to the surface for 200 ticks."),
     t("grove", "Grove engine", "works", 150.0, false, false, "Plants whatever can grow around it for 200 ticks."),
     t("sling", "Sling moon away", "sky", 300.0, false, true, "Move the nearest moon a quarter farther out."),
+    t("mirror", "Mirror stone", "sky", 400.0, false, false, "A meteorite carrying life of the opposite hand. Nothing here can eat it. Drop it in the sea."),
 ];
 
 impl World {
@@ -122,6 +123,14 @@ impl World {
             "spark" => {
                 self.sparks.push((c as u32, 150.0));
                 self.event(Kind::Player, 2, Some(c), "play.spark", "A spark has been set. Minds quicken around it.".into());
+            }
+            "mirror" => {
+                if self.preset == crate::petal::PRESET {
+                    return Err("Only flowers live on this world");
+                }
+                if self.elev[c] >= self.sea || !crate::mirror::seed(self, c) {
+                    return Err("It needs open water, neither frozen nor boiling, to wake in");
+                }
             }
             "quake" => quake(self, c),
             "wave" => {

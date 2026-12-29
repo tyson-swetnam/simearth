@@ -9,6 +9,7 @@ pub mod fuel;
 pub mod geo;
 pub mod grid;
 pub mod life;
+pub mod mirror;
 pub mod moon;
 pub mod params;
 pub mod petal;

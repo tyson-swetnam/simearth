@@ -20,7 +20,12 @@ pub fn catalogue() -> String {
     let tools = TOOLS.iter().map(|t| Obj::new().str("key", t.key).str("label", t.label).str("group", t.group)
         .num("cost", t.cost).bool("brush", t.brush).bool("global", t.global).str("help", t.help).end());
     let clades = life::CLADES.iter().enumerate().map(|(i, k)| Obj::new().str("name", k.name).str("blurb", k.blurb)
-        .bool("sea", k.realm == life::Realm::Sea).num("topt", k.t_opt).num("trange", k.t_range).num("rain", k.rain_min)
+        .str("home", match k.realm {
+            life::Realm::Sea => "Sea",
+            life::Realm::Land => "Land",
+            life::Realm::Shore => "Water's edge",
+        })
+        .str("from", &origin(i, k)).num("topt", k.t_opt).num("trange", k.t_range).num("rain", k.rain_min)
         .num("o2", k.o2_min).str("dispersal", match k.dispersal {
             life::Dispersal::Diffuse => "Drift (diffusion)",
             life::Dispersal::Walk => "Random walk",
@@ -37,6 +42,19 @@ pub fn catalogue() -> String {
         .raw("floraStages", list(life::FLORA_STAGES.iter().map(|g| string(g))))
         .raw("phases", list(Phase::NAMES.iter().map(|g| string(g))))
         .raw("layers", layers::legends()).raw("nations", list(twelve)).num("maxFlux", MAX_FLUX).end()
+}
+
+/// Where a clade comes from, in a few words.
+fn origin(id: usize, k: &life::Clade) -> String {
+    match (k.way, k.parents) {
+        (life::Way::Machine, _) => "Built by a people of the last ages".into(),
+        (life::Way::Grown, _) => "Escapes from the vats of a late people".into(),
+        (life::Way::Green, _) if k.realm == life::Realm::Sea => "Wakes in thick algae over shallow ground".into(),
+        (life::Way::Green, _) => "Wakes in tall forest wired by fungi".into(),
+        (life::Way::Mirror, []) => "Arises in mirror seas".into(),
+        (_, []) => if id == 0 { String::new() } else { "The first animals".into() },
+        (_, p) => format!("Descends from {}", p.iter().map(|&i| life::CLADES[i as usize].name).collect::<Vec<_>>().join(" or ")),
+    }
 }
 
 #[wasm_bindgen]
@@ -134,14 +152,17 @@ impl Sim {
         self.w.relocate(from, to).map_err(String::from)
     }
 
-    /// Height above the sea (m), temperature, rain and plant cover, as half floats.
+    /// Height above the sea (m), temperature, rain and plant cover (negative where mirror-handed), as half floats.
     pub fn pack_ground(&self) -> Vec<u16> {
         let w = &self.w;
         let petals = w.preset == petal::PRESET;
         let mut out = Vec::with_capacity(w.grid.n() * 4);
         for c in 0..w.grid.n() {
             let wet = if petals { w.pale[c] } else { w.cl[c][3] };
-            out.extend([w.elev[c] - w.sea, w.temp(c), wet, w.flora[c]].map(half));
+            // Below zero means mirror-handed: plants on land, plankton at sea.
+            let m = w.mirror[c];
+            let green = if w.elev[c] < w.sea { -w.micro[c] * m } else { w.flora[c] * (1.0 - 2.0 * m) };
+            out.extend([w.elev[c] - w.sea, w.temp(c), wet, green].map(half));
         }
         out
     }
@@ -204,7 +225,7 @@ impl Sim {
             .num("temp", s.temp).num("rain", s.rain).num("cloud", s.cloud).num("land", s.land).num("ice", s.ice)
             .num("micro", s.micro).num("flora", s.flora_land).num("fauna", s.fauna).num("fungi", s.fungi).num("fossil", s.fossil).num("peat", s.peat).num("coal", s.coal).num("oil", s.oil).num("worked", s.worked)
             .num("coalYear", w.laid[0]).num("oilYear", w.laid[1]).raw("fuel", list(w.econ.fuel.iter().map(|x| num(*x))))
-            .num("nppLand", s.npp_land).num("nppSea", s.npp_sea).num("haze", s.haze).num("people", s.people)
+            .num("nppLand", s.npp_land).num("nppSea", s.npp_sea).num("haze", s.haze).num("people", s.people).num("mirror", s.mirror).num("mirrorLand", s.mirror_land)
             .raw("clades", list(s.clades.iter().map(|x| num(*x))))
             .raw("best", list(w.best_grade.iter().map(|x| num(*x)))).num("floraStage", w.flora_stage).num("guilds", w.guilds)
             .num("n2", a.n2).num("o2", a.o2).num("co2", a.co2).num("ch4", a.ch4).num("dust", a.dust).num("steam", w.steam).num("pressure", a.pressure())
@@ -220,7 +241,7 @@ impl Sim {
             .raw("moons", list(w.moons.iter().map(|m| Obj::new().str("name", &m.name).num("mass", m.mass).num("dist", m.dist)
                 .num("period", m.period()).num("tide", m.tide()).num("radius", m.radius()).end())))
             .num("darkShare", if w.preset == tellurion_core::petal::PRESET { tellurion_core::petal::dark_share(w) } else { 0.5 })
-            .num("tech", w.lead_tech()).num("civClade", w.civ_clade).num("nations", nations as u32).num("ark", w.ark).bool("departed", w.departed)
+            .num("tech", w.lead_tech()).num("civClade", w.civ_clade).bool("civSea", w.civ_clade != 0 && life::CLADES[w.civ_clade as usize].realm == life::Realm::Sea).num("nations", nations as u32).num("ark", w.ark).bool("departed", w.departed)
             .num("demand", w.econ.demand).num("met", w.econ.met).num("emissions", w.econ.emissions_ppm)
             .raw("supply", list(w.econ.supply.iter().map(|x| num(*x))))
             .raw("polities", list(w.polities.iter().enumerate().filter(|p| p.1.alive).map(|(i, p)| {
@@ -316,7 +337,7 @@ impl Sim {
             .num("seaTemp", w.cl[c][1]).num("rain", w.cl[c][3]).num("cloud", layers::cloud(w, c)).num("sun", w.sunlight(c)).num("ice", w.ice[c])
             .str("biome", life::BIOMES[life::biome(w, c) as usize].0).num("biomeId", life::biome(w, c) as u8).str("rock", chem::ROCKS[w.rock[c].min(4) as usize].0)
             .num("plate", w.plate[c] + 1).num("age", w.age[c]).num("thick", w.thick[c]).num("weath", w.weath[c]).num("peat", w.peat[c]).num("ooze", w.ooze[c]).num("coal", w.coal[c]).num("oil", w.oil[c]).num("worked", w.worked[c])
-            .num("micro", w.micro[c]).num("flora", w.flora[c]).num("fungi", w.fungi[c]).num("npp", w.npp[c]).num("haze", w.haze[c]);
+            .num("micro", w.micro[c]).num("flora", w.flora[c]).num("fungi", w.fungi[c]).num("npp", w.npp[c]).num("haze", w.haze[c]).num("mirror", if w.micro[c] + w.flora[c] > 0.01 { w.mirror[c] } else { 0.0 });
         if !sea && w.flora_stage > 0 {
             o = o.num("canopy", w.height[c]).num("canopyMax", k.height).num("plant", k.plant).num("biomass", k.biomass).str("limit", limits[k.limit as usize]);
         }
@@ -325,9 +346,12 @@ impl Sim {
             let kd = &life::CLADES[id as usize];
             let kg = 10f32.powf(w.mass[c]);
             o = o.str("clade", kd.name).num("cladeId", id).str("cladeBlurb", kd.blurb).str("grade", life::GRADES[w.grade[c] as usize]).num("pop", w.pop[c])
-                .num("mass", kg).num("watts", bio::metabolic_rate(kg, t, kd.endotherm))
-                .num("generation", bio::generation_years(kg, t, kd.endotherm))
-                .num("density", w.pop[c] * bio::density(w.npp[c], kg, t, kd.endotherm));
+                .num("mass", kg).str("way", match kd.way { life::Way::Green => "green", life::Way::Machine => "machine", life::Way::Grown => "grown", life::Way::Mirror => "mirror", life::Way::Animal => "animal" });
+            // The rules of body size hold for things that eat.
+            if !matches!(kd.way, life::Way::Green | life::Way::Machine) {
+                o = o.num("watts", bio::metabolic_rate(kg, t, kd.endotherm)).num("generation", bio::generation_years(kg, t, kd.endotherm))
+                    .num("density", w.pop[c] * bio::density(life::larder(w, id, c), kg, t, kd.endotherm));
+            }
         }
         if w.polity[c] > 0 {
             let p = &w.polities[w.polity[c] as usize - 1];

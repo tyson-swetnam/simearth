@@ -403,8 +403,10 @@ function flyout(g) {
     kids.push(h('label.field', h('span', 'Brush radius ', out), h('input', { type: 'range', min: 0.02, max: 0.35, step: 0.005, value: radius, oninput: (e) => { radius = +e.target.value; out.textContent = `${Math.round(radius * 6371)} km`; } })));
   }
   if (sel.group === g && (sel.key === 'seed' || sel.key === 'settle')) {
-    const s = select(cat.clades.map((c, i) => [i, c.name]).slice(1), clade, (v) => { clade = +v; flyout(g); });
-    const about = () => { const c = cat.clades[clade]; return `${c.blurb}. ${c.sea ? 'Sea' : 'Land'}, best near ${c.topt} °C, needs ${pct(c.o2, 1)} oxygen.`; };
+    const s = select([], clade, (v) => { clade = +v; flyout(g); });
+    for (const home of ['Sea', "Water's edge", 'Land']) s.append(h('optgroup', { label: home }, cat.clades.map((c, i) => (i && c.home === home ? h('option', { value: i }, c.name) : null))));
+    s.value = clade;
+    const about = () => { const c = cat.clades[clade]; return `${c.blurb}. ${c.from}. ${c.home}, best near ${c.topt} °C, needs ${pct(c.o2, 1)} oxygen.`; };
     const note = h('small', about());
     kids.push(h('label.field', h('span', 'Clade'), s, note));
   }
@@ -450,7 +452,7 @@ function drawPlace() {
       [d.sea ? 'Depth' : 'Height', `${short(Math.abs(Math.round(d.elev)))} m`], ['Temperature', `${d.temp.toFixed(1)} °C`], d.sea ? ['Water', `${d.seaTemp.toFixed(1)} °C`] : ['Rain', `${short(Math.round(d.rain))} mm/yr`],
       ['Sunlight', `${Math.round(d.sun)} W/m²`], d.ice > 1 && ['Ice', `${short(Math.round(d.ice))} m thick`],
       ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
-      !d.sea && d.weath > 0 && ['Weathering', `×${short(d.weath)} Earth's mean`], d.haze > 0.01 && ['Pollution', pct(Math.min(1, d.haze))], d.worked > 0.01 && ['Worked land', pct(d.worked), 'Kept open by burning, grazing or the plough'],
+      !d.sea && d.weath > 0 && ['Weathering', `×${short(d.weath)} Earth's mean`], d.mirror > 0.01 && ['Mirror-handed', pct(d.mirror), 'Share of the microbes and plants here that are built the other way round. Ordinary animals cannot eat them'], d.haze > 0.01 && ['Pollution', pct(Math.min(1, d.haze))], d.worked > 0.01 && ['Worked land', pct(d.worked), 'Kept open by burning, grazing or the plough'],
       d.peat > 0.02 && ['Peat', pct(d.peat), 'Drowned plants, on the way to becoming coal'], d.coal > 0.02 && ['Coal', pct(d.coal), 'Share of a great field: ten metres of seams'],
       d.ooze > 0.02 && ['Black ooze', pct(d.ooze), 'Sunken plankton, on the way to becoming oil'], d.oil > 0.02 && ['Oil and gas', pct(d.oil), 'Share of a great field'],
     ])),
@@ -459,8 +461,8 @@ function drawPlace() {
       ['Held back by', d.limit || 'nothing much'], ['Fungi', pct(d.fungi)],
     ])),
     d.clade && h('section', h('div.who', art(`clade.${d.cladeId}`), h('div', h('h3', d.clade), h('p.dim', `${d.cladeBlurb}. ${d.grade}.`))), facts([
-      ['Body', mass(d.mass)], ['Burns', watts(d.watts), 'Metabolic rate rises with the three-quarter power of body mass'], ['Generation', d.generation < 1 ? `${short(d.generation * 12, 2)} months` : `${short(d.generation, 2)} years`],
-      ['Density', d.density < 1 ? `1 per ${short(1 / Math.max(d.density, 1e-9), 2)} km²` : `${short(d.density, 2)} per km²`],
+      ['Body', mass(d.mass), d.way === 'green' ? 'One body, however many stems or strands it has' : null], d.watts !== undefined && ['Burns', watts(d.watts), 'Metabolic rate rises with the three-quarter power of body mass'], d.watts !== undefined && ['Generation', d.generation < 1 ? `${short(d.generation * 12, 2)} months` : `${short(d.generation, 2)} years`],
+      d.watts !== undefined && ['Density', d.density < 1 ? `1 per ${short(1 / Math.max(d.density, 1e-9), 2)} km²` : `${short(d.density, 2)} per km²`],
     ])),
     d.nation && h('section', h('h3', d.nation), facts([['Age', d.age], ['Living here', people(d.people)]])));
 }

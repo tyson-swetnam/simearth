@@ -35,6 +35,8 @@ pub const TWELVE: [[u8; 3]; 12] = [
 pub const CLADE_COLORS: [[u8; 3]; life::NCLADES] = [
     [0, 0, 0], [201, 133, 160], [160, 150, 230], [217, 89, 38], [57, 135, 229], [213, 81, 129], [201, 160, 0],
     [25, 158, 112], [170, 120, 200], [120, 140, 40], [96, 188, 205], [176, 110, 70], [235, 180, 90], [190, 196, 205],
+    [28, 74, 140], [214, 160, 92], [232, 238, 240], [120, 98, 24], [240, 120, 70], [70, 150, 150],
+    [190, 220, 130], [60, 160, 70], [90, 240, 220], [130, 50, 150], [90, 30, 110],
 ];
 
 const NONE: f32 = f32::NAN;
@@ -60,7 +62,7 @@ fn numbered() -> Vec<(String, [u8; 3])> {
     (0..12).map(|i| (format!("{}", i + 1), TWELVE[i])).collect()
 }
 
-pub const LAYERS: [Layer; 29] = [
+pub const LAYERS: [Layer; 30] = [
     Layer { key: "natural", label: "Natural", group: "World", help: "The planet as it would look from orbit.", scale: Scale::Classes(Vec::new), value: |_, _| NONE },
     Layer { key: "biome", label: "Biomes", group: "World", help: "Living zones set by heat, water and plant cover.", scale: Scale::Classes(|| named(&life::BIOMES)), value: |w, c| life::biome(w, c) as u8 as f32 },
     Layer { key: "elev", label: "Elevation", group: "Crust", help: "Height above or below the present sea level.", scale: ramp(HYPSO, -6000.0, 6000.0, "m"), value: |w, c| w.elev[c] - w.sea },
@@ -78,7 +80,7 @@ pub const LAYERS: [Layer; 29] = [
     Layer { key: "npp", label: "Productivity", group: "Life", help: "Net primary production: carbon fixed and kept, each year.", scale: ramp(GREEN, 0.0, 1.2, "kg C/m²/yr"), value: |w, c| w.npp[c] },
     Layer { key: "height", label: "Canopy height", group: "Life", help: "How high sap can be lifted here, against gravity and friction.", scale: ramp(GREEN, 0.0, 60.0, "m"), value: |w, c| land(w, c, w.height[c]) },
     Layer { key: "fungi", label: "Fungi", group: "Life", help: "Soil webs that trade minerals for sugar.", scale: ramp(VIOLET, 0.0, 1.0, ""), value: |w, c| some(w.fungi[c], 0.005) },
-    Layer { key: "clade", label: "Animals", group: "Life", help: "The dominant clade in each place.", scale: Scale::Classes(clades), value: |w, c| if w.clade[c] == 0 { NONE } else { w.clade[c] as f32 } },
+    Layer { key: "clade", label: "Creatures", group: "Life", help: "The kind that dominates each place.", scale: Scale::Classes(clades), value: |w, c| if w.clade[c] == 0 { NONE } else { w.clade[c] as f32 } },
     Layer { key: "mass", label: "Body mass", group: "Life", help: "Typical adult mass. Food and oxygen set the ceiling.", scale: logramp(VIOLET, 1e-6, 1e4, "kg"), value: |w, c| if w.clade[c] == 0 { NONE } else { 10f32.powf(w.mass[c]) } },
     Layer { key: "metab", label: "Metabolism", group: "Life", help: "Power per animal, by the three-quarter rule (Kleiber).", scale: logramp(AMBER, 1e-6, 1e4, "W"), value: |w, c| if w.clade[c] == 0 { NONE } else {
         tellurion_core::bio::metabolic_rate(10f32.powf(w.mass[c]), w.temp(c), life::CLADES[w.clade[c] as usize].endotherm) } },
@@ -93,6 +95,7 @@ pub const LAYERS: [Layer; 29] = [
     Layer { key: "oil", label: "Oil and gas", group: "Crust", help: "Plankton from stagnant shallow seas, cooked underground.", scale: ramp(VIOLET, 0.0, 1.0, ""), value: |w, c| some((w.oil[c] + 0.4 * w.ooze[c]).min(1.0), 0.01) },
     Layer { key: "vapour", label: "Vapour", group: "Air & water", help: "Water vapour in the air.", scale: ramp(BLUE, 0.0, 35.0, "mbar"), value: |w, c| w.cl[c][2] },
     Layer { key: "pale", label: "Pale blooms", group: "Life", help: "Petalworld only: where the pale flowers outnumber the dark.", scale: ramp(VIOLET, 0.0, 1.0, "of cover"), value: |w, c| if w.flora[c] > 0.01 && w.preset == tellurion_core::petal::PRESET { w.pale[c] / w.flora[c] } else { NONE } },
+    Layer { key: "mirror", label: "Mirror life", group: "Life", help: "Share of microbes and plants built the other way round. Nothing of one hand can eat the other.", scale: ramp(VIOLET, 0.0, 1.0, ""), value: |w, c| some(w.mirror[c], 0.01) },
 ];
 
 pub fn cloud(w: &World, c: usize) -> f32 {

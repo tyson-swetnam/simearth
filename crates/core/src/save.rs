@@ -10,7 +10,9 @@ use crate::params::COUNT;
 use crate::world::{Air, Work, World};
 
 const MAGIC: &[u8; 4] = b"TLRN";
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
+/// Version 2 knew fourteen clades and nothing of mirror life. It can still be read.
+const CLADES_V2: usize = 14;
 
 struct W(Vec<u8>);
 impl W {
@@ -157,6 +159,8 @@ impl World {
             o.fs(v);
         }
         o.fs(self.cl.as_flattened());
+        o.u8(self.mirror_tale);
+        o.fs(&self.mirror);
         for v in byte_fields!(self) {
             o.0.extend(v.iter());
         }
@@ -169,8 +173,8 @@ impl World {
             return Err("Not a Tellurion save".into());
         }
         let v = r.u32()?;
-        if v != VERSION {
-            return Err(format!("Save format {v} is not supported (this build reads {VERSION})"));
+        if !(2..=VERSION).contains(&v) {
+            return Err(format!("Save format {v} is not supported (this build reads 2 to {VERSION})"));
         }
         let width = r.u32()? as usize;
         if ![256, 512, 1024].contains(&width) {
@@ -209,7 +213,7 @@ impl World {
         w.civ_clade = r.u8()?.min(NCLADES as u8 - 1);
         w.departed = r.u8()? != 0;
         w.won = r.u8()? != 0;
-        r.bytes(&mut w.best_grade)?;
+        r.bytes(&mut w.best_grade[..if v == 2 { CLADES_V2 } else { NCLADES }])?;
         for _ in 0..r.count(16)? {
             w.plates.push(Plate { axis: [r.f()?, r.f()?, r.f()?], rate: r.f()?, acc: r.f()? });
         }
@@ -238,6 +242,10 @@ impl World {
             r.fs(v)?;
         }
         r.fs(w.cl.as_flattened_mut())?;
+        if v > 2 {
+            w.mirror_tale = r.u8()?.min(crate::mirror::GONE);
+            r.fs(&mut w.mirror)?;
+        }
         for v in byte_fields!(w) {
             r.bytes(v)?;
         }
@@ -248,6 +256,7 @@ impl World {
             && w.polity.iter().all(|&p| p <= nq)
             && w.clade.iter().all(|&c| c < NCLADES as u8)
             && w.grade.iter().all(|&g| g <= 6)
+            && w.mirror.iter().all(|m| (0.0..=1.0).contains(m))
             && w.rock.iter().all(|&g| g <= 4)
             && w.polities.iter().all(|p| p.war <= nq && (p.home as usize) < n)
             && w.sparks.iter().all(|s| (s.0 as usize) < n)

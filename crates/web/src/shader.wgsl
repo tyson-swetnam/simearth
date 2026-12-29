@@ -184,6 +184,8 @@ fn plants(t: f32, rain: f32) -> vec3f {
     let taiga = mix(vec3f(0.42, 0.44, 0.30), vec3f(0.13, 0.26, 0.19), smoothstep(250.0, 700.0, rain));
     return mix(mix(grass, forest, wet), taiga, cold);
 }
+// Leaves of the other hand, built around a violet pigment.
+fn mirrored(c: vec3f) -> vec3f { return vec3f(0.03, 0.01, 0.04) + c.grb * vec3f(0.55, 0.40, 0.85); }
 fn deep(h: f32) -> vec3f {
     let x = clamp(-h / 5500.0, 0.0, 1.0);
     let c = mix(vec3f(0.10, 0.36, 0.44), vec3f(0.035, 0.15, 0.30), smoothstep(0.0, 0.10, x));
@@ -231,7 +233,8 @@ fn fs(v: V) -> @location(0) vec4f {
 
     let grain = fbm(d * 190.0, 3);
     let t = g.y - select(0.0, (h - max(g.x, 0.0)) * 0.0045, !sea);
-    let rain = g.z; let green = clamp(g.w, 0.0, 1.0);
+    let rain = g.z; let green = clamp(abs(g.w), 0.0, 1.0);
+    // Plant cover below zero is mirror-handed; at sea it is mirror plankton.
     var c: vec3f;
     var gloss = 0.0;
     let icy = smoothstep(0.12, 0.45, s.y + (grain - 0.45) * 0.25);
@@ -240,6 +243,7 @@ fn fs(v: V) -> @location(0) vec4f {
         gloss = 1.0;
         let shore = smoothstep(-60.0, 0.0, h);
         c = mix(c, vec3f(0.22, 0.52, 0.54), shore * 0.35);
+        c = mix(c, vec3f(0.30, 0.13, 0.36), green * (0.45 + 0.35 * grain) * f32(k.opts2.y < 0.5));
         let pack = smoothstep(-2.5, -6.5, g.y + (grain - 0.45) * 6.0);
         c = mix(c, vec3f(0.80, 0.87, 0.91), pack);
         gloss *= 1.0 - pack;
@@ -251,7 +255,8 @@ fn fs(v: V) -> @location(0) vec4f {
             let pale = clamp(rain / max(green, 0.01), 0.0, 1.0);
             c = mix(vec3f(0.42, 0.42, 0.43), mix(vec3f(0.20, 0.05, 0.22), vec3f(0.95, 0.88, 0.80), smoothstep(0.3, 0.7, pale + (grain - 0.45) * 0.5)), bloom);
         } else {
-            c = mix(c, plants(t, rain) * (0.82 + 0.4 * grain), smoothstep(0.02, 0.75, green + (grain - 0.45) * 0.25));
+            let leaf = plants(t, rain);
+            c = mix(c, select(leaf, mirrored(leaf), g.w < 0.0) * (0.82 + 0.4 * grain), smoothstep(0.02, 0.75, green + (grain - 0.45) * 0.25));
             let snow = smoothstep(-3.0, -9.0, t + (grain - 0.45) * 5.0 + length(slope) * 2.0) * smoothstep(5.0, 60.0, rain);
             c = mix(c, vec3f(0.90, 0.93, 0.96), max(snow, icy));
         }

@@ -87,6 +87,9 @@ pub struct Stats {
     pub haze: f32,
     /// Millions.
     pub people: f32,
+    /// Share of all microbes and plants, and of land plants alone, that are mirror-handed.
+    pub mirror: f32,
+    pub mirror_land: f32,
     pub clades: [f32; NCLADES],
 }
 
@@ -150,6 +153,9 @@ pub struct World {
     pub flora: Vec<f32>,
     /// Petalworld only: the part of the cover that is pale blooms.
     pub pale: Vec<f32>,
+    /// Share of a cell's microbes and plants that are mirror-handed, and how far that story has been told; see `mirror`.
+    pub mirror: Vec<f32>,
+    pub mirror_tale: u8,
     pub flora_stage: u8,
     pub flora_progress: f32,
     /// Fuel in the making and made, 0..1; see `fuel`.
@@ -256,6 +262,8 @@ impl World {
             micro: vec![0.0; n],
             flora: vec![0.0; n],
             pale: vec![0.0; n],
+            mirror: vec![0.0; n],
+            mirror_tale: 0,
             flora_stage: 0,
             flora_progress: 0.0,
             peat: vec![0.0; n],
@@ -429,7 +437,7 @@ impl World {
 
     pub fn measure(&mut self) {
         let mut s = Stats::default();
-        let (mut wet, mut warmth) = (0f32, 0f32);
+        let (mut wet, mut warmth, mut green) = (0f32, 0f32, 0f32);
         let g = &self.grid;
         for j in 0..g.h {
             let a = g.area[j];
@@ -449,6 +457,9 @@ impl World {
                 }
                 s.micro += a * self.micro[c];
                 s.flora += a * self.flora[c];
+                green += a * (self.micro[c] + self.flora[c]);
+                s.mirror += a * (self.micro[c] + self.flora[c]) * self.mirror[c];
+                if land { s.mirror_land += a * self.flora[c] * self.mirror[c] }
                 s.peat += a * self.peat[c];
                 s.coal += a * self.coal[c];
                 s.oil += a * self.oil[c];
@@ -470,6 +481,8 @@ impl World {
         }
         s.fossil = s.coal + s.oil;
         s.worked = if s.land > 0.0 { s.worked / s.land } else { 0.0 };
+        s.mirror = if green > 0.0 { s.mirror / green } else { 0.0 };
+        s.mirror_land = if s.flora > 0.0 { s.mirror_land / s.flora } else { 0.0 };
         s.flora_land = if s.land > 0.0 { s.flora / s.land } else { 0.0 };
         self.sea_temp = if wet > 0.0 { warmth / wet } else { s.temp };
         self.stats = s;

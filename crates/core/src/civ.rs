@@ -1,6 +1,6 @@
 //! Peoples, energy, effort, war, plague and the way out.
 
-use crate::life::{self, CLADES, NCLADES, Realm, SAPIENT};
+use crate::life::{self, CLADES, NCLADES, Realm, SAPIENT, Way};
 use crate::params::P;
 use crate::world::{Kind, World};
 
@@ -52,15 +52,18 @@ pub fn capacity(w: &World, c: usize, tech: f32) -> f32 {
     let range = (k.t_range + 2.2 * tech) * (0.4 + 0.6 * w.p[P::ThermalTolerance]);
     let x = (t - k.t_opt) / range;
     let comfort = (1.0 - x * x).max(0.0);
-    let land = if k.realm == Realm::Sea {
+    // Those who live by the water's edge farm the shallows as well, and learn to live inland.
+    let shoal = k.realm == Realm::Shore && sea && w.elev[c] - w.sea > -400.0;
+    let land = if k.realm == Realm::Sea || shoal {
         if !sea { return 0.0 }
-        w.micro[c] * (1.0 + (w.elev[c] - w.sea) / 4000.0).max(0.02)
+        w.micro[c] * (1.0 + (w.elev[c] - w.sea) / 4000.0).max(0.02) * crate::mirror::edible(w, k.way, c)
     } else {
-        if sea { return 0.0 }
+        if sea || (k.realm == Realm::Shore && tech < 2.0 && !life::edge(w, c)) { return 0.0 }
         let wet = (w.cl[c][3] / 700.0).min(1.0) + 0.04 * tech / 8.0;
         // Fresh grass after a fire feeds more game than the forest it replaced.
         let wet = wet * if tech < 2.2 { 1.0 + 0.8 * w.worked[c] } else { 1.0 };
-        if w.civ_clade == life::MACHINES { 0.5 } else { wet * (0.15 + 0.85 * w.flora[c].min(1.0)).min(1.0) }
+        let fish = if k.realm == Realm::Shore { 0.6 * life::fishing(w, k.way, c) } else { 0.0 };
+        if k.way == Way::Machine { 0.5 } else { (wet * (0.15 + 0.85 * w.flora[c].min(1.0)).min(1.0) * crate::mirror::edible(w, k.way, c)).max(fish) }
     };
     let i = tech as usize;
     let by_age = [0.0, 0.004, 0.05, 0.12, 0.22, 0.6, 1.4, 2.0, 2.2, 2.2];
@@ -79,13 +82,59 @@ pub fn found(w: &mut World, c: usize, tech: f32) {
     }
     (w.dawn_clade, w.dawn) = (0, 0.0);
     let p = new_polity(w, c, tech);
-    let who = CLADES[w.civ_clade as usize].name;
-    let feat = if CLADES[w.civ_clade as usize].realm == Realm::Sea { "have learned to work the heat of the vents" } else { "have tamed fire" };
-    let msg = format!("{who} {feat}. The {} are the first people of this world.", p.name);
+    let k = &CLADES[w.civ_clade as usize];
+    let feat = match Voice::of(w) {
+        Voice::Sea => "have learned to work the heat of the vents",
+        Voice::Green => "has learned to call fire, and to turn it aside",
+        Voice::Machine => "have found the libraries, and can read them",
+        Voice::Land => "have tamed fire",
+    };
+    let first = if w.departed { "heirs of an empty world" } else { "first people of this world" };
+    let msg = format!("{} {feat}. The {} are the {first}.", k.name, p.name);
     w.polities = vec![p];
     w.polity[c] = 1;
     w.civ[c] = 0.01;
-    w.event(Kind::Civ, 3, Some(c), if CLADES[w.civ_clade as usize].realm == Realm::Sea { "sea.fire" } else { "civ.fire" }, msg);
+    let cue = match Voice::of(w) { Voice::Sea => "sea.fire", Voice::Machine => "civ.heirs", _ => "civ.fire" };
+    w.event(Kind::Civ, 3, Some(c), cue, msg);
+}
+
+/// Who is telling the story decides how it is told.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Voice {
+    Land,
+    Sea,
+    Green,
+    Machine,
+}
+impl Voice {
+    fn of(w: &World) -> Voice {
+        let k = &CLADES[w.civ_clade as usize];
+        match (k.way, k.realm) {
+            (_, Realm::Sea) => Voice::Sea,
+            (Way::Green, _) => Voice::Green,
+            (Way::Machine, _) => Voice::Machine,
+            _ => Voice::Land,
+        }
+    }
+    /// Entering each age.
+    fn age(self, n: usize) -> &'static str {
+        let land = ["", "", "have planted the first fields.", "are casting bronze and raising walls.",
+            "have put to sea in search of the edge of the world.", "have built engines. Smoke is climbing over the cities.",
+            "have split the atom.", "have learned to run a world on light and wind.", "are building arks in orbit."];
+        let sea = ["", "", "have planted the first kelp fields.", "", "have mapped every current of the ocean.", "have harnessed the vents to engines.", "", "", ""];
+        let green = ["", "", "have taught beasts to carry their seed where they want it.", "are drawing copper up through their roots and laying it down as wire.",
+            "have set seed upon every wind, and learned what lies across the sea.", "have grown engines that run on sap and sun.",
+            "", "", "are ripening seeds that can cross the dark between worlds."];
+        let own = match self { Voice::Sea => sea[n], Voice::Green => green[n], _ => "" };
+        if own.is_empty() { land[n] } else { own }
+    }
+    fn milestones(self) -> [(f32, &'static str); 13] {
+        match self {
+            Voice::Sea => SEA_MILESTONES,
+            Voice::Green => GREEN_MILESTONES,
+            _ => MILESTONES,
+        }
+    }
 }
 
 /// From clever to sapient, about a quarter of a million years, then some tens of thousands
@@ -100,7 +149,10 @@ fn dawn(w: &mut World) {
         return;
     }
     let years = w.dt * 1e6;
-    let haste = w.p[P::Advancement].max(0.1) * if w.sparks.is_empty() { 1.0 } else { 4.0 };
+    let way = CLADES[id as usize].way;
+    let haste = w.p[P::Advancement].max(0.1) * if w.sparks.is_empty() { 1.0 } else { 4.0 }
+        // Machines need no generations.
+        * if way == Way::Machine { 20.0 } else { 1.0 };
     let need = if w.dawn < 1.0 { SAPIENT - 1 } else { SAPIENT };
     // The best-fed land of the most able.
     w.civ_clade = id;
@@ -126,11 +178,12 @@ fn dawn(w: &mut World) {
             w.event(Kind::Life, 3, Some(c), "life.sapience", format!("{name} are looking back at the stars. Sapience has arrived."));
         }
     } else {
-        // No flame without air to feed it and something dry to burn. Sea peoples use hot vents.
+        // No flame without air to feed it and something dry to burn. Sea peoples use hot vents,
+        // and machines were made by somebody who had already been through all that.
         let sea = CLADES[id as usize].realm == Realm::Sea;
-        let spark = if sea { 1.0 } else { crate::fuel::flame(w) * (w.stats.flora_land * 10.0).min(1.0) };
+        let spark = if sea || way == Way::Machine { 1.0 } else { crate::fuel::flame(w) * (w.stats.flora_land * 10.0).min(1.0) };
         if w.rng.chance(years / 40_000.0 * haste * spark) {
-            found(w, c, 1.0);
+            found(w, c, if way == Way::Machine { 6.0 } else { 1.0 });
         } else if spark < 0.05 {
             w.dawn += years / 400_000.0;
             if w.dawn > 2.0 {
@@ -148,9 +201,6 @@ fn dawn(w: &mut World) {
 pub fn step(w: &mut World) {
     let n = w.grid.n();
     if w.civ_clade == 0 {
-        if w.departed {
-            return;
-        }
         for c in 0..n {
             crate::fuel::rest(w, c, w.dt * 1e6);
         }
@@ -163,6 +213,7 @@ pub fn step(w: &mut World) {
     let growth = (0.10 * w.p[P::Reproduction] * (years / 20.0).sqrt().min(2.0)).min(0.4);
     // Nations can be born while this loop runs.
     let (mut pop, mut cells) = ([0f32; MAX_POLITIES], [0u32; MAX_POLITIES]);
+    let green = CLADES[w.civ_clade as usize].way == Way::Green;
     let sea_people = CLADES[w.civ_clade as usize].realm == Realm::Sea;
     let clean = w.p.effort(P::EfStewardship);
     let dirty = w.econ.supply[3] + 0.3 * w.econ.supply[0];
@@ -195,7 +246,8 @@ pub fn step(w: &mut World) {
         cells[k] += 1;
         // Fields and towns replace the wild; smoke follows.
         let density = p1 / (w.grid.area[c / w.grid.w] * 32768.0);
-        if w.elev[c] >= w.sea && w.civ_clade != life::MACHINES {
+        // A forest does not clear itself.
+        if w.elev[c] >= w.sea && w.civ_clade != life::MACHINES && !green {
             cleared += w.grid.area[c / w.grid.w] * crate::fuel::work_land(w, c, tech, p1 / cap.max(1e-6), years, flame);
         }
         if tech >= 5.0 {
@@ -225,6 +277,7 @@ pub fn step(w: &mut World) {
         return;
     }
     progress(w);
+    loose(w);
     politics(w);
     plague(w);
     launch(w);
@@ -273,7 +326,8 @@ fn spread(w: &mut World, c: usize, id: u8, tech: f32, sea_people: bool) {
             w.grade[nb] = SAPIENT;
             w.pop[nb] = 0.5;
             // Distant colonies sometimes go their own way.
-            let odds = if far { 0.05 } else { 0.0009 };
+            // A shared mind seldom changes itself into two.
+            let odds = if far { 0.05 } else { 0.0009 } * if CLADES[w.civ_clade as usize].hive { 0.3 } else { 1.0 };
             if w.polities.len() < MAX_POLITIES && w.rng.chance(odds) {
                 let p = new_polity(w, nb, tech);
                 let msg = format!("The {} have broken away to found a nation of their own.", p.name);
@@ -321,9 +375,11 @@ fn economy(w: &mut World) {
     // Peat for hearths, coal once shafts can be drained, oil once wells can be drilled.
     let dug = [0.10 * fuel[1], 0.85 * ramp(4.2, 5.3) * fuel[2], 0.65 * ramp(5.4, 6.2) * fuel[3]];
     let k = demand * 5.0;
+    // Leaves and solar skins: some peoples have run on sunlight all along.
+    let own_light = if matches!(CLADES[w.civ_clade as usize].way, Way::Green | Way::Machine) { 0.6 } else { 0.0 };
     let eff = [
         0.9 * fuel[0] * (1.0 - 0.75 * ramp(4.5, 7.0)),
-        0.10 + 0.15 * ramp(3.5, 5.0) + 0.95 * ramp(6.2, 7.6),
+        own_light + 0.10 + 0.15 * ramp(3.5, 5.0) + 0.95 * ramp(6.2, 7.6),
         0.15 * ramp(2.0, 4.0) + 0.65 * ramp(5.0, 6.5) + if sea { 0.5 } else { 0.0 },
         1.7 * dug.iter().sum::<f32>().min(1.0),
         1.7 * ramp(6.0, 6.8),
@@ -384,26 +440,21 @@ fn progress(w: &mut World) {
             * gate
             // Whoever is behind learns from whoever is ahead.
             + (lead - p.tech) * years / span[lead as usize] * (0.15 + 0.85 * research);
-        let root = if CLADES[w.civ_clade as usize].realm == Realm::Sea { "sea" } else { "civ" };
+        let voice = Voice::of(w);
+        let root = if voice == Voice::Sea { "sea" } else { "civ" };
         let old = p.tech as usize;
         // A tick can carry a people into the next age but never past it.
         let new = (p.tech + v).min(old as f32 + 1.0);
         w.polities[k].tech = new;
         if new as usize > old && new > lead {
-            let what = [
-                "", "", if CLADES[w.civ_clade as usize].realm == Realm::Sea { "have planted the first kelp fields." } else { "have planted the first fields." }, "are casting bronze and raising walls.",
-                if CLADES[w.civ_clade as usize].realm == Realm::Sea { "have mapped every current of the ocean." } else { "have put to sea in search of the edge of the world." },
-                if CLADES[w.civ_clade as usize].realm == Realm::Sea { "have harnessed the vents to engines." } else { "have built engines. Smoke is climbing over the cities." },
-                "have split the atom.", "have learned to run a world on light and wind.",
-                "are building arks in orbit.",
-            ][new as usize];
+            let what = voice.age(new as usize);
             let msg = format!("The {} {what}", w.polities[k].name);
             let home = w.polities[k].home as usize;
             w.event(Kind::Civ, 3, Some(home), format!("{root}.age.{}", new as usize), msg);
         }
         if new > lead {
-            let sea = CLADES[w.civ_clade as usize].realm == Realm::Sea;
-            for (n, (at, what)) in if sea { SEA_MILESTONES } else { MILESTONES }.into_iter().enumerate() {
+            let sea = voice == Voice::Sea;
+            for (n, (at, what)) in voice.milestones().into_iter().enumerate() {
                 if lead < at && new >= at {
                     let msg = format!("The {} {what}", w.polities[k].name);
                     let home = w.polities[k].home as usize;
@@ -438,6 +489,21 @@ const SEA_MILESTONES: [(f32, &str); 13] = [
     (6.7, "have joined their computers into one web."),
     (7.4, "have built machines that think."),
 ];
+const GREEN_MILESTONES: [(f32, &str); 13] = [
+    (1.12, "are burning off their rivals and rooting in the ash."),
+    (1.35, "remember every winter since the first, and tell them root to root."),
+    (1.55, "are feeding the beasts that keep them clear of vines, and starving the ones that bite."),
+    (1.75, "are growing thorns to order."),
+    (2.5, "are bending their branches into halls."),
+    (2.8, "can taste one metal from another in the ground."),
+    (3.35, "have learned to write, in rings."),
+    (3.7, "are fruiting iron."),
+    (4.5, "are sending their memories abroad in seeds."),
+    (5.5, "have strung wires from crown to crown. Thoughts that took a summer now take a second."),
+    (6.35, "have etched circuits into silicon."),
+    (6.7, "have joined every grove into one web."),
+    (7.4, "have built machines that think."),
+];
 const MILESTONES: [(f32, &str); 13] = [
     (1.12, "are cooking. The same hunt feeds more mouths, and the evenings are longer."),
     (1.35, "sing, and paint animals on the walls of caves."),
@@ -454,6 +520,40 @@ const MILESTONES: [(f32, &str); 13] = [
     (7.4, "have built machines that think."),
 ];
 
+/// What a people makes sooner or later gets out. Philosophy decides how soon.
+fn loose(w: &mut World) {
+    let lead = w.lead_tech();
+    if lead < 6.7 || CLADES[w.civ_clade as usize].way == Way::Machine {
+        return;
+    }
+    let years = w.dt * 1e6;
+    let careless = (1.4 - 0.5 * w.p.effort(P::EfEthics)).clamp(0.1, 1.4);
+    for (id, from, span) in [(life::VATKIN, 6.7, 20.0), (life::MACHINES, 7.4, 10.0)] {
+        if lead < from || w.best_grade[id as usize] > 0 || w.civ_clade == id || !w.rng.chance(years / span * careless) {
+            continue;
+        }
+        let Some(p) = w.polities.iter().find(|p| p.alive && p.tech >= from) else { continue };
+        let (who, home) = (p.name.clone(), p.home as usize);
+        // The nearest wild ground that will have them.
+        let mut wild: Vec<(usize, f32)> = w.grid.disc(home, 0.6).into_iter()
+            .filter(|x| w.civ[x.0] == 0.0 && life::suitability(w, id, x.0) > 0.3).collect();
+        wild.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        let Some(&(c, _)) = wild.first() else { continue };
+        // They turn up in several places at once, and one herd in the wrong valley is not the end of them.
+        life::settle(w, id, c, 0.04, 3);
+        for _ in 0..5 {
+            let at = wild[w.rng.below(wild.len())].0;
+            life::settle(w, id, at, 0.03, 3);
+        }
+        let (cue, msg) = if id == life::VATKIN {
+            ("civ.vatkin", format!("Something the {who} grew in their vats has got out, and it is doing well. They call it the Vatkin."))
+        } else {
+            ("civ.wardens", format!("The {who} have sent machines to mind the wild places. They mend themselves, and one another. They are called Wrights."))
+        };
+        w.event(Kind::Life, 2, Some(c), cue, msg);
+    }
+}
+
 fn politics(w: &mut World) {
     let arts = w.p.effort(P::EfArts);
     let ethics = w.p.effort(P::EfEthics);
@@ -466,7 +566,8 @@ fn politics(w: &mut World) {
         }
         let war = (w.polities[k].war != 0) as u32 as f32;
         let sprawl = (w.polities[k].cells as f32 / (w.grid.n() as f32 * 0.12)).min(1.0);
-        let want = (0.12 + 0.7 * hunger + 0.25 * war + 0.35 * sprawl - 0.28 * arts).clamp(0.0, 1.0);
+        let want = (0.12 + 0.7 * hunger + 0.25 * war + 0.35 * sprawl - 0.28 * arts).clamp(0.0, 1.0)
+            * if CLADES[w.civ_clade as usize].hive { 0.6 } else { 1.0 };
         let u = &mut w.polities[k].unrest;
         *u += (want - *u) * 0.06;
         let unrest = *u;
@@ -585,7 +686,19 @@ fn launch(w: &mut World) {
         return;
     }
     w.ark = (w.ark + 0.008 * w.econ.met).min(1.0);
-    if w.ark >= 1.0 {
+    if w.ark >= 1.0 && w.departed {
+        // The caretakers' turn.
+        w.event(Kind::Civ, 3, None, "civ.departure", "The Wrights have lifted after their makers. Nobody is left to sweep the leaves.".into());
+        collapse(w);
+        for c in 0..w.grid.n() {
+            if w.clade[c] == life::MACHINES {
+                (w.clade[c], w.grade[c], w.pop[c]) = (0, 0, 0.0);
+            }
+        }
+        w.ark = 0.0;
+        w.flux += 2000.0;
+    } else if w.ark >= 1.0 {
+        w.ark = 0.0;
         w.departed = true;
         w.event(Kind::Civ, 3, None, "civ.departure", "The arks have lifted. They leave the planet as a garden, and take its memory with them.".into());
         // The caretaker machines are left running, and nobody told them to stop.
