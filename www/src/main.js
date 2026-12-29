@@ -1,7 +1,7 @@
 import './style.css';
 import init, { View, projections } from '../pkg/tellurion_web.js';
 import { art, pictures, portrait } from './art.js';
-import { Atlas } from './atlas.js';
+import { Atlas, townPlan } from './atlas.js';
 import { zoneYear } from './charts.js';
 import { Sound } from './audio/sound.js';
 import { h, fill, icon, short, pct, people, date, step, clock } from './dom.js';
@@ -524,11 +524,14 @@ function drawPlace() {
   const box = $('place');
   if (group) return;
   box.hidden = false;
+  // A town first, then fields, then homes between the two, and only then the land as it was.
+  const [cue, name] = d.town ? [d.sceneCue, d.scene] : d.farm ? [`farm.${d.farmId}`, d.farm] : d.scene ? [d.sceneCue, d.scene] : [`biome.${d.biomeId}`, d.biome];
+  const plan = d.town && townPlan(d.town, cat.nations);
   const deg = (v, a, b) => `${Math.abs(v).toFixed(1)}° ${v >= 0 ? a : b}`;
   fill(box,
-    art(d.farm ? `farm.${d.farmId}` : `biome.${d.biomeId}`, 'banner'),
-    h('header', h('div', h('h3', d.farm ?? d.biome), h('small', `${deg(d.lat, 'N', 'S')}, ${deg(d.lon, 'E', 'W')}`)), h('button.icon', { 'aria-label': 'Close', onclick: () => { place = null; box.hidden = true; } }, icon('close'))),
-    d.nation && h('section', h('h3', d.nation), facts([['Age', d.age], ['Living here', people(d.people)], ...standing(d.nation)])),
+    h('div.head', art(cue, 'banner'), plan && h('div.plan', { title: `The town from above, as ${d.nation} build` }, plan)),
+    h('header', h('div', h('h3', name), h('small', `${deg(d.lat, 'N', 'S')}, ${deg(d.lon, 'E', 'W')}`)), h('button.icon', { 'aria-label': 'Close', onclick: () => { place = null; box.hidden = true; } }, icon('close'))),
+    d.nation && h('section', h('h3', d.nation), facts([['Age', d.age], d.town?.[5] && ['This is', 'the capital'], ['Living here', people(d.people)], ...standing(d.nation)])),
     d.clade && h('section', h('div.who', portrait(d.cladeId, d.gradeId, d.tech), h('div', h('h3', d.clade), h('p.dim', `${d.cladeBlurb}. ${d.grade}.`))), facts([
       ['Body', mass(d.mass), d.way === 'green' ? 'One body, however many stems or strands it has' : null], d.watts !== undefined && ['Burns', watts(d.watts), 'Metabolic rate rises with the three-quarter power of body mass'], d.watts !== undefined && ['Generation', d.generation < 1 ? `${short(d.generation * 12, 2)} months` : `${short(d.generation, 2)} years`],
       d.watts !== undefined && ['Density', d.density < 1 ? `1 per ${short(1 / Math.max(d.density, 1e-9), 2)} km²` : `${short(d.density, 2)} per km²`],
@@ -537,7 +540,7 @@ function drawPlace() {
     h('section', facts([
       [d.sea ? 'Depth' : 'Height', `${short(Math.abs(Math.round(d.elev)))} m`], ['Temperature', `${d.temp.toFixed(1)} °C`], d.sea ? ['Water', `${d.seaTemp.toFixed(1)} °C`] : ['Rain', `${short(Math.round(d.rain))} mm/yr`],
       ['Sunlight', `${Math.round(d.sun)} W/m²`], d.ice > 1 && ['Ice', `${short(Math.round(d.ice))} m thick`],
-      d.farm && ['Before the plough', d.biome], d.crops && ['Grown here', d.crops], ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
+      name !== d.biome && [d.farm ? 'Before the plough' : 'Living zone', d.biome], d.crops && ['Grown here', d.crops], ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
       !d.sea && d.weath > 0 && ['Weathering', `×${short(d.weath)} Earth's mean`], d.mirror > 0.01 && ['Mirror-handed', pct(d.mirror), 'Share of the microbes and plants here that are built the other way round. Ordinary animals cannot eat them'], d.haze > 0.01 && ['Pollution', pct(Math.min(1, d.haze))], d.worked > 0.01 && ['Worked land', pct(d.worked), 'Kept open by burning, grazing or the plough'],
       d.peat > 0.02 && ['Peat', pct(d.peat), 'Drowned plants, on the way to becoming coal'], d.coal > 0.02 && ['Coal', pct(d.coal), 'Share of a great field: ten metres of seams'],
       d.ooze > 0.02 && ['Black ooze', pct(d.ooze), 'Sunken plankton, on the way to becoming oil'], d.oil > 0.02 && ['Oil and gas', pct(d.oil), 'Share of a great field'],
@@ -586,9 +589,18 @@ setInterval(() => {
   // From the Current age on, a world can be told what to build when it is able to.
   ui.wish.hidden = !(stats.tech >= 7 && stats.polities.length);
   // What a people cannot imagine it cannot be asked for. Sparks widen that.
-  [...ui.wish.options].forEach((o, i) => { const short = cat.asks[i] - stats.reach; o.disabled = short > 0; o.textContent = (i ? cat.builds[i] : 'Let them choose') + (short > 0 ? ` (${short} more ${short > 1 ? 'sparks' : 'spark'})` : ''); });
+  // The list is left alone while it is open, and otherwise written only when it changes: a browser rebuilds an open list
+  // each time one of its lines is touched.
+  if (document.activeElement !== ui.wish) {
+    [...ui.wish.options].forEach((o, i) => {
+      const short = Math.max(0, cat.asks[i] - stats.reach);
+      const says = (i ? cat.builds[i] : 'Let them choose') + (short ? ` (${short} more ${short > 1 ? 'sparks' : 'spark'})` : '');
+      if (o.textContent !== says) o.textContent = says;
+      if (o.disabled !== short > 0) o.disabled = short > 0;
+    });
+    if (+ui.wish.value !== stats.wish) ui.wish.value = stats.wish;
+  }
   ui.sun.hidden = !(stats.hoops[2][0] > 0);
-  if (document.activeElement !== ui.wish) ui.wish.value = stats.wish;
   drawCosts();
   ribbon();
   if (panel === 'levers') ui.levers.update(stats);

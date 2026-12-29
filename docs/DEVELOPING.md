@@ -108,7 +108,7 @@ Messages to the worker are `{ t: name, … }`, handled by the function of that n
 `step`, `apply`, `relocate`, `lever`, `layer`, `flow`, `inspect`, `listen`, `save` and others. Replies are handled by `on` in
 `main.js`. A `frame` is sent only after the last was acknowledged, so a slow page slows drawing and not the simulation.
 
-`towns.rs` in `crates/web` works out where the towns are and which roads, sea lanes and air routes join them. Its `spread` marks where great towns have run together. It is only for show: nothing
+`towns.rs` in `crates/web` works out where the towns are and which roads, sea lanes and air routes join them. Its `spread` marks where great towns have run together. Its `scene` names and pictures the square a player clicks: town, homes, ruins, and any trouble. It is only for show: nothing
 in the simulation reads it. The worker sends it at most about once a second, and `atlas.js` draws it on a canvas over the planet.
 Each road is a cheapest path over the grid, pulled taut into great-circle legs so that the grid does not show. `wild.rs` and `wild.js` do the same
 job for rivers, volcanoes and fires.

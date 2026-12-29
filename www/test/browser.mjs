@@ -87,6 +87,38 @@ try {
       return faces ? said : ['no animals anywhere'];
     });
     check('the card for a place has no gaps', !cards.length, cards);
+    const town = await page.evaluate(async () => {
+      const t = game.atlas.towns.find((t) => t.capital) ?? game.atlas.towns[0];
+      await game.look(t.lon, t.lat);
+      const box = document.getElementById('place');
+      return { says: box.querySelector('h3').textContent, art: box.querySelector('.banner')?.src ?? '', plan: !!box.querySelector('.plan canvas') };
+    });
+    check('a town has a picture of its state and its own plan', /squares\/(town|deep)-[1-8a-z]/.test(town.art) && town.plan, town);
+
+    // Nothing touches a list while it stands open, or the browser builds it again under the pointer.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 1500, height: 800 }); // the goal, and the list with it, is only there in a wide window
+    const touched = await page.evaluate(async () => {
+      const w = game.ui.wish;
+      let n = 0;
+      const watch = new MutationObserver((l) => { n += l.length; });
+      watch.observe(w, { childList: true, subtree: true, attributes: true, characterData: true });
+      // A world far enough along to have the list, whatever this one is up to.
+      let reach = 0;
+      const frame = game.on.frame;
+      const late = (st) => Object.assign(st, { tech: 8, reach });
+      game.on.frame = (m) => { late(m.stats); return frame(m); };
+      const beat = async () => { n = 0; for (let i = 0; i < 6; i++) { reach = i % 3; late(game.stats); game.ui.dirty = true; await new Promise((r) => setTimeout(r, 400)); } return n; };
+      const shut = await beat();
+      w.focus();
+      const open = document.activeElement === w ? await beat() : 'never opened';
+      watch.disconnect();
+      w.blur();
+      game.on.frame = frame;
+      return { shut, open };
+    });
+    check('an open list is left alone', touched.shut > 0 && touched.open === 0, touched);
+    await page.setViewportSize(size);
 
     // Charts and questions work while time runs.
     await page.evaluate(() => game.send({ t: 'rate', rate: 8 }));
