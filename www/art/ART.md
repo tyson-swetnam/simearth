@@ -7,7 +7,7 @@ reference pieces first: `public/art/geology/volcano.svg` and `public/art/species
 
 ## Rules the checker enforces (`node art/check.mjs <set>`)
 
-- `viewBox="0 0 640 400"` for scenes, `viewBox="0 0 240 240"` for species and microbes. No width or height.
+- `viewBox="0 0 640 400"` for scenes, `viewBox="0 0 240 240"` for species, minds and microbes. No width or height.
 - Only the inks below, as hex. Use `opacity` or a two-stop gradient between inks for anything between.
 - 14 KB at most. No `<text>`, `<image>`, `<filter>`, `<script>`, `<style>`, `<foreignObject>`, animation or outside links.
 - The background fills the whole canvas, corner to corner. No frame, no rounded corners.
@@ -42,6 +42,18 @@ Choose five to eight for one picture: one leads, one supports, one small accent 
 - Animals are invented. Nothing that is plainly a living Earth species, and nothing from any film or game.
 - No letters, numbers, flags or symbols from the real world.
 - No gore and no bodies. Loss is shown by what is left behind.
+
+## Minds
+
+The `minds` set shows a species as it learns to think. Each picture is **the same animal as `species/<key>.svg`**, a long way on:
+
+- Open the species drawing first. Keep its body plan, its main colours and its markings, so anyone can tell the family at 40 px.
+- It must **never turn into a person in costume**. It keeps its own number of limbs and its own way of standing, and holds
+  things with whatever it has. Wraps, harnesses and suits are cut for that body.
+- *Clever*: still wild. A larger head or brow, a livelier eye, one natural tool. No fire, cloth or metal.
+- *Sapient*: made things. Ornament, a wrap or harness, a lamp or hearth, its own kind of town small in the distance.
+- *Spacefaring*: a suit or vessel made for this body, against stars, a moon or the planet. The animal still shows inside it.
+- The three should tell a story side by side: from daylight to firelight to starlight.
 
 ## Checking
 

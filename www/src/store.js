@@ -9,6 +9,8 @@ const LAKE = 'opfs://tellurion.ducklake';
 const FILE = 'opfs://tellurion.duckdb';
 const KEEP_AUTO = 6; // autosaves kept for each world
 const KEEP_SNAPSHOTS = 40;
+const KEEP_LIVE = 2400; // records of this visit kept at hand, so charts never wait for the database
+const BACKLOG = 20000; // records held back when a write fails
 
 /** Telemetry columns: SQL name, key in the simulation's stats. */
 export const SERIES = [
@@ -39,6 +41,18 @@ const lit = (v) => {
   return `'${String(v).replaceAll("'", "''")}'`;
 };
 const row = (vals) => `(${vals.map(lit).join(',')})`;
+/** The chart expressions that need no database: a column, or a column times or over a number or another column. */
+const reckon = (e) => {
+  const [a, op, b] = e.split(' ');
+  const val = (x) => (/^[\d.]/.test(x) ? () => +x : (r) => r[x]);
+  if (!op) return val(a);
+  const [f, g] = [val(a), val(b)];
+  return op === '*' ? (r) => f(r) * g(r) : (r) => f(r) / g(r);
+};
+const within = (ms, job, why) => new Promise((ok, no) => {
+  const t = setTimeout(() => no(new Error(why)), ms);
+  job.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); no(e); });
+});
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const squeeze = async (bytes, S, kind) =>
   new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new S(kind))).arrayBuffer());
@@ -62,6 +76,8 @@ export class Store {
   #events = [];
   #levers = [];
   #lastTick = -1;
+  #lastAt = 0;
+  #live = [];
   #timer = 0;
   #autos = 0;
 
@@ -82,8 +98,10 @@ export class Store {
   open() { return this.#do(() => this.#open()); }
   async #open() {
     try {
-      const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), new Worker(workerUrl));
-      await db.instantiate(wasmUrl);
+      const worker = new Worker(workerUrl);
+      const broken = new Promise((_, no) => { worker.onerror = (e) => no(new Error(e.message || 'its worker did not load')); });
+      const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
+      await within(90000, Promise.race([db.instantiate(wasmUrl), broken]), 'it took too long to load');
       await db.open({ path: ':memory:', opfs: { fileHandling: 'manual' }, query: { castBigIntToDouble: true } });
       this.#db = db;
       this.#con = await db.connect();
@@ -110,8 +128,10 @@ export class Store {
         await this.#db.registerOPFSFileName(LAKE);
         await this.#db.registerOPFSFileName(`${LAKE}.wal`);
         await this.#q(`ATTACH 'ducklake:${LAKE}' AS lake (DATA_PATH 'opfs://tellurion-data/', DATA_INLINING_ROW_LIMIT 1000000000)`);
+        await this.#prepare();
         this.mode = 'lake';
       } catch (e) {
+        await this.#letGo();
         why = /lock|handle|access|modif/i.test(String(e)) ? 'another tab is using it' : 'the browser would not open it';
         console.warn('DuckLake file:', e);
       }
@@ -121,18 +141,31 @@ export class Store {
         await this.#db.registerOPFSFileName(FILE);
         await this.#db.registerOPFSFileName(`${FILE}.wal`);
         await this.#q(`ATTACH '${FILE}' AS lake`);
+        await this.#prepare();
         this.mode = 'file';
         this.note = `Saves are going to a plain DuckDB file because ${why}.${hadLake ? ' Your DuckLake saves are safe and will be back when it opens again.' : ''}`;
       } catch (e) {
+        await this.#letGo();
         why = 'another tab is using it, or the browser refused storage';
         console.warn('DuckDB file:', e);
       }
     }
     if (this.mode === 'opening') {
       await this.#q(ext ? "ATTACH 'ducklake:memory.ducklake' AS lake (DATA_PATH 'mem/', DATA_INLINING_ROW_LIMIT 1000000000)" : "ATTACH ':memory:' AS lake");
+      await this.#prepare();
       this.mode = 'memory';
       this.note = `Saves will be lost when this page closes, because ${why}. Use Export to keep them.`;
     }
+    if (this.mode === 'lake' && hadFile) await this.#adoptFile(own);
+    navigator.storage?.persist?.().catch(() => {});
+    this.#timer = setInterval(() => this.flush().catch((e) => console.warn(e)), 8000);
+  }
+  async #letGo() {
+    await this.#q('USE memory').catch(() => {});
+    await this.#q('DETACH lake').catch(() => {});
+  }
+  /** Make sure every table and column is there. If this fails the storage is no use, whatever it said on opening. */
+  async #prepare() {
     await this.#q('USE lake');
     for (const [name, cols] of Object.entries(TABLES)) await this.#q(`CREATE TABLE IF NOT EXISTS ${name}(${cols})`);
     // Lakes made by earlier versions lack the newer columns.
@@ -140,9 +173,6 @@ export class Store {
       const have = new Set((await this.#q(`DESCRIBE ${name}`)).map((r) => r.column_name));
       for (const [c, type] of columns(cols)) if (!have.has(c)) await this.#q(`ALTER TABLE ${name} ADD COLUMN ${c} ${type}`);
     }
-    if (this.mode === 'lake' && hadFile) await this.#adoptFile(own);
-    navigator.storage?.persist?.().catch(() => {});
-    this.#timer = setInterval(() => this.flush().catch((e) => console.warn(e)), 8000);
   }
 
   /** The extension is served beside the game when it was bundled, or else from DuckDB. */
@@ -188,6 +218,8 @@ export class Store {
     this.#rows = [];
     this.#events = [];
     this.#levers = [];
+    this.#live = [];
+    this.#lastAt = 0;
     this.#lastTick = from ? from.tick : -1;
     this.#autos = 0;
     this.world = id;
@@ -202,7 +234,13 @@ export class Store {
     // Every tick once history moves by years; every fourth while it moves by ages.
     const gap = s.phase >= 3 ? 1 : 4;
     if (!this.world || (s.tick < this.#lastTick + gap && this.#lastTick >= 0)) return;
+    // Flat out, a record of every step would be far more than any chart can show and slow to write.
+    const now = performance.now();
+    if (now - this.#lastAt < 40) return;
+    this.#lastAt = now;
     this.#lastTick = s.tick;
+    this.#live.push({ tick: s.tick, year: s.year, phase: s.phase, ...Object.fromEntries(SERIES.map(([c, k]) => [c, s[k]])) });
+    if (this.#live.length > KEEP_LIVE) this.#live = this.#live.filter((_, i, a) => i % 2 === 0 || i === a.length - 1);
     this.#rows.push(row([this.world, s.tick, s.year, s.phase, ...SERIES.map(([, k]) => s[k]), s.clades, s.supply]));
   }
   event(e, phase) { this.#events.push(row([this.world, e.tick, e.year, phase, e.kind, e.level, e.lon, e.lat, e.text, e.cue])); }
@@ -213,8 +251,18 @@ export class Store {
     const jobs = [['telemetry', this.#rows], ['events', this.#events], ['levers', this.#levers]].filter(([, r]) => r.length);
     if (!jobs.length) return;
     [this.#rows, this.#events, this.#levers] = [[], [], []];
+    const world = this.world;
     const n = jobs.reduce((a, [, r]) => a + r.length, 0);
-    await this.#do(() => this.#commit(`History up to tick ${this.#lastTick} (${n} rows)`, jobs.map(([t, r]) => `INSERT INTO ${t}(${columns(TABLES[t]).map(([c]) => c)}) VALUES ${r.join(',')}`)));
+    await this.#do(() => this.#commit(`History up to tick ${this.#lastTick} (${n} rows)`, jobs.map(([t, r]) => `INSERT INTO ${t}(${columns(TABLES[t]).map(([c]) => c)}) VALUES ${r.join(',')}`))).catch((e) => {
+      // Nothing was written, so keep it for the next try.
+      const back = Object.fromEntries(jobs);
+      if (world === this.world) {
+        this.#rows = [...(back.telemetry ?? []), ...this.#rows].slice(-BACKLOG);
+        this.#events = [...(back.events ?? []), ...this.#events].slice(-BACKLOG);
+        this.#levers = [...(back.levers ?? []), ...this.#levers].slice(-BACKLOG);
+      }
+      throw e;
+    });
   }
 
   /** Store a full copy of the simulation. `kind` is 'auto' or 'manual'. */
@@ -268,10 +316,18 @@ export class Store {
         SELECT id, parent, fork_tick, 9e15::DOUBLE FROM worlds WHERE id = ${lit(this.world)}
         UNION ALL SELECT w.id, w.parent, w.fork_tick, least(up.until, up.fork_tick)::DOUBLE FROM up JOIN worlds w ON w.id = up.parent)`;
   }
+  /** The same rows as `history` from this visit's own records, at once and without the database. */
+  recent(exprs, { from = 0, points = 320 } = {}) {
+    const rows = this.#live.filter((r) => r.tick >= from);
+    const every = Math.max(1, Math.ceil(rows.length / points));
+    const fs = exprs.map(reckon);
+    return rows.filter((_, i) => i % every === 0 || i === rows.length - 1)
+      .map((r) => ({ tick: r.tick, year: r.year, phase: r.phase, ...Object.fromEntries(fs.map((f, i) => [`v${i}`, f(r)])) }));
+  }
   /** Averages in at most `points` even steps of ticks; expressions are SQL over telemetry. */
   async history(exprs, { from = 0, points = 320 } = {}) {
     if (!this.ready) return [];
-    await this.flush();
+    await this.flush().catch((e) => console.warn(e));
     const cols = exprs.map((e, i) => `avg(${e}) AS v${i}`).join(', ');
     return this.#do(() => this.#q(`${this.#line()}, t AS (SELECT t.* FROM telemetry t JOIN up ON up.id = t.world AND t.tick <= up.until WHERE t.tick >= ${from}),
       b AS (SELECT min(tick) AS lo, greatest((max(tick) - min(tick)) / ${points}, 1) AS w FROM t)
@@ -279,7 +335,7 @@ export class Store {
   }
   async log({ level = 1, kind = null, limit = 300 } = {}) {
     if (!this.ready) return [];
-    await this.flush();
+    await this.flush().catch((e) => console.warn(e));
     return this.#do(() => this.#q(`${this.#line()} SELECT e.* FROM events e JOIN up ON up.id = e.world AND e.tick <= up.until
       WHERE level >= ${level} ${kind === null ? '' : `AND kind = ${kind}`} ORDER BY tick DESC LIMIT ${limit}`));
   }
@@ -288,8 +344,9 @@ export class Store {
   }
   /** Free-form SQL for the curious. */
   async sql(text) {
-    await this.flush();
+    if (this.ready) await this.flush().catch((e) => console.warn(e));
     return this.#do(async () => {
+      if (!this.ready) throw new Error(this.note);
       const t = await this.#con.query(text);
       const names = t.schema.fields.map((f) => f.name);
       return { names, rows: t.toArray().slice(0, 500).map((r) => names.map((n) => plain(r[n]))), total: t.numRows };

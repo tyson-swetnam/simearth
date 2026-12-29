@@ -60,8 +60,13 @@ after Watson and Lovelock.
 - **Fire and fuel.** Fire needs oxygen and something to burn. Peoples who have it open the forest, thin the big animals,
   and farm. Swamp forests become peat and then coal; plankton in still, shallow seas becomes oil. Both take tens of
   millions of years, so a young world gives its engineers nothing to burn, and nobody gets to use a seam twice.
-- **Peoples.** Most kinds can become clever, on land, under the sea or rooted in the ground, and pass through eight ages. Energy, effort,
-  war, plague, pollution and scarcity decide whether they reach the last.
+- **Rivers, volcanoes and fire.** Rain runs downhill to the sea, and people settle where the water, the fish and the flat land are.
+  Volcanoes rise where plates sink, lava follows the slope, and dry forests burn.
+- **Climate zones.** All thirty Köppen classes, from each place's own months of warmth and rain.
+- **Peoples.** Most kinds can become clever, on land, under the sea or rooted in the ground, and pass through eight ages. Several kinds can
+  share a world. Towns, roads, rails, ships and airships spread as they learn, fields
+  square off under machines, and neighbouring cities merge until they show from orbit. Shortage, distance and philosophy decide whether
+  neighbours trade, make peace, fight, or try to wipe each other out.
 
 **Time slows down as things speed up.** A tick is two million years while the crust cools, half a million while bodies
 evolve, ten thousand while brains grow, centuries before the first harvest, decades for bronze and iron, then years, and

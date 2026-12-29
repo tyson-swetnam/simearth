@@ -29,7 +29,8 @@ pub struct Uniforms {
     pub h: u32,
     /// Share of evaporation the planet's water inventory can sustain.
     pub wet: f32,
-    pub pad: u32,
+    /// How many rows a storm carries vapour in one step.
+    pub reach: u32,
 }
 
 /// Per-row inputs: insolation, zonal-mean temperature, eastward wind, northward
@@ -63,6 +64,8 @@ pub fn emissivity(u: &Uniforms, q: f32, cloud: f32) -> f32 {
     1.0 / (1.0 + 0.75 * (u.tau_g + u.tau_w * (0.45 + 0.55 * (q / 10.0).max(0.0).sqrt().sqrt() + CLOUD_TRAP * cloud)))
 }
 pub const CLOUD_TRAP: f32 = 0.45;
+pub const MONSOON: f32 = 0.05;
+pub const STORM: f32 = 0.05;
 
 pub fn uniforms(w: &World) -> Uniforms {
     let a = &w.air;
@@ -84,7 +87,7 @@ pub fn uniforms(w: &World) -> Uniforms {
         w: w.grid.w as u32,
         h: w.grid.h as u32,
         wet: (w.water * (1.0 - w.steam) / 25.0).clamp(0.0, 1.0),
-        pad: 0
+        reach: (w.grid.h as u32 / 32).max(1),
     }
 }
 
@@ -150,7 +153,7 @@ pub fn rows(w: &mut World, inp: &[[f32; 4]], u: &Uniforms) -> Vec<Row> {
             -0.45 * (6.0 * lat).sin() * spd,
             lift,
             (1.0 / g.cos[j]).round().clamp(1.0, 12.0),
-            0.0,
+            MONSOON * (1.0 - ((lat.abs().to_degrees() - 29.0) / 17.0).powi(2)).max(0.0),
             0.0,
         ]);
         let (mut abs, mut em) = (0.0, 0.0);
@@ -237,6 +240,17 @@ fn cell(g: &Grid, u: &Uniforms, row: &Row, up: &Upwind, inp: &[[f32; 4]], src: &
     let a = src[up.j0 + i0][2] * (1.0 - up.fx) + src[up.j0 + i1][2] * up.fx;
     let b = src[up.j1 + i0][2] * (1.0 - up.fx) + src[up.j1 + i1][2] * up.fx;
     let q = a + (b - a) * up.fy;
+    // Storms stir the air: they carry vapour down its slope whichever way the mean wind blows,
+    // which is what waters the eastern sides of continents.
+    let (r, rx) = (u.reach as usize, u.reach as usize * up.span);
+    let (sn, ss) = (j.saturating_sub(r) * g.w + i, (j + r).min(g.h - 1) * g.w + i);
+    let (se, sw) = (j * g.w + (i + rx) % g.w, j * g.w + (i + g.w - rx % g.w) % g.w);
+    let q = q + STORM * (0.25 * (src[sn][2] + src[ss][2] + src[se][2] + src[sw][2]) - q);
+    // The highs over subtropical oceans turn sea air poleward along the shore to their west: the
+    // summer rains of eastern continents. It arrives from the east and the equator's side.
+    let (m, jm) = (2 * r, if j < g.h / 2 { (j + 2 * r).min(g.h / 2) } else { (j - 2 * r).max(g.h / 2) });
+    let from = jm * g.w + (i + m) % g.w;
+    let q = q + row[6] * (1.0 - ocean) * inp[from][2] * (src[from][2] - q).max(0.0);
     let ts = t1 - u.lapse * h.max(0.0);
     let sat = qsat(ts);
     let wetness = if ocean > 0.5 { 0.30 } else { (0.02 + 0.10 * veg) * (r0 / 800.0).min(1.3) };

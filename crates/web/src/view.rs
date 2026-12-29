@@ -23,6 +23,7 @@ struct Planet {
     dh: u32,
     ground: wgpu::Texture,
     skin: wgpu::Texture,
+    works: wgpu::Texture,
     overlay: wgpu::Texture,
     map: wgpu::Texture,
     detail: [wgpu::Texture; 2],
@@ -149,7 +150,7 @@ impl View {
                 wgpu::BindGroupLayoutEntry { binding: 0, visibility: both, count: None,
                     ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None } },
                 wgpu::BindGroupLayoutEntry { binding: 1, visibility: both, count: None, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering) },
-                tex(2, true), tex(3, true), tex(4, true), tex(5, false),
+                tex(2, true), tex(3, true), tex(4, true), tex(5, false), tex(6, true),
             ],
         });
         let trail_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -257,11 +258,12 @@ impl View {
         let use_ = T::TEXTURE_BINDING | T::COPY_DST;
         let ground = px_texture(d, w, h, wgpu::TextureFormat::Rgba16Float, 1, 1, use_);
         let skin = px_texture(d, w, h, wgpu::TextureFormat::Rgba8Unorm, 1, 1, use_);
+        let works = px_texture(d, w, h, wgpu::TextureFormat::Rgba8Unorm, 1, 1, use_);
         let overlay = px_texture(d, w, h, wgpu::TextureFormat::Rgba8Unorm, 1, 1, use_);
         let map = px_texture(d, w, h, wgpu::TextureFormat::R8Uint, 1, 1, use_);
         let detail = [0, 1].map(|_| px_texture(d, dw, dh, wgpu::TextureFormat::R32Float, mips, 1, use_ | T::STORAGE_BINDING));
         let groups = [0, 1].map(|i| {
-            let views = [whole(&ground), whole(&skin), whole(&overlay), whole(&detail[i])];
+            let views = [whole(&ground), whole(&skin), whole(&overlay), whole(&detail[i]), whole(&works)];
             let mut e = vec![
                 wgpu::BindGroupEntry { binding: 0, resource: self.uniform.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
@@ -270,7 +272,7 @@ impl View {
             d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.layout, entries: &e })
         });
         self.planet = Some(Planet {
-            w, h, dw, dh, ground, skin, overlay, map, detail, groups, cur: 0, mips, seed, petal,
+            w, h, dw, dh, ground, skin, works, overlay, map, detail, groups, cur: 0, mips, seed, petal,
             measured: false, nearest: false, moves: 0, elev: vec![0.0; (w * h) as usize],
         });
         self.compute_detail(None);
@@ -290,11 +292,12 @@ impl View {
     pub fn upload(&mut self, ground: &[u16], skin: &[u8], env: Vec<f32>) -> Result<(), String> {
         let Some(p) = &self.planet else { return Ok(()) };
         let n = (p.w * p.h) as usize;
-        if ground.len() != n * 4 || skin.len() != n * 4 || env.len() < 13 {
+        if ground.len() != n * 4 || skin.len() != n * 8 || env.len() < 13 {
             return Err("Frame does not match the planet".into());
         }
         self.write(&p.ground, bytemuck::cast_slice(ground), p.w, p.h, 8);
-        self.write(&p.skin, skin, p.w, p.h, 4);
+        self.write(&p.skin, &skin[..n * 4], p.w, p.h, 4);
+        self.write(&p.works, &skin[n * 4..], p.w, p.h, 4);
         let p = self.planet.as_mut().unwrap();
         for (e, g) in p.elev.iter_mut().zip(ground.chunks_exact(4)) {
             *e = unhalf(g[0]);
@@ -533,6 +536,40 @@ impl View {
         }).collect()
     }
 
+    /// Pixels for triples of longitude, latitude and height in planet radii. Behind the planet is NaN.
+    pub fn aloft(&self, at: &[f32]) -> Vec<f32> {
+        at.chunks_exact(3).flat_map(|p| {
+            self.cam.aloft(dir(p[0].to_radians(), p[1].to_radians()), p[2]).map_or([f32::NAN; 2], |s| [s.0, s.1])
+        }).collect()
+    }
+    /// Pixel and radius in pixels of each moon, then 1 if the planet is in front of it. Only the globe has a sky.
+    pub fn moons(&self) -> Vec<f32> {
+        if self.cam.to != GLOBE || self.cam.t < 1.0 {
+            return vec![];
+        }
+        (0..4).filter_map(|i| self.moon_at(i)).flat_map(|m| {
+            let at = [m[0], m[1], m[2]];
+            match self.cam.project(at) {
+                Some((x, y, depth)) => [x, y, m[3] * self.cam.pixels_per_unit(depth), self.cam.behind(at) as u8 as f32],
+                None => [f32::NAN; 4],
+            }
+        }).collect()
+    }
+    /// How dark it is, 0 to 1, for pairs of degrees.
+    pub fn dark(&self, lonlat: &[f32]) -> Vec<f32> {
+        if !self.night {
+            return vec![0.0; lonlat.len() / 2];
+        }
+        let s = self.sun(self.env.get(10).copied().unwrap_or(0.0).to_radians());
+        lonlat.chunks_exact(2).map(|p| {
+            let d = dir(p[0].to_radians(), p[1].to_radians());
+            let x = ((s[0] * d[0] + s[1] * d[1] + s[2] * d[2] + 0.12) / 0.34).clamp(0.0, 1.0);
+            1.0 - x * x * (3.0 - 2.0 * x)
+        }).collect()
+    }
+    /// Radii per pixel at the ground in focus.
+    pub fn scale(&self) -> f32 { self.cam.pixel() }
+
     fn air(&self) -> [f32; 4] {
         let e = &self.env;
         let (p, co2, o2, ch4, dust) = (e[1], e[2], e[3], e[4], e[5]);
@@ -568,11 +605,11 @@ impl View {
         // On the globe the sun hangs over the viewer's shoulder; with night on, it circles.
         let tilt = e[10].to_radians();
         let sun: V3 = if self.night {
-            dir(self.spin * 2.4, 0.5 * tilt.min(1.0))
+            self.sun(tilt)
         } else {
             from_view([-0.52, 0.34, 0.78], c.lon, c.lat)
         };
-        u.extend([sun[0], sun[1], sun[2], if self.night { 0.96 } else { 0.62 * g }]);
+        u.extend([sun[0], sun[1], sun[2], if self.night { 0.94 } else { 0.62 * g }]);
         u.extend([p.w as f32, p.h as f32, p.dw as f32, p.dh as f32]);
         u.extend([self.overlay_on, p.nearest as u8 as f32, self.graticule, self.clouds]);
         u.extend([p.measured as u8 as f32, p.petal as u8 as f32, c.pixel(), p.mips as f32]);
@@ -583,22 +620,37 @@ impl View {
         u.extend(self.sel);
         let moons = (e[12] as usize).min(4);
         u.extend([self.config.width as f32, self.config.height as f32, self.ratio, moons as f32]);
-        u.extend([POINTS as f32, ((0.4 - e[1]) / 0.35).clamp(0.0, 1.0), 0.0, 0.0]);
+        u.extend([POINTS as f32, ((0.4 - e[1]) / 0.35).clamp(0.0, 1.0), self.told(0), self.told(1)]);
         for i in 0..4 {
-            if i >= moons || e.len() < 13 + (i + 1) * 4 {
+            let Some(v) = self.moon_at(i) else {
                 u.extend([0.0; 4]);
                 continue;
-            }
-            let [dist, r, incl, phase] = [0, 1, 2, 3].map(|k| e[13 + i * 4 + k]);
-            // True distances would leave the screen, so far moons are drawn in closer.
-            let d = 1.25 + 0.42 * (dist / 2.5).max(1.0).ln();
-            let (s, co) = (phase + self.spin * 0.6).sin_cos();
-            let inc = incl.to_radians() + 0.14;
-            let v = to_view([d * co, d * s * inc.cos(), d * s * inc.sin()], c.lon, c.lat);
-            u.extend([v[0], v[1], v[2] - 1.0, (r * 0.42).clamp(0.012, 0.3)]);
+            };
+            u.extend(v);
         }
         debug_assert_eq!(u.len(), UNIFORMS);
         u
+    }
+    /// What `Sim::env` says after its moons: the leading age, and how lit the moons are.
+    fn told(&self, i: usize) -> f32 {
+        self.env.get(13 + self.env.get(12).map_or(0, |n| *n as usize) * 4 + i).copied().unwrap_or(0.0)
+    }
+    fn sun(&self, tilt: f32) -> V3 {
+        dir(self.spin * 0.9, 0.5 * tilt.min(1.0))
+    }
+    /// A moon's middle in world space and its radius as drawn.
+    fn moon_at(&self, i: usize) -> Option<[f32; 4]> {
+        let (c, e) = (&self.cam, &self.env);
+        if i >= (*e.get(12)? as usize).min(4) || e.len() < 13 + (i + 1) * 4 {
+            return None;
+        }
+        let [dist, r, incl, phase] = [0, 1, 2, 3].map(|k| e[13 + i * 4 + k]);
+        // True distances would leave the screen, so far moons are drawn in closer.
+        let d = 1.25 + 0.42 * (dist / 2.5).max(1.0).ln();
+        let (s, co) = (phase + self.spin * 0.6).sin_cos();
+        let inc = incl.to_radians() + 0.14;
+        let v = to_view([d * co, d * s * inc.cos(), d * s * inc.sin()], c.lon, c.lat);
+        Some([v[0], v[1], v[2] - 1.0, (r * 0.42).clamp(0.012, 0.3)])
     }
 
     fn sample_flow(&self, d: V3) -> [f32; 2] {

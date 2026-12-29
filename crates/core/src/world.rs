@@ -100,6 +100,13 @@ pub struct Work {
     pub left: f32,
 }
 
+/// A cell alight, and for how many steps more.
+#[derive(Clone, Copy, Debug)]
+pub struct Fire {
+    pub cell: u32,
+    pub left: u8,
+}
+
 #[derive(Clone)]
 pub struct World {
     pub name: String,
@@ -182,6 +189,12 @@ pub struct World {
     /// The clade on its way to sapience, or 0, and how far along it is; past 1 it only lacks fire.
     pub dawn_clade: u8,
     pub dawn: f32,
+    /// How near other clever kinds are to the same step, 0 to 1.
+    pub minds: [f32; crate::life::NCLADES],
+    /// How far each pair of nations has grown apart, 0 one people to 1 utter strangers.
+    pub apart: [[f32; civ::MAX_POLITIES]; civ::MAX_POLITIES],
+    /// How much goes back and forth between each pair, 0 to 1.
+    pub trade: [[f32; civ::MAX_POLITIES]; civ::MAX_POLITIES],
     /// The year from which human time is counted.
     pub era: f64,
     pub civ_clade: u8,
@@ -199,6 +212,13 @@ pub struct World {
     // Derived
     /// Yearly mean sunlight at the top of the air for each row, W/m².
     pub insol: Vec<f32>,
+    /// Distance from the sea's influence, 0..1; see `koppen`. Read only to describe the world.
+    pub inland: Vec<f32>,
+    /// River water to hand, and how good a place is to settle; see `rivers`. Surveyed now and then once there are minds.
+    pub fresh: Vec<f32>,
+    pub site: Vec<f32>,
+    /// What is burning now, for the map only.
+    pub fires: Vec<Fire>,
     pub canopy_npp: f32,
     pub canopy_height: f32,
     pub stats: Stats,
@@ -282,6 +302,10 @@ impl World {
             canopy_npp: 0.0,
             canopy_height: 0.0,
             insol: vec![340.0; h],
+            inland: vec![],
+            fresh: vec![],
+            site: vec![],
+            fires: vec![],
             chem: Chem::modern(),
             rock: vec![0; n],
             weath: vec![0.0; n],
@@ -292,6 +316,9 @@ impl World {
             sparks: vec![],
             dawn_clade: 0,
             dawn: 0.0,
+            minds: [0.0; crate::life::NCLADES],
+            apart: Default::default(),
+            trade: Default::default(),
             era: 0.0,
             civ_clade: 0,
             civ: vec![0.0; n],
@@ -402,6 +429,10 @@ impl World {
             chem::step(self, dt);
             life::step(self);
             crate::fuel::bury(self);
+            crate::wildfire::step(self);
+            if (self.civ_clade != 0 || self.dawn_clade != 0) && (self.site.is_empty() || self.tick % 12 == 0) {
+                crate::rivers::survey(self);
+            }
             civ::step(self);
         }
         self.works_step();
@@ -436,6 +467,9 @@ impl World {
     }
 
     pub fn measure(&mut self) {
+        if self.inland.is_empty() || self.tick % 6 == 0 {
+            self.inland = crate::koppen::inland(self);
+        }
         let mut s = Stats::default();
         let (mut wet, mut warmth, mut green) = (0f32, 0f32, 0f32);
         let g = &self.grid;

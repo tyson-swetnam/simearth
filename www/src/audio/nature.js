@@ -11,6 +11,7 @@ const mm = (f, a, b) => ramp(f.rain, a, b);
 const GROUND = {
   5: { pebbles: 1 }, 6: { frost: 1 }, 7: { dune: 1, pebbles: 0.3 }, 8: { grass: 0.4, trickle: 0.7 }, 9: { leaves: 0.5, creak: 1 }, 10: { leaves: 0.8, creak: 0.4, trickle: 0.5 },
   11: { grass: 1 }, 12: { rattle: 1, grass: 0.3 }, 13: { grass: 0.8, rattle: 0.3, far: 0.5 }, 14: { leaves: 0.7, drip: 1, creak: 0.3 }, 15: { grass: 0.5, plop: 1, drip: 0.3 },
+  16: { pebbles: 0.8, frost: 0.7 }, 17: { grass: 0.8, far: 0.4 }, 18: { leaves: 0.5, rattle: 0.5, creak: 0.3 }, 19: { leaves: 0.8, drip: 0.8, far: 1 }, 20: { leaves: 0.4, drip: 1.2, creak: 0.6, trickle: 0.3 }, 21: { grass: 0.5, trickle: 1, pebbles: 0.2 },
 };
 /** How loud each voice of the land is, 0 to 1, for what is known about the place. */
 export function mixture(f) {

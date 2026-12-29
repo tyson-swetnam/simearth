@@ -76,10 +76,12 @@ impl ClimateGpu {
         let mut inp = Vec::with_capacity(self.n);
         climate::inputs(w, &mut inp);
         let rows = climate::rows(w, &inp, &u);
+        // Taken apart by name, so that a new setting cannot be left out here.
+        let climate::Uniforms { tau_g, tau_w, cloud_form, cloud_alb, rain, sea_air, heat, lapse, w: wide, h: high, wet, reach } = u;
         let raw: [u32; 12] = [
-            u.tau_g.to_bits(), u.tau_w.to_bits(), u.cloud_form.to_bits(), u.cloud_alb.to_bits(),
-            u.rain.to_bits(), u.sea_air.to_bits(), u.heat.to_bits(), u.lapse.to_bits(),
-            u.w, u.h, u.wet.to_bits(), 0,
+            tau_g.to_bits(), tau_w.to_bits(), cloud_form.to_bits(), cloud_alb.to_bits(),
+            rain.to_bits(), sea_air.to_bits(), heat.to_bits(), lapse.to_bits(),
+            wide, high, wet.to_bits(), reach,
         ];
         self.queue.write_buffer(&self.uniform, 0, bytemuck::cast_slice(&raw));
         self.queue.write_buffer(&self.rows, 0, bytemuck::cast_slice(&rows));

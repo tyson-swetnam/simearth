@@ -8,15 +8,18 @@ pub mod climate;
 pub mod fuel;
 pub mod geo;
 pub mod grid;
+pub mod koppen;
 pub mod life;
 pub mod mirror;
 pub mod moon;
 pub mod params;
 pub mod petal;
+pub mod rivers;
 pub mod rng;
 pub mod save;
 pub mod scenario;
 pub mod tools;
+pub mod wildfire;
 pub mod world;
 
 pub use scenario::create;

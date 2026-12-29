@@ -16,7 +16,7 @@ struct U {
     ring: vec4f,      // normal in view space, amount
     sel: vec4f,       // brush centre direction, radius
     screen: vec4f,    // width, height, pixel ratio, moon count
-    misc: vec4f,      // points per streamline, rusty dust
+    misc: vec4f,      // points per streamline, rusty dust, leading age, lamps on the moons
     moons: array<vec4f, 4>, // view space position, radius
 }
 @group(0) @binding(0) var<uniform> k: U;
@@ -25,6 +25,7 @@ struct U {
 @group(0) @binding(3) var skin: texture_2d<f32>;
 @group(0) @binding(4) var overlay: texture_2d<f32>;
 @group(0) @binding(5) var detail: texture_2d<f32>;
+@group(0) @binding(6) var works: texture_2d<f32>;
 @group(1) @binding(0) var<storage, read> trail: array<vec4f>;
 
 const PI = 3.14159265;
@@ -47,6 +48,46 @@ fn fbm(p0: vec3f, oct: i32) -> f32 {
     var p = p0; var a = 0.5; var s = 0.0;
     for (var i = 0; i < oct; i++) { s += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
     return s;
+}
+
+// ---------- farmland ----------
+// One lattice of fields. `z` is the size of a field in radians.
+fn fields(lat: f32, lon: f32, z: f32, wet: f32, seed: f32) -> vec4f {
+    // Survey lines run true north, so each belt of ten rows is squared to its own latitude.
+    let row = floor(lat / z);
+    let belt = (floor(row / 10.0) + 0.5) * 10.0 * z;
+    let q = vec2f(lon * cos(belt) / z, lat / z);
+    // Holdings are of different widths: two or three fields in some, one in others.
+    let big = floor(q / vec2f(2.0, 2.0));
+    let whole = step(0.62, hash3(vec3f(big, seed + 5.0)));
+    let wide = mix(vec2f(1.0), vec2f(2.0), whole);
+    let id = floor(q / wide); let f = fract(q / wide) - 0.5;
+    let h = hash3(vec3f(id, seed + whole * 17.0));
+    var col = mix(vec3f(0.13, 0.26, 0.06), vec3f(0.24, 0.36, 0.09), fract(h * 7.0));
+    col = select(col, vec3f(0.56, 0.45, 0.17), h > 0.45);   // ripe
+    col = select(col, vec3f(0.36, 0.25, 0.15), h > 0.70);   // turned
+    col = select(col, vec3f(0.62, 0.60, 0.16), h > 0.90);   // in flower
+    // In dry country the water comes round on an arm, and the fields are circles.
+    let ring = 1.0 - smoothstep(0.42, 0.46, length(f));
+    let round_ = mix(vec3f(0.50, 0.40, 0.26), mix(vec3f(0.10, 0.27, 0.07), vec3f(0.33, 0.37, 0.12), fract(h * 5.0)), ring * step(0.18, fract(h * 11.0)));
+    col = mix(round_, col, wet);
+    let edge = max(abs(f.x), abs(f.y));
+    return vec4f(mix(col, col * 0.55, smoothstep(0.455, 0.49, edge) * wet), 1.0);
+}
+// Hand-worked land is a warm bloom on the green. Machines square it off until it shows from orbit.
+fn farmland(base: vec3f, d: vec3f, lat: f32, rel: f32, lon: f32, foot: f32, made: vec4f, rain: f32, t: f32, grain: f32) -> vec3f {
+    if (made.x < 0.03) { return base; }
+    let share = smoothstep(0.32, 0.72, made.x + (fbm(d * 42.0, 4) - 0.47) * 0.75) * smoothstep(-4.0, 4.0, t);
+    if (share < 0.004) { return base; }
+    let wet = smoothstep(330.0, 620.0, rain + (grain - 0.45) * 260.0);
+    let hand = mix(base, mix(vec3f(0.46, 0.40, 0.22), vec3f(0.33, 0.38, 0.14), wet), 0.45);
+    // Never finer than a few pixels: from far off a patch stands for a county, from near by for a farm.
+    let want = log2(clamp(foot * 7.0, 0.0022, 0.03));
+    let lo = floor(want); let mixing = smoothstep(0.25, 0.75, want - lo);
+    let a = fields(lat, lon, exp2(lo), wet, 1.0).rgb;
+    let b = fields(lat, lon, exp2(lo + 1.0), wet, 1.0).rgb;
+    let plots = mix(a, b, mixing);
+    return mix(base, mix(hand, plots, made.w * 0.92), share * mix(0.55, 0.88, made.w));
 }
 
 // ---------- projections ----------
@@ -261,9 +302,29 @@ fn fs(v: V) -> @location(0) vec4f {
             c = mix(c, vec3f(0.90, 0.93, 0.96), max(snow, icy));
         }
     }
-    // Towns show grey by day.
-    let town = s.z * smoothstep(0.42, 0.75, fbm(d * 900.0, 3) + s.z * 0.35);
-    c = mix(c, vec3f(0.55, 0.53, 0.52), select(town * 0.8, 0.0, sea));
+    // What people have made of the land. Fields first, then the city spreading over them.
+    let made = textureSampleLevel(works, smp, uv, 0.0);
+    var sprawl = 0.0;
+    var street = 0.0;
+    if (!sea && k.opts2.y < 0.5) {
+        c = farmland(c, d, lat, rel, uv.x * 2.0 * PI, foot, made, rain, t, grain);
+    }
+    if (!sea && made.y > 0.02) {
+        let ragged = made.y + (fbm(d * 260.0, 4) - 0.47) * 0.75;
+        sprawl = smoothstep(0.30, 0.62, ragged);
+        // Blocks and arteries, coarser from farther off, and parks between.
+        let z = exp2(floor(log2(max(foot * 5.0, 0.0006))));
+        // Squared to the latitude of its own belt, or the avenues would lean.
+        let q = vec2f(uv.x * 2.0 * PI * cos((floor(lat / z / 8.0) + 0.5) * 8.0 * z), lat) / z;
+        let e2 = abs(fract(q) - 0.5);
+        street = smoothstep(0.36, 0.47, max(e2.x, e2.y));
+        let block = hash3(vec3f(floor(q), 3.0));
+        var town = mix(vec3f(0.27, 0.26, 0.26), vec3f(0.46, 0.44, 0.42), block);
+        town = mix(town, vec3f(0.14, 0.20, 0.11), step(0.88, block));
+        town = mix(town, vec3f(0.17, 0.17, 0.18), street * 0.7);
+        c = mix(c, town, sprawl * (0.72 + 0.2 * made.y));
+    }
+    let ground = c;
 
     // Light. Local axes: x east, y north, z up.
     let east = normalize(vec3f(-d.y, d.x, 0.0) + vec3f(1e-6, 0.0, 0.0));
@@ -290,6 +351,8 @@ fn fs(v: V) -> @location(0) vec4f {
     }
     // Overlays must stay readable, so they are lit more evenly.
     c *= mix(light, 0.62 + 0.38 * light, over);
+    // Enough moonlight to tell land from sea on the night side.
+    c += ground * vec3f(0.13, 0.19, 0.34) * clamp(relief_light, 0.6, 1.3) * (1.0 - day) * glare * (1.0 - over);
 
     if (gloss > 0.0 && over < 0.5) {
         let to_eye = normalize(k.eye.xyz - v.p);
@@ -297,18 +360,30 @@ fn fs(v: V) -> @location(0) vec4f {
         let half_ = normalize(sv + to_eye);
         c += vec3f(1.0, 0.9, 0.75) * pow(max(dot(half_, normalize(v.n)), 0.0), 90.0) * 0.45 * gloss * glare * day * (1.0 - s.x);
     }
-    // Molten rock.
-    let hot = max(s.w, k.env.y);
+    // Young lava is black. It glows only in its cracks while fresh, and all over when a world is molten.
+    let crust = smoothstep(0.12, 0.6, s.w + (grain - 0.45) * 0.4) * (1.0 - k.env.y) * select(1.0, 0.25, sea);
+    c = mix(c, vec3f(0.035, 0.030, 0.032) * (0.7 + grain) * light, crust * 0.8 * (1.0 - over));
+    let hot = max(0.62 * max(s.w - 0.34, 0.0), k.env.y);
     if (hot > 0.01) {
         let crack = abs(fbm(d * 26.0 + k.eye.w * 0.004, 4) * 2.0 - 0.95);
         let fine_ = abs(fbm(d * 90.0 - k.eye.w * 0.006, 3) * 2.0 - 0.9);
-        let glow = (smoothstep(0.24 * hot + 0.02, 0.0, min(crack, fine_ + 0.05)) + 0.16 * hot * hot) * smoothstep(0.02, 0.3, hot);
+        let glow = (smoothstep(mix(0.075, 0.24, step(0.02, k.env.y)) * hot + 0.012, 0.0, min(crack, fine_ + 0.05)) + 0.16 * hot * hot * step(0.02, k.env.y)) * smoothstep(0.02, 0.3, hot);
         c = mix(c, vec3f(0.07, 0.05, 0.05) * light, smoothstep(0.2, 0.7, k.env.y));
         c += vec3f(2.6, 0.62, 0.10) * glow * (1.0 - 0.7 * over);
     }
     // City lights after dark.
     let dark = (1.0 - day) * glare;
-    c += vec3f(1.0, 0.72, 0.36) * s.z * dark * smoothstep(0.42, 0.72, fbm(d * 760.0, 3) + s.z * 0.3) * 1.6 * select(1.0, 0.0, sea);
+    // Hearths at first, dim and red; then villages of electric light between the towns, which are drawn
+    // over this as shapes with lights of their own. Sea peoples glow through the water.
+    let electric = smoothstep(4.8, 6.0, k.misc.z);
+    let lamp = mix(vec3f(0.95, 0.40, 0.12) * 0.55, vec3f(1.0, 0.70, 0.36) * 1.5, electric);
+    let speck = smoothstep(mix(0.64, 0.60, electric), 0.84, fbm(d * 760.0, 3) + s.z * 0.17);
+    c += lamp * s.z * dark * speck * select(1.0, 0.45, sea) * smoothstep(0.9, 1.4, k.misc.z);
+    // A megalopolis is one sheet of light, brightest along its streets and toward its heart.
+    if (sprawl * electric * dark > 0.003) {
+        c += vec3f(1.0, 0.74, 0.40) * sprawl * electric * dark * (0.16 + 0.75 * made.y * made.y) * (0.45 + 0.9 * street + 0.7 * smoothstep(0.5, 0.72, fbm(d * 1500.0, 2)));
+    }
+    c += vec3f(1.0, 0.60, 0.25) * 0.30 * smoothstep(0.15, 1.0, made.y) * electric * dark;
 
     // Clouds and their shadows, drawn from the simulated cover.
     if (k.opts.w > 0.0 && over < 0.99) {
@@ -325,7 +400,7 @@ fn fs(v: V) -> @location(0) vec4f {
     c = mix(c, k.air.rgb * 0.8, clamp((k.air.w - 1.0) * 0.10, 0.0, 0.75) * (1.0 - over));
 
     if (k.opts.z > 0.0) {
-        let grat = clamp(max(gx, gy) * 0.26 + equator * 0.25, 0.0, 0.5) * k.opts.z;
+        let grat = clamp(max(gx, gy) * 0.26 + equator * 0.25, 0.0, 0.5) * k.opts.z * (1.0 - 0.72 * dark);
         c = mix(c, vec3f(0.93, 0.90, 0.80), grat);
     }
     if (k.sel.w > 0.0) {
@@ -359,7 +434,10 @@ fn moon_color(i: i32, hit: vec3f) -> vec3f {
     let seas = smoothstep(0.42, 0.58, fbm(n * 1.9 + f32(i) * 9.0, 4));
     let pits = fbm(n * 14.0 + f32(i), 3);
     let c = mix(vec3f(0.36, 0.35, 0.34), vec3f(0.70, 0.67, 0.62), seas) * (0.7 + 0.6 * pits);
-    return c * (0.05 + 1.1 * max(dot(n, sv), 0.0));
+    let day = max(dot(n, sv), 0.0);
+    // Once there are lamps up there, they show on the dark side, in a few clusters.
+    let spot = smoothstep(0.60, 0.72, fbm(n * 5.0 + f32(i) * 3.0, 3)) * smoothstep(0.5, 0.75, fbm(n * 34.0, 3) + 0.08);
+    return c * (0.05 + 1.1 * day) + vec3f(1.0, 0.82, 0.5) * spot * 2.4 * k.misc.w * (1.0 - smoothstep(0.0, 0.12, day));
 }
 fn ring_at(r: vec3f, far: bool) -> vec4f {
     let amt = k.ring.w;

@@ -2,12 +2,12 @@
 
 use crate::climate_gpu::ClimateGpu;
 use crate::json::{Obj, list, num, string};
-use crate::{flow, layers};
+use crate::{flow, layers, towns, wild};
 use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::PRESETS;
 use tellurion_core::tools::TOOLS;
 use tellurion_core::world::{MAX_FLUX, Phase};
-use tellurion_core::{World, bio, chem, civ, climate, create, life, petal};
+use tellurion_core::{World, bio, chem, civ, climate, create, koppen, life, petal};
 use wasm_bindgen::prelude::*;
 
 /// Everything about the game that never changes, for building the interface.
@@ -63,6 +63,8 @@ pub struct Sim {
     gpu: Option<ClimateGpu>,
     psi: Vec<f32>,
     seen_events: usize,
+    atlas: towns::Atlas,
+    wild: wild::Wild,
 }
 
 #[wasm_bindgen]
@@ -73,7 +75,7 @@ impl Sim {
     }
     fn wrap(mut w: World) -> Sim {
         w.track_moves = true;
-        Sim { w, gpu: None, psi: vec![], seen_events: 0 }
+        Sim { w, gpu: None, psi: vec![], seen_events: 0, atlas: towns::Atlas::default(), wild: wild::Wild::default() }
     }
     pub fn load(data: &[u8]) -> Result<Sim, String> {
         World::load(data).map(Sim::wrap)
@@ -166,15 +168,23 @@ impl Sim {
         }
         out
     }
-    /// Cloud, ice, city and lava, one byte each.
+    /// Cloud, ice, city and lava, one byte each; then, after all of those, what people have made of the
+    /// land: ploughed share, sprawl of great cities, river water led over it, and how mechanised its farmers are.
     pub fn pack_skin(&self) -> Vec<u8> {
         let w = &self.w;
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u8;
         let mut out = Vec::with_capacity(w.grid.n() * 4);
+        // Lights are judged against the fullest place, or a crowded planet would glow from shore to shore.
+        let dense = |c: usize| w.civ[c] / (w.grid.area[c / w.grid.w] * 32768.0);
+        let most = (0..w.grid.n()).map(dense).fold(0.8, f32::max);
         for c in 0..w.grid.n() {
-            let dense = w.civ[c] / (w.grid.area[c / w.grid.w] * 32768.0);
-            let lit = if w.polity[c] > 0 { (w.polities[w.polity[c] as usize - 1].tech - 4.2).clamp(0.12, 1.0) } else { 0.0 };
-            out.extend([layers::cloud(w, c), w.ice[c] / 400.0, dense.max(0.0).sqrt() * 1.1 * lit, w.lava[c].max(w.magma)].map(byte));
+            let lit = if w.polity[c] > 0 { (w.polities[w.polity[c] as usize - 1].tech - 4.5).clamp(0.3, 1.0) } else { 0.0 };
+            out.extend([layers::cloud(w, c), w.ice[c] / 400.0, (dense(c).max(0.0) / most).powf(0.6) * lit, w.lava[c].max(w.magma)].map(byte));
+        }
+        for c in 0..w.grid.n() {
+            let tech = if w.polity[c] > 0 && w.elev[c] >= w.sea { w.polities[w.polity[c] as usize - 1].tech } else { 0.0 };
+            let ploughed = if tech >= 2.0 { w.worked[c] / 0.75 } else { 0.0 };
+            out.extend([ploughed, self.atlas.sprawl(c), w.fresh.get(c).copied().unwrap_or(0.0), (tech - 4.8) / 1.2].map(byte));
         }
         out
     }
@@ -185,6 +195,40 @@ impl Sim {
     }
     pub fn flow(&mut self, kind: u8) -> Vec<f32> {
         flow::field(&self.w, kind, &mut self.psi)
+    }
+    /// Towns and roads as JSON, or nothing if they are as they were.
+    pub fn towns(&mut self) -> Option<String> {
+        self.atlas.update(&self.w)
+    }
+    /// Volcanoes, fires and, when asked, rivers: only what has changed.
+    pub fn wild(&mut self, water: bool) -> Option<String> {
+        self.wild.update(&self.w, water)
+    }
+    /// Where to pin each kind of animal: the fullest places, well apart, a few for each.
+    pub fn pins(&self) -> String {
+        let w = &self.w;
+        let mut best: Vec<Vec<(f32, usize)>> = vec![vec![]; life::NCLADES];
+        for c in 0..w.grid.n() {
+            let id = w.clade[c] as usize;
+            // Settled people have pins of their own.
+            if id != 0 && w.pop[c] > 0.15 && w.polity[c] == 0 {
+                let luck = ((c as u32).wrapping_mul(2_654_435_761) >> 24) as f32 / 255.0;
+                best[id].push((w.pop[c] + 0.25 * luck + w.grade[c] as f32 * 0.5, c));
+            }
+        }
+        list(best.iter_mut().enumerate().flat_map(|(id, v)| {
+            v.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+            let mut spots: Vec<usize> = vec![];
+            for &(_, c) in v.iter() {
+                if spots.len() < 3 && spots.iter().all(|&s| w.grid.disc_distance(s, c) > 0.7) {
+                    spots.push(c);
+                }
+            }
+            spots.into_iter().map(move |c| {
+                let (lon, lat) = w.grid.lonlat(c);
+                Obj::new().num("clade", id as u8).num("grade", w.grade[c]).num("lon", (lon * 10.0).round() / 10.0).num("lat", (lat * 10.0).round() / 10.0).end()
+            }).collect::<Vec<_>>()
+        }))
     }
     /// Sky and sea conditions the renderer needs, in the order `view::ENV` names them.
     pub fn env(&self) -> Vec<f32> {
@@ -197,6 +241,9 @@ impl Sim {
         for m in &w.moons {
             v.extend([m.dist, m.radius(), m.incl, m.phase]);
         }
+        // How far along its peoples are, and how much of a moon's dark side is lit.
+        let tech = w.lead_tech();
+        v.extend([tech, if w.civ_clade == 0 { 0.0 } else { ((tech - 7.6) / 1.2).clamp(0.0, 1.0) }]);
         v
     }
 
@@ -246,8 +293,9 @@ impl Sim {
             .raw("supply", list(w.econ.supply.iter().map(|x| num(*x))))
             .raw("polities", list(w.polities.iter().enumerate().filter(|p| p.1.alive).map(|(i, p)| {
                 let (lon, lat) = w.grid.lonlat(p.home as usize);
-                Obj::new().num("id", i as u32).str("name", &p.name).num("tech", p.tech).num("pop", p.pop).num("cells", p.cells)
-                    .num("unrest", p.unrest).num("war", p.war).num("lon", lon).num("lat", lat).end()
+                Obj::new().num("id", i as u32).num("style", towns::style(p.clade, i)).str("name", &p.name).num("tech", p.tech).num("pop", p.pop).num("cells", p.cells)
+                    .num("unrest", p.unrest).num("war", p.war).num("clade", p.clade).num("want", p.want).str("lack", civ::WANTS[p.lack as usize]).num("pact", p.pact).bool("purge", p.purge)
+                    .num("trade", w.trade[i].iter().sum::<f32>()).num("lon", lon).num("lat", lat).end()
             })))
             .raw("works", list(w.works.iter().map(|k| {
                 let (lon, lat) = w.grid.lonlat(k.cell as usize);
@@ -264,7 +312,7 @@ impl Sim {
             match e.cell {
                 Some(c) => {
                     let (lon, lat) = w.grid.lonlat(c as usize);
-                    o.num("lon", lon).num("lat", lat)
+                    o.num("lon", lon).num("lat", lat).num("clade", w.clade[c as usize])
                 }
                 None => o,
             }.end()
@@ -274,17 +322,23 @@ impl Sim {
         out
     }
 
-    /// The share of the globe in each biome.
+    /// The share of the globe in each biome, and of the land in each climate class.
     pub fn biomes(&self) -> String {
         let w = &self.w;
-        let mut a = [0f32; 16];
+        let mut a = [0f32; life::NBIOMES];
+        let mut k = [0f32; koppen::CLASSES.len()];
         for c in 0..w.grid.n() {
+            if w.elev[c] >= w.sea {
+                k[koppen::at(w, c)] += w.grid.area[c / w.grid.w];
+            }
             a[life::biome(w, c) as usize] += w.grid.area[c / w.grid.w];
         }
-        list(a.iter().enumerate().map(|(i, v)| {
+        let ground = k.iter().sum::<f32>().max(1e-9);
+        let biomes = list(a.iter().enumerate().map(|(i, v)| {
             let (n, c) = life::BIOMES[i];
             Obj::new().str("name", n).str("color", &format!("rgb({} {} {})", c[0], c[1], c[2])).num("share", *v).end()
-        }))
+        }));
+        Obj::new().raw("biomes", biomes).raw("zones", list(k.iter().map(|v| num(*v / ground)))).end()
     }
 
     pub fn cell_at(&self, lon: f32, lat: f32) -> usize {
@@ -341,11 +395,18 @@ impl Sim {
         if !sea && w.flora_stage > 0 {
             o = o.num("canopy", w.height[c]).num("canopyMax", k.height).num("plant", k.plant).num("biomass", k.biomass).str("limit", limits[k.limit as usize]);
         }
+        if !sea && w.magma < 0.5 {
+            // A year here, from midwinter to midwinter.
+            let y = koppen::year(w, c);
+            let (code, name, _) = koppen::CLASSES[koppen::classify(&y)];
+            let turned = |m: &[f32; 12]| list((0..12).map(|i| num(m[(i + 6) % 12])));
+            o = o.str("zone", code).str("zoneName", name).raw("months", turned(&y.temp)).raw("rains", turned(&y.rain));
+        }
         let id = w.clade[c];
         if id > 0 {
             let kd = &life::CLADES[id as usize];
             let kg = 10f32.powf(w.mass[c]);
-            o = o.str("clade", kd.name).num("cladeId", id).str("cladeBlurb", kd.blurb).str("grade", life::GRADES[w.grade[c] as usize]).num("pop", w.pop[c])
+            o = o.str("clade", kd.name).num("cladeId", id).str("cladeBlurb", kd.blurb).str("grade", life::GRADES[w.grade[c] as usize]).num("gradeId", w.grade[c]).num("pop", w.pop[c])
                 .num("mass", kg).str("way", match kd.way { life::Way::Green => "green", life::Way::Machine => "machine", life::Way::Grown => "grown", life::Way::Mirror => "mirror", life::Way::Animal => "animal" });
             // The rules of body size hold for things that eat.
             if !matches!(kd.way, life::Way::Green | life::Way::Machine) {
@@ -355,7 +416,7 @@ impl Sim {
         }
         if w.polity[c] > 0 {
             let p = &w.polities[w.polity[c] as usize - 1];
-            o = o.str("nation", &p.name).str("age", civ::AGES[(p.tech as usize).min(8)]).num("people", w.civ[c]);
+            o = o.str("nation", &p.name).num("tech", p.tech).str("age", civ::AGES[(p.tech as usize).min(8)]).num("people", w.civ[c]);
         }
         o.end()
     }
@@ -405,7 +466,7 @@ mod tests {
                 let v = s.flow(f);
                 assert!(v.len() == flow::FW * flow::FH * 2 && v.iter().all(|x| x.is_finite()));
             }
-            for t in [s.stats(), s.events(), s.biomes(), s.inspect(9000), s.surroundings(9000), catalogue()] {
+            for t in [s.stats(), s.events(), s.biomes(), s.pins(), s.towns().unwrap_or_default(), s.wild(true).unwrap_or_default(), s.inspect(9000), s.surroundings(9000), catalogue()] {
                 let (o, c) = (t.matches(['{', '[']).count(), t.matches(['}', ']']).count());
                 assert!(o == c && !t.contains("NaN") && !t.contains("inf,"), "{t}");
             }
