@@ -75,13 +75,16 @@ try {
     // The card for a place says only what there is to say, wherever it is.
     const cards = await page.evaluate(async () => {
       const said = [];
+      let faces = 0;
       for (const [lon, lat] of [[0, 0], [-150, 0], [-150, -60], [10, 20], [100, 40], [0, -88], [-60, -5], [135, -25], [-40, 75]]) {
         document.getElementById('place').hidden = true;
         await game.look(lon, lat);
         const text = document.getElementById('place').textContent;
         if (!/Temperature/.test(text) || /undefined|null|NaN|false/.test(text)) said.push([lon, lat, text.slice(0, 200)]);
+        const who = document.querySelector('#place .who');
+        if (who) { faces++; if (!who.querySelector('img')?.src.endsWith('.svg')) said.push([lon, lat, 'no picture of the animal']); }
       }
-      return said;
+      return faces ? said : ['no animals anywhere'];
     });
     check('the card for a place has no gaps', !cards.length, cards);
 
@@ -216,6 +219,31 @@ try {
       kept.push(await page.evaluate(count));
     }
     check('and several in a row', kept[0][1] > 0 && kept.every((k, i) => !i || k.every((v, j) => v >= kept[i - 1][j])), kept);
+    // Closing the browser ends a visit: only what was saved by name stays, for a week, within the limit.
+    const cleared = await page.evaluate(async () => {
+      const { store } = game;
+      const bytes = new Uint8Array(3e6);
+      for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
+      const put = (kind, label) => store.checkpoint(kind, label, bytes.slice(), { ...game.stats, name: 'Limit', tick: 5, preset: 1 });
+      store.startWorld({ name: 'Limit', preset: 1, seed: 1, width: 256 });
+      for (const [k, l] of [['auto', 'a1'], ['manual', 'm1'], ['auto', 'a2'], ['manual', 'm2'], ['manual', 'week']]) await put(k, l);
+      await store.sql("UPDATE checkpoints SET created = created - INTERVAL 8 DAY WHERE label = 'week'");
+      const labels = async () => (await store.saves()).map((s) => s.label).filter((l) => /^(a1|a2|m1|m2|m3|week)$/.test(l)).sort().join(' ');
+      const before = await labels();
+      const free = await store.usage();
+      await store.setLimit(free - 4e6); // two saves have to go: first the oldest autosaves
+      const after = await labels();
+      const within = await store.usage() <= free - 4e6;
+      store.limit = 250e6;
+      await put('auto', 'a3');
+      return { before, after, within };
+    });
+    check('keeps within its limit', cleared.within && cleared.before === 'a1 a2 m1 m2 week' && /m2/.test(cleared.after) && !/a1/.test(cleared.after), cleared);
+    const visit = await page.evaluate(() => sessionStorage.getItem('tellurion'));
+    await page.evaluate(() => sessionStorage.clear()); // what closing the tab does
+    await start();
+    const left = await page.evaluate(async () => ({ saves: (await game.store.saves()).map((s) => [s.kind, s.label]), stale: (await game.store.sql("SELECT (SELECT count(*) FROM worlds WHERE name = 'Again'), (SELECT count(*) FROM events WHERE text = 'Something')")).rows[0] }));
+    check('forgets autosaves and old saves after closing', visit === 'here' && left.saves.some((s) => s[1] === 'm2') && !left.saves.some((s) => s[0] === 'auto' || s[1] === 'week') && left.stale.every((n) => n === 0), left);
     const hurt = await page.evaluate(async () => {
       const { store } = game;
       const rows = async () => (await store.sql('SELECT count(*) FROM telemetry')).rows[0][0];

@@ -55,6 +55,7 @@ holds for the CPU climate; a graphics card may round differently and send a long
 | `rivers.rs` | Where rain runs to, upwelling coasts, and how good each place is to settle |
 | `wildfire.rs` | Fires by lightning and by farmers |
 | `koppen.rs` | The year's twelve months at a place, and its climate class |
+| `crops.rs` | What farmed land grows, by climate class; only for show |
 | `civ.rs` | Peoples, energy, progress, trade, war, pacts, plague, arks |
 | `hoops.rs` | Quantum computing; rings round planet, moon and sun; who builds them, how they fail and fall |
 | `moon.rs`, `petal.rs` | Orbits and tides; Petalworld |
@@ -77,7 +78,7 @@ Every rate must therefore be **per year, multiplied by `dt`** (which is in milli
 
 `sim.rs` packs textures and JSON for the page. `pack_skin` holds two maps end to end: cloud, ice, city and lava, then ploughed
 land, sprawl, river water and how mechanised the farmers are. `farmland` in `shader.wgsl` draws the second as fields sized to
-the zoom, so a patch is a county from orbit and a farm from near by. `view.rs` draws one mesh through any projection; `proj.rs` holds the
+the zoom, so a patch is a county from orbit and a farm from near by. `view.rs` draws one mesh through any projection; `orbit.rs` glides the moons round between steps; `proj.rs` holds the
 projections for picking and labels, and **the shader has the same formulas**, so change both. `layers.rs` lists map overlays.
 `climate_gpu.rs` runs the climate as a compute shader. `climate.wgsl` is a hand-kept copy of the cell step in `climate.rs`, so
 change both together; `www/test/climate.mjs` runs the two side by side and fails if they part. By default the graphics card is used for grids of 512 and up.
@@ -140,7 +141,10 @@ goes into a lake as SQL text and takes some eighty times its size in memory.
 
 Two things about DuckDB-WASM matter here. An old write-ahead log is read back on opening and then written over from the start, so `#settle` must
 checkpoint before anything is written, or the visit after finds the lake empty. And memory once taken is never given back, so when it runs out `#do` starts
-the worker again and repeats the job. Loading a save makes a new world whose `parent` and `fork_tick` point to where it left.
+the worker again and repeats the job.
+
+On opening, `#sweep` deletes saves older than `KEEP_DAYS` and, on a new visit (one without its mark in `sessionStorage`), autosaves and the history of worlds no save needs.
+`#fit` runs after every save: it thins telemetry beyond `KEEP_ROWS` and deletes saves until files and database are within `limit`. Loading a save makes a new world whose `parent` and `fork_tick` point to where it left.
 
 ### Cues
 

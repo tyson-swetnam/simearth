@@ -20,11 +20,12 @@ const FLOWS = [['No flow lines', 0], ['Winds', 0.045], ['Ocean currents', 0.13],
 const SPEEDS = [['Slow', 2], ['Steady', 8], ['Fast', 30], ['Flat out', Infinity]];
 const TOOL_GROUPS = [['look', 'Look'], ['ground', 'Ground'], ['sky', 'Sky'], ['life', 'Life'], ['people', 'Peoples'], ['works', 'Works']];
 const AUTOSAVE_MS = 120e3;
+const SOME = ['koppen', 'biome']; // maps with so many kinds that the legend lists only those there are
 
 const saved = JSON.parse(localStorage.getItem('tellurion') ?? '{}');
 // Day and night became the usual way to see a planet once there were cities to light it.
 if ((saved.version ?? 1) < 2) delete saved.night;
-const prefs = Object.assign({ projection: 2, flow: 1, graticule: true, clouds: true, night: true, turning: false, towns: true, wild: true, pinLife: true, pinFolk: true, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto' }, saved, { version: 2 });
+const prefs = Object.assign({ projection: 2, flow: 1, graticule: true, clouds: true, night: true, turning: false, towns: true, wild: true, pinLife: true, pinFolk: true, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto', room: 250 }, saved, { version: 2 });
 const keep = () => localStorage.setItem('tellurion', JSON.stringify(prefs));
 
 let cat = null;
@@ -137,7 +138,7 @@ const on = {
   },
   place(m) { replies.get(m.id)?.(m.data); replies.delete(m.id); },
   saved(m) { replies.get(m.id)?.(m); replies.delete(m.id); },
-  biomes(m) { ui.biomes = m.data; if (cat.layers[layer].key === 'koppen') legend(); if (panel === 'report') drawPanel(true); },
+  biomes(m) { ui.biomes = m.data; if (SOME.includes(cat.layers[layer].key)) legend(); if (panel === 'report') drawPanel(true); },
   applied(m) { sound.tool(cat.tools[m.tool].key, { pan: side(m.lon, m.lat), clade, part: 'down' }); pings.push({ lon: m.lon, lat: m.lat, at: performance.now(), hue: '#ffe9b0' }); if (place) look(place.lon, place.lat); },
   refused(m) { sound.touch('refused'); toast(m.text, 'bad'); },
   toast(m) { toast(m.text); },
@@ -213,7 +214,7 @@ function setLayer(i) {
   layer = i;
   if (!i) view.upload_overlay(new Uint8Array(), false, 0);
   send({ t: 'layer', i });
-  if (cat.layers[i].key === 'koppen' && stats) send({ t: 'biomes' });
+  if (SOME.includes(cat.layers[i].key) && stats) send({ t: 'biomes' });
   legend();
 }
 async function begin(preset, seed, width) {
@@ -311,6 +312,9 @@ async function saves() {
   await opened;
   const list = h('ul.saves');
   const snaps = h('ul');
+  const used = h('small');
+  const measure = () => store.usage().then((b) => { used.textContent = `${short(b / 1e6, 2)} MB in use`; }, () => {});
+  const room = select([[100, '100 MB'], [250, '250 MB'], [500, '500 MB'], [1000, '1 GB']], prefs.room, async (v) => { prefs.room = +v; keep(); await store.setLimit(prefs.room * 1e6).catch((e) => console.warn(e)); draw(); });
   const label = h('input', { type: 'text', placeholder: 'Name this moment', maxLength: 60 });
   const draw = async () => {
     const rows = await store.saves().catch(() => []);
@@ -323,10 +327,13 @@ async function saves() {
     const sn = await store.snapshots().catch(() => []);
     snaps.replaceChildren(...sn.map((x) => h('li', h('small', `#${x.snapshot_id} · ${ago(x.at)} · `), x.commit_message ?? '')));
     snaps.parentElement.hidden = !sn.length;
+    measure();
   };
   dialog(h('header', h('div', h('h2', 'Saves'), h('p.dim', MODES[store.mode] || store.note)), closer()),
     stats && h('div.row', label, h('button.primary', { onclick: async () => { await save('manual', label.value.trim()); label.value = ''; draw(); } }, 'Save now')),
     h('section', list),
+    h('p.dim', { style: { margin: '10px 0' } }, 'Autosaves last until you close the browser. Saves you make here are kept for a week. To keep a planet for longer, export it.'),
+    h('div.row', h('label.field', h('small', 'Most space to use'), room), used),
     h('p.dim', { style: { margin: '10px 0' } }, 'Opening a save starts a new branch. The history of the old one stays as it was.'),
     h('section.row', stats && h('button', { onclick: () => save('file') }, 'Export this planet'), h('button', { onclick: pickFile }, 'Import a planet'),
       h('button', { onclick: async () => { try { download(await store.export(), 'tellurion-history.duckdb'); } catch (e) { toast(`Export failed: ${e.message ?? e}`, 'bad'); } } }, 'Export history (DuckDB)')),
@@ -429,7 +436,7 @@ function legend() {
   if (l.stops) {
     ui.legend.append(h('div.ramp', { style: { background: `linear-gradient(90deg, ${l.stops.join(',')})` } }),
       h('div.scale', h('span', short(l.lo)), h('span', `${l.unit}${l.log ? ', log scale' : ''}`), h('span', short(l.hi))));
-  } else if (l.classes?.length) ui.legend.append(h('div.classes', l.classes.filter((_, i) => l.key !== 'koppen' || !ui.biomes || ui.biomes.zones[i] > 0.001).map(([n, c]) => h('span', h('i', { style: { background: c } }), n))));
+  } else if (l.classes?.length) ui.legend.append(h('div.classes', l.classes.filter((_, i) => !SOME.includes(l.key) || !ui.biomes || (l.key === 'koppen' ? ui.biomes.zones[i] : ui.biomes.biomes[i].share) > 0.001).map(([n, c]) => h('span', h('i', { style: { background: c } }), n))));
 }
 
 // ---------- tools ----------
@@ -519,8 +526,8 @@ function drawPlace() {
   box.hidden = false;
   const deg = (v, a, b) => `${Math.abs(v).toFixed(1)}° ${v >= 0 ? a : b}`;
   fill(box,
-    art(`biome.${d.biomeId}`, 'banner') ?? '',
-    h('header', h('div', h('h3', d.biome), h('small', `${deg(d.lat, 'N', 'S')}, ${deg(d.lon, 'E', 'W')}`)), h('button.icon', { 'aria-label': 'Close', onclick: () => { place = null; box.hidden = true; } }, icon('close'))),
+    art(d.farm ? `farm.${d.farmId}` : `biome.${d.biomeId}`, 'banner'),
+    h('header', h('div', h('h3', d.farm ?? d.biome), h('small', `${deg(d.lat, 'N', 'S')}, ${deg(d.lon, 'E', 'W')}`)), h('button.icon', { 'aria-label': 'Close', onclick: () => { place = null; box.hidden = true; } }, icon('close'))),
     d.nation && h('section', h('h3', d.nation), facts([['Age', d.age], ['Living here', people(d.people)], ...standing(d.nation)])),
     d.clade && h('section', h('div.who', portrait(d.cladeId, d.gradeId, d.tech), h('div', h('h3', d.clade), h('p.dim', `${d.cladeBlurb}. ${d.grade}.`))), facts([
       ['Body', mass(d.mass), d.way === 'green' ? 'One body, however many stems or strands it has' : null], d.watts !== undefined && ['Burns', watts(d.watts), 'Metabolic rate rises with the three-quarter power of body mass'], d.watts !== undefined && ['Generation', d.generation < 1 ? `${short(d.generation * 12, 2)} months` : `${short(d.generation, 2)} years`],
@@ -530,7 +537,7 @@ function drawPlace() {
     h('section', facts([
       [d.sea ? 'Depth' : 'Height', `${short(Math.abs(Math.round(d.elev)))} m`], ['Temperature', `${d.temp.toFixed(1)} °C`], d.sea ? ['Water', `${d.seaTemp.toFixed(1)} °C`] : ['Rain', `${short(Math.round(d.rain))} mm/yr`],
       ['Sunlight', `${Math.round(d.sun)} W/m²`], d.ice > 1 && ['Ice', `${short(Math.round(d.ice))} m thick`],
-      ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
+      d.farm && ['Before the plough', d.biome], d.crops && ['Grown here', d.crops], ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
       !d.sea && d.weath > 0 && ['Weathering', `×${short(d.weath)} Earth's mean`], d.mirror > 0.01 && ['Mirror-handed', pct(d.mirror), 'Share of the microbes and plants here that are built the other way round. Ordinary animals cannot eat them'], d.haze > 0.01 && ['Pollution', pct(Math.min(1, d.haze))], d.worked > 0.01 && ['Worked land', pct(d.worked), 'Kept open by burning, grazing or the plough'],
       d.peat > 0.02 && ['Peat', pct(d.peat), 'Drowned plants, on the way to becoming coal'], d.coal > 0.02 && ['Coal', pct(d.coal), 'Share of a great field: ten metres of seams'],
       d.ooze > 0.02 && ['Black ooze', pct(d.ooze), 'Sunken plankton, on the way to becoming oil'], d.oil > 0.02 && ['Oil and gas', pct(d.oil), 'Share of a great field'],
@@ -766,7 +773,6 @@ addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && stats && stats.tick > lastSave.tick) save('auto'); });
 
 function resize() {
   ratio = Math.min(devicePixelRatio || 1, 2);
@@ -809,6 +815,7 @@ function frame(now) {
 
 // ---------- start ----------
 const sorry = (title, text) => dialog(h('header', h('h2', title)), h('p', text));
+store.limit = prefs.room * 1e6;
 const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `Nothing can be saved in this browser. (${e.message ?? e})`; });
 (async () => {
   resize();

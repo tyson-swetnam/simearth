@@ -7,7 +7,7 @@ use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::{PRESETS, family, taken};
 use tellurion_core::tools::TOOLS;
 use tellurion_core::world::{MAX_FLUX, Phase};
-use tellurion_core::{World, bio, chem, civ, climate, create, hoops, koppen, life, petal};
+use tellurion_core::{World, bio, chem, civ, climate, create, crops, hoops, koppen, life, petal};
 use wasm_bindgen::prelude::*;
 
 /// Everything about the game that never changes, for building the interface.
@@ -334,17 +334,17 @@ impl Sim {
     /// The share of the globe in each biome, and of the land in each climate class.
     pub fn biomes(&self) -> String {
         let w = &self.w;
-        let mut a = [0f32; life::NBIOMES];
+        let mut a = [0f32; life::NBIOMES + crops::FARMS.len()];
         let mut k = [0f32; koppen::CLASSES.len()];
         for c in 0..w.grid.n() {
             if w.elev[c] >= w.sea {
                 k[koppen::at(w, c)] += w.grid.area[c / w.grid.w];
             }
-            a[life::biome(w, c) as usize] += w.grid.area[c / w.grid.w];
+            a[layers::ground(w, c)] += w.grid.area[c / w.grid.w];
         }
         let ground = k.iter().sum::<f32>().max(1e-9);
         let biomes = list(a.iter().enumerate().map(|(i, v)| {
-            let (n, c) = life::BIOMES[i];
+            let (n, c) = life::BIOMES.get(i).copied().unwrap_or_else(|| { let f = crops::FARMS[i - life::NBIOMES]; (f.0, f.2) });
             Obj::new().str("name", n).str("color", &format!("rgb({} {} {})", c[0], c[1], c[2])).num("share", *v).end()
         }));
         Obj::new().raw("biomes", biomes).raw("zones", list(k.iter().map(|v| num(*v / ground)))).end()
@@ -410,6 +410,12 @@ impl Sim {
             let (code, name, _) = koppen::CLASSES[koppen::classify(&y)];
             let turned = |m: &[f32; 12]| list((0..12).map(|i| num(m[(i + 6) % 12])));
             o = o.str("zone", code).str("zoneName", name).raw("months", turned(&y.temp)).raw("rains", turned(&y.rain));
+        }
+        if let Some(f) = crops::grown(w, c) {
+            o = o.str("crops", crops::FARMS[f].1);
+            if crops::farm(w, c).is_some() {
+                o = o.str("farm", crops::FARMS[f].0).num("farmId", f as u32);
+            }
         }
         let id = w.clade[c];
         if id > 0 {

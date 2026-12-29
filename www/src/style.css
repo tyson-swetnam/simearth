@@ -194,7 +194,7 @@ body.sunlit #toasts { display: none; }
 .sunbar .meter { height: 5px; border-radius: 3px; background: #4a3f24; overflow: hidden; }
 .sunbar .meter div { height: 100%; background: var(--brass); }
 .sunkeys { display: flex; gap: 8px; }
-.kind { position: absolute; top: 13%; left: 0; right: 0; text-align: center; pointer-events: none; color: #fff6dc; text-shadow: 0 2px 30px #000, 0 0 60px #ffb24a90; }
+.kind { position: absolute; top: 6%; left: 0; right: 0; text-align: center; pointer-events: none; color: #fff6dc; text-shadow: 0 2px 30px #000, 0 0 60px #ffb24a90; }
 .kind b { display: block; font-size: clamp(56px, 12vw, 150px); line-height: 1; font-weight: 700; letter-spacing: -0.02em; animation: named 16s 4s both ease-out; }
 .kind span { display: block; font-size: clamp(18px, 3vw, 34px); margin-top: 10px; animation: named 15s 5.2s both ease-out; }
 @keyframes named { 0% { opacity: 0; transform: translateY(14px); } 12% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }

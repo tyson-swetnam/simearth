@@ -10,6 +10,8 @@ import workerUrl from '@duckdb/duckdb-wasm/dist/duckdb-browser-base.worker.js?ur
 const LAKE = 'opfs://tellurion.ducklake';
 const FILE = 'opfs://tellurion.duckdb';
 const KEEP_AUTO = 6; // autosaves kept for each world
+const KEEP_DAYS = 7; // saves with a name are thrown away after this; autosaves when the browser is closed
+const KEEP_ROWS = 60000; // records in the lake, some 50 MB; past this the older half is thinned
 const KEEP_SNAPSHOTS = 40;
 const KEEP_LIVE = 2400; // records of this visit kept at hand, so charts never wait for the database
 const SAVES = 'tellurion-saves'; // the folder of saved worlds
@@ -44,6 +46,16 @@ const lit = (v) => {
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
   if (Array.isArray(v)) return `[${v.map(lit).join(',')}]`;
   return `'${String(v).replaceAll("'", "''")}'`;
+};
+/** Has this tab been here before? Survives a reload, but not closing. */
+const visited = () => {
+  try {
+    const was = sessionStorage.getItem('tellurion');
+    sessionStorage.setItem('tellurion', 'here');
+    return !!was;
+  } catch {
+    return false;
+  }
 };
 const row = (vals) => `(${vals.map(lit).join(',')})`;
 /** The chart expressions that need no database: a column, or a column times or over a number or another column. */
@@ -94,6 +106,19 @@ const shelf = {
       return null;
     }
   },
+  /** Bytes in saved worlds, and those files that nothing lists any more. */
+  async survey(known) {
+    const dir = await (await this.root())?.getDirectoryHandle(SAVES).catch(() => null);
+    const stray = [];
+    let bytes = [...this.kept.values()].reduce((a, b) => a + b.length, 0);
+    if (dir) for await (const [name, handle] of dir) {
+      const [id, file] = [name.replace(/\.bin$/, ''), await handle.getFile()];
+      // A new one may belong to another tab, or be on its way into the list.
+      if (known.has(id) || Date.now() - file.lastModified < 3600e3) bytes += file.size;
+      else stray.push(id);
+    }
+    return { bytes, stray };
+  },
   async drop(ids) {
     const dir = await (await this.root())?.getDirectoryHandle(SAVES).catch(() => null);
     for (const id of ids) { this.kept.delete(id); await dir?.removeEntry(`${id}.bin`).catch(() => {}); }
@@ -106,6 +131,7 @@ const files = async (root) => (await root.getDirectoryHandle('duckdb', { create:
 export class Store {
   mode = 'opening'; // 'lake' | 'file' | 'memory' | 'none'
   note = '';
+  limit = 250e6; // bytes for saves and history together
   world = null;
   #db = null;
   #con = null;
@@ -217,7 +243,9 @@ export class Store {
       this.note = `Saves will be lost when this page closes, because ${why}. Use Export to keep them.`;
     }
     if (this.mode === 'lake' && hadFile) await this.#adoptFile(own);
+    if (!was) await this.#sweep(!visited()).catch((e) => console.warn('Could not clear out old saves:', e));
     navigator.storage?.persist?.().catch(() => {});
+    clearInterval(this.#timer);
     this.#timer = setInterval(() => this.flush().catch((e) => console.warn(e)), 8000);
   }
   /**
@@ -352,6 +380,7 @@ export class Store {
           ...(old.length ? [`DELETE FROM checkpoints WHERE id IN (${old.map(lit).join(',')})`] : []),
         ]);
         if (kind === 'auto' && ++this.#autos % 5 === 0) await this.#tidy();
+        await this.#fit().catch((e) => console.warn(e));
         await this.#settle().catch((e) => console.warn(e));
       });
     } catch (e) {
@@ -361,10 +390,72 @@ export class Store {
     await shelf.drop(old);
     return id;
   }
+  /** On opening: throw out what is too old, and after the browser was closed everything that was not saved by name. */
+  async #sweep(anew) {
+    const old = (await this.#q(`SELECT id FROM checkpoints WHERE created < now()::TIMESTAMP - INTERVAL ${KEEP_DAYS} DAY ${anew ? "OR kind = 'auto'" : ''}`)).map((r) => r.id);
+    const out = [];
+    if (old.length) out.push(`DELETE FROM checkpoints WHERE id IN (${old.map(lit).join(',')})`);
+    if (anew) {
+      // The history of a world is kept for as long as a save of it, or of a branch of it, is.
+      const gone = (await this.#q(`WITH RECURSIVE keep(id) AS (
+          SELECT world FROM checkpoints ${old.length ? `WHERE id NOT IN (${old.map(lit).join(',')})` : ''}
+          UNION SELECT w.parent FROM worlds w JOIN keep ON keep.id = w.id WHERE w.parent IS NOT NULL)
+        SELECT id FROM worlds WHERE id NOT IN (SELECT id FROM keep)`)).map((r) => r.id);
+      if (gone.length) {
+        const these = `(${gone.map(lit).join(',')})`;
+        out.push(...['telemetry', 'events', 'levers'].map((t) => `DELETE FROM ${t} WHERE world IN ${these}`), `DELETE FROM worlds WHERE id IN ${these}`);
+      }
+    }
+    if (out.length) {
+      await this.#commit('Cleared out old games', out);
+      await shelf.drop(old);
+      await this.#tidy(1);
+    }
+    if (anew && this.mode === 'lake') {
+      const known = new Set((await this.#q('SELECT id FROM checkpoints')).map((r) => r.id));
+      await shelf.drop((await shelf.survey(known)).stray);
+    }
+    await this.#fit();
+    await this.#settle();
+  }
+  /** Bytes in use by the saved worlds and by the database. */
+  async #used() {
+    let base = 0;
+    const root = await shelf.root();
+    if (root) for (const name of this.mode === 'lake' ? ['tellurion.ducklake', 'tellurion.ducklake.wal'] : ['tellurion.duckdb', 'tellurion.duckdb.wal']) {
+      base += await files(root).then((d) => d.getFileHandle(name)).then((f) => f.getFile()).then((f) => f.size, () => 0);
+    }
+    return { base, saves: (await shelf.survey(new Set())).bytes };
+  }
+  /** Stay within the limit: thin a long history, then give up the oldest autosaves and at last the oldest saves, but never the newest. */
+  async #fit() {
+    if ((await this.#q('SELECT count(*) AS n FROM telemetry'))[0].n > KEEP_ROWS) {
+      await this.#commit('Thinned the older history', [`DELETE FROM telemetry t USING (SELECT world, tick, row_number() OVER (PARTITION BY world ORDER BY tick) AS i, row_number() OVER (ORDER BY tick) AS n FROM telemetry) o
+        WHERE t.world = o.world AND t.tick = o.tick AND o.i % 2 = 0 AND o.n < ${KEEP_ROWS / 2}`]);
+      await this.#tidy(1);
+      await this.#settle();
+    }
+    const rows = await this.#q("SELECT id, bytes FROM checkpoints ORDER BY kind = 'manual', created, tick");
+    const newest = (await this.#q('SELECT id FROM checkpoints ORDER BY created DESC, tick DESC LIMIT 1'))[0]?.id;
+    let over = (await this.#used()).base + rows.reduce((a, r) => a + r.bytes, 0) - this.limit;
+    const out = [];
+    for (const r of rows) {
+      if (over <= 0) break;
+      if (r.id === newest) continue;
+      out.push(r.id);
+      over -= r.bytes;
+    }
+    if (!out.length) return;
+    await this.#commit('Made room', [`DELETE FROM checkpoints WHERE id IN (${out.map(lit).join(',')})`]);
+    await shelf.drop(out);
+  }
+  /** How much is in use, for show; and a new limit, which holds at once. */
+  usage() { return this.#do(async () => { const u = await this.#used(); return u.base + u.saves; }); }
+  setLimit(bytes) { this.limit = bytes; return this.ready ? this.#do(() => this.#fit()) : Promise.resolve(); }
   /** Let go of old snapshots so the space of pruned saves is used again. */
-  async #tidy() {
+  async #tidy(keep = KEEP_SNAPSHOTS) {
     if (this.mode !== 'lake') return;
-    const old = await this.#q(`SELECT snapshot_id AS i FROM ducklake_snapshots('lake') ORDER BY 1 DESC OFFSET ${KEEP_SNAPSHOTS}`);
+    const old = await this.#q(`SELECT snapshot_id AS i FROM ducklake_snapshots('lake') ORDER BY 1 DESC OFFSET ${keep}`);
     if (old.length) await this.#q(`CALL ducklake_expire_snapshots('lake', versions => [${old.map((r) => r.i).join(',')}])`).catch((e) => console.warn(e));
   }
 

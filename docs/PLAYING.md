@@ -252,6 +252,8 @@ day the ring round the sun closes it is **Type II**, a stellar civilization, and
 
 - **Climate zones** in the map list are the thirty classes of the Köppen system, worked out from each month's warmth and rain. Click
   the ground for the name of its zone and its year in a chart. A world outside those limits, such as Venus, has none.
+- **Fields.** Where farming has taken over, the place card, the *Biomes* map and the report name the main crop, which follows from the
+  climate zone: rice where it is warm and wet, wheat on the plains, olives where summers are dry. The card still says what grew there before.
 - **Report**: climate, air, sea chemistry, life, peoples and energy, as they are now.
 - **History**: charts of the whole past, as lines or a table. *Ask the history in SQL* lets you put your own questions to it.
 - **Log**: every event, with a picture. Click one to go there.
@@ -259,11 +261,13 @@ day the ring round the sun closes it is **Type II**, a stellar civilization, and
 
 ## Saves
 
-The game saves every two minutes while time runs, when you leave the tab, and before starting another world. Press `S` to
-save by name, open an earlier moment, or export. Opening an old save starts a **branch**; what you did before is kept.
+The game saves every two minutes while time runs and before starting another world. These autosaves outlive a reload but not
+closing the browser. Press `S` to save by name, open an earlier moment, or export. Saves made there are kept for **a week**, together with
+the history of their world. The same dialog sets the most space the game may use, 250 MB unless you change it. When that is full the oldest autosaves go
+first, then the oldest saves. Opening an old save starts a **branch**; what you did before is kept.
 
 Everything is stored in this browser on this computer, and nothing is uploaded. Clearing the browser's site data deletes
-it, so use **Export this planet** for anything you care about. **Export history (DuckDB)** gives you the records as a
+it, so use **Export this planet** for anything you want to keep for longer. **Export history (DuckDB)** gives you the records as a
 database file.
 
 ## Sound

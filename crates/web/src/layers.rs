@@ -1,7 +1,7 @@
 //! Map overlays: what each shows, its colours, and its legend.
 
 use crate::json::{Obj, list, num, string};
-use tellurion_core::{World, chem, climate, koppen, life};
+use tellurion_core::{World, chem, climate, crops, koppen, life};
 
 pub enum Scale {
     /// Colour stops spread evenly from `lo` to `hi`; `log` spaces them by powers of ten.
@@ -43,6 +43,10 @@ const NONE: f32 = f32::NAN;
 fn land(w: &World, c: usize, v: f32) -> f32 {
     if w.elev[c] < w.sea { NONE } else { v }
 }
+/// A place's biome, or past the last of those its crop.
+pub fn ground(w: &World, c: usize) -> usize {
+    crops::farm(w, c).map_or_else(|| life::biome(w, c) as usize, |f| life::NBIOMES + f)
+}
 fn some(v: f32, floor: f32) -> f32 {
     if v > floor { v } else { NONE }
 }
@@ -64,7 +68,8 @@ fn numbered() -> Vec<(String, [u8; 3])> {
 
 pub const LAYERS: [Layer; 31] = [
     Layer { key: "natural", label: "Natural", group: "World", help: "The planet as it would look from orbit.", scale: Scale::Classes(Vec::new), value: |_, _| NONE },
-    Layer { key: "biome", label: "Biomes", group: "World", help: "Living zones set by heat, water and plant cover.", scale: Scale::Classes(|| named(&life::BIOMES)), value: |w, c| life::biome(w, c) as u8 as f32 },
+    Layer { key: "biome", label: "Biomes", group: "World", help: "Living zones set by heat, water and plant cover, and the main crop where fields have replaced them.",
+        scale: Scale::Classes(|| [named(&life::BIOMES), crops::FARMS.iter().map(|f| (f.0.to_string(), f.2)).collect()].concat()), value: |w, c| ground(w, c) as f32 },
     Layer { key: "elev", label: "Elevation", group: "Crust", help: "Height above or below the present sea level.", scale: ramp(HYPSO, -6000.0, 6000.0, "m"), value: |w, c| w.elev[c] - w.sea },
     Layer { key: "plates", label: "Plates", group: "Crust", help: "Rigid pieces of crust, each turning about its own pole.", scale: Scale::Classes(numbered), value: |w, c| w.plate[c] as f32 },
     Layer { key: "age", label: "Sea-floor age", group: "Crust", help: "New floor wells up at ridges and is swallowed at trenches.", scale: ramp(AMBER, 0.0, 200.0, "Myr"), value: |w, c| if w.elev[c] < w.sea { w.age[c] } else { NONE } },

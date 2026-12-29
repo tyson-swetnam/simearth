@@ -2,6 +2,7 @@
 //! plates, sky, moons and animated streamlines.
 
 use crate::flow::{FH, FW};
+use crate::orbit;
 use crate::proj::{self, Camera, GLOBE, V3, dir, from_view, lonlat, to_view, wrap};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use wasm_bindgen::prelude::*;
@@ -76,6 +77,7 @@ pub struct View {
     planet: Option<Planet>,
     cam: Camera,
     env: Vec<f32>,
+    moons: Vec<orbit::Orbit>,
     flow: Vec<f32>,
     flow_scale: f32,
     trail: Vec<[f32; 4]>,
@@ -230,7 +232,7 @@ impl View {
             planet: None,
             cam: Camera { lon: 0.2, lat: 0.25, zoom: 1.0, tilt: 0.0, size: (width as f32, height as f32), from: GLOBE, to: GLOBE, t: 1.0 },
             config, device, queue,
-            env: vec![0.0; 13],
+            env: vec![0.0; 13], moons: vec![],
             flow: vec![], flow_scale: 0.0, trail, age: vec![0.0; PARTICLES], rng: Rng(0x9e37_79b9),
             ratio: 1.0, last: 0.0, spin: 0.0,
             overlay_on: 0.0, graticule: 1.0, clouds: 1.0, night: false, turning: false, sel: [0.0; 4], fly: None,
@@ -271,6 +273,7 @@ impl View {
             e.extend(views.iter().enumerate().map(|(b, v)| wgpu::BindGroupEntry { binding: b as u32 + 2, resource: wgpu::BindingResource::TextureView(v) }));
             d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.layout, entries: &e })
         });
+        self.moons.clear();
         self.planet = Some(Planet {
             w, h, dw, dh, ground, skin, works, overlay, map, detail, groups, cur: 0, mips, seed, petal,
             measured: false, nearest: false, moves: 0, elev: vec![0.0; (w * h) as usize],
@@ -302,6 +305,8 @@ impl View {
         for (e, g) in p.elev.iter_mut().zip(ground.chunks_exact(4)) {
             *e = unhalf(g[0]);
         }
+        let n = env[12] as usize * 4;
+        orbit::heard(&mut self.moons, env.get(13..13 + n).unwrap_or(&[]));
         self.env = env;
         Ok(())
     }
@@ -667,11 +672,8 @@ impl View {
     }
     /// A moon's middle in world space and its radius as drawn.
     fn moon_at(&self, i: usize) -> Option<[f32; 4]> {
-        let (c, e) = (&self.cam, &self.env);
-        if i >= (*e.get(12)? as usize).min(4) || e.len() < 13 + (i + 1) * 4 {
-            return None;
-        }
-        let [dist, r, incl, phase] = [0, 1, 2, 3].map(|k| e[13 + i * 4 + k]);
+        let c = &self.cam;
+        let &orbit::Orbit { dist, radius: r, incl, phase, .. } = self.moons.get(i)?;
         // True distances would leave the screen, so far moons are drawn in closer.
         let d = 1.25 + 0.42 * (dist / 2.5).max(1.0).ln();
         let (s, co) = (phase + self.spin * 0.6).sin_cos();
@@ -734,6 +736,7 @@ impl View {
 
     /// Move the camera, the sky and the streamlines on by some seconds.
     pub fn advance(&mut self, dt: f32) {
+        orbit::glide(&mut self.moons, dt);
         if self.cam.t < 1.0 {
             self.cam.t = (self.cam.t + dt / 0.9).min(1.0);
             if self.cam.t >= 1.0 {

@@ -8,6 +8,7 @@ pub mod climate;
 pub mod fuel;
 pub mod geo;
 pub mod grid;
+pub mod crops;
 pub mod koppen;
 pub mod hoops;
 pub mod life;
