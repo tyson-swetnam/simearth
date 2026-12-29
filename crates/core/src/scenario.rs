@@ -365,6 +365,7 @@ fn populate(w: &mut World) {
     if w.preset == 1 {
         // Farming peoples in several river lands at once.
         let homes = [(44.0, 33.0), (31.0, 28.0), (110.0, 34.0), (74.0, 28.0), (-98.0, 19.0), (-75.0, -10.0), (6.0, 12.0)];
+        crate::rivers::survey(w);
         let fur = 11;
         for (k, h) in homes.iter().enumerate() {
             let start = w.grid.cell_of(unit(h.0, h.1));

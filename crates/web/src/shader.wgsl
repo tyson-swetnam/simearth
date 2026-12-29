@@ -300,12 +300,14 @@ fn fs(v: V) -> @location(0) vec4f {
         let half_ = normalize(sv + to_eye);
         c += vec3f(1.0, 0.9, 0.75) * pow(max(dot(half_, normalize(v.n)), 0.0), 90.0) * 0.45 * gloss * glare * day * (1.0 - s.x);
     }
-    // Molten rock.
-    let hot = max(s.w, k.env.y);
+    // Young lava is black. It glows only in its cracks while fresh, and all over when a world is molten.
+    let crust = smoothstep(0.12, 0.6, s.w + (grain - 0.45) * 0.4) * (1.0 - k.env.y) * select(1.0, 0.25, sea);
+    c = mix(c, vec3f(0.035, 0.030, 0.032) * (0.7 + grain) * light, crust * 0.8 * (1.0 - over));
+    let hot = max(0.62 * max(s.w - 0.34, 0.0), k.env.y);
     if (hot > 0.01) {
         let crack = abs(fbm(d * 26.0 + k.eye.w * 0.004, 4) * 2.0 - 0.95);
         let fine_ = abs(fbm(d * 90.0 - k.eye.w * 0.006, 3) * 2.0 - 0.9);
-        let glow = (smoothstep(0.24 * hot + 0.02, 0.0, min(crack, fine_ + 0.05)) + 0.16 * hot * hot) * smoothstep(0.02, 0.3, hot);
+        let glow = (smoothstep(mix(0.075, 0.24, step(0.02, k.env.y)) * hot + 0.012, 0.0, min(crack, fine_ + 0.05)) + 0.16 * hot * hot * step(0.02, k.env.y)) * smoothstep(0.02, 0.3, hot);
         c = mix(c, vec3f(0.07, 0.05, 0.05) * light, smoothstep(0.2, 0.7, k.env.y));
         c += vec3f(2.6, 0.62, 0.10) * glow * (1.0 - 0.7 * over);
     }

@@ -76,11 +76,15 @@ pub fn capacity_for(w: &World, id: u8, c: usize, tech: f32) -> f32 {
         w.micro[c] * (1.0 + (w.elev[c] - w.sea) / 4000.0).max(0.02) * crate::mirror::edible(w, k.way, c)
     } else {
         if sea || (k.realm == Realm::Shore && tech < 2.0 && !life::edge(w, c)) { return 0.0 }
-        let wet = (w.cl[c][3] / 700.0).min(1.0) + 0.04 * tech / 8.0;
+        // Farmers lead a river over their fields where the rain fails.
+        let canal = 0.9 * w.fresh.get(c).copied().unwrap_or(0.0).powf(0.6) * (tech - 1.8).clamp(0.0, 1.0);
+        let wet = (w.cl[c][3] / 700.0).min(1.0).max(canal) + 0.04 * tech / 8.0;
         // Fresh grass after a fire feeds more game than the forest it replaced.
         let wet = wet * if tech < 2.2 { 1.0 + 0.8 * w.worked[c] } else { 1.0 };
+        // Standing forest is no field. It has to be burned off first.
+        let wood = 1.0 - 0.4 * ((w.flora[c] - 0.5) / 0.4).clamp(0.0, 1.0) * (tech - 1.9).clamp(0.0, 1.0) * (1.0 - w.worked[c] / 0.35).max(0.0);
         let fish = if k.realm == Realm::Shore { 0.6 * life::fishing(w, k.way, c) } else { 0.0 };
-        if k.way == Way::Machine { 0.5 } else { (wet * (0.15 + 0.85 * w.flora[c].min(1.0)).min(1.0) * crate::mirror::edible(w, k.way, c)).max(fish) }
+        if k.way == Way::Machine { 0.5 } else { (wet * (0.15 + 0.85 * w.flora[c].min(1.0).max(canal)).min(1.0) * wood * crate::mirror::edible(w, k.way, c)).max(fish) }
     };
     let i = tech as usize;
     let by_age = [0.0, 0.004, 0.05, 0.12, 0.22, 0.6, 1.4, 2.0, 2.2, 2.2];
@@ -88,7 +92,8 @@ pub fn capacity_for(w: &World, id: u8, c: usize, tech: f32) -> f32 {
     let farm = 0.5 + 0.5 * w.p.effort(P::EfFarming).min(2.5);
     let j = c / w.grid.w;
     let size = w.grid.area[j] * 32768.0;
-    comfort * land * yield_ * farm * size * (1.0 - 0.5 * w.haze[c].min(1.0))
+    let site = w.site.get(c).copied().unwrap_or(1.0);
+    comfort * land * yield_ * farm * size * site * (1.0 - 0.5 * w.haze[c].min(1.0))
 }
 
 /// Awaken a people at a sapient population.
@@ -347,7 +352,12 @@ pub fn step(w: &mut World) {
         let density = p1 / (w.grid.area[c / w.grid.w] * 32768.0);
         // A forest does not clear itself.
         if w.elev[c] >= w.sea && kind != life::MACHINES && !green {
+            let was = w.worked[c];
             cleared += w.grid.area[c / w.grid.w] * crate::fuel::work_land(w, c, tech, p1 / cap.max(1e-6), years, flame);
+            // New fields are won from the forest with fire.
+            if tech < 5.0 && flame > 0.0 && w.flora[c] > 0.45 && w.worked[c] - was > 0.012 && (c as u64 * 7 + w.tick) % 5 == 0 {
+                crate::wildfire::light(w, c, 2);
+            }
         }
         if tech >= 5.0 {
             w.haze[c] = (w.haze[c] + density * 0.018 * dirt * (1.5 - 0.5 * clean).max(0.1)).min(1.0);

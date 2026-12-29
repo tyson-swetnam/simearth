@@ -7,6 +7,7 @@ import { Sound } from './audio/sound.js';
 import { h, icon, short, pct, people, date, step, clock } from './dom.js';
 import { Store } from './store.js';
 import { Pins } from './pins.js';
+import { Wild } from './wild.js';
 import { Sky } from './space.js';
 import { levers, reports, history, log } from './panels.js';
 
@@ -22,7 +23,7 @@ const AUTOSAVE_MS = 120e3;
 const saved = JSON.parse(localStorage.getItem('tellurion') ?? '{}');
 // Day and night became the usual way to see a planet once there were cities to light it.
 if ((saved.version ?? 1) < 2) delete saved.night;
-const prefs = Object.assign({ projection: 2, flow: 1, graticule: true, clouds: true, night: true, turning: false, towns: true, pinLife: true, pinFolk: true, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto' }, saved, { version: 2 });
+const prefs = Object.assign({ projection: 2, flow: 1, graticule: true, clouds: true, night: true, turning: false, towns: true, wild: true, pinLife: true, pinFolk: true, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto' }, saved, { version: 2 });
 const keep = () => localStorage.setItem('tellurion', JSON.stringify(prefs));
 
 let cat = null;
@@ -37,6 +38,7 @@ let layer = 0;
 let speed = 1;
 let playing = false;
 const atlas = new Atlas();
+const wild = new Wild();
 const sky = new Sky();
 const pins = new Pins($('pins'), (lon, lat) => { go(lon, lat); choose(0); look(lon, lat); }, (e) => wheel(e));
 let hush = 0; // when the arks have gone and time may run again
@@ -76,6 +78,7 @@ const on = {
     place = null;
     grabbed = null;
     atlas.clear();
+    wild.clear();
     sky.clear();
     hush = 0;
     pins.clear();
@@ -93,6 +96,7 @@ const on = {
     }
     stats = m.stats;
     if (m.towns) atlas.set(m.towns);
+    if (m.wild) wild.set(m.wild);
     if (m.pins) pins.life(cat, m.pins);
     pins.folk(cat, stats.polities);
     clock.era = stats.era;
@@ -373,7 +377,7 @@ function build() {
   flow.setAttribute('aria-label', 'Flow lines');
   $('view').append(
     h('div.pod.legend-pod', ui.layer, ui.legend),
-    h('div.pod', { style: { 'flex-wrap': 'wrap' } }, ui.projection, flow, toggle('graticule', 'Meridians'), toggle('clouds', 'Clouds'), toggle('night', 'Day and night'), toggle('turning', 'Turning'), toggle('towns', 'Towns and roads'), toggle('labels', 'Names'), toggle('pinLife', 'Species pins'), toggle('pinFolk', 'People pins')),
+    h('div.pod', { style: { 'flex-wrap': 'wrap' } }, ui.projection, flow, toggle('graticule', 'Meridians'), toggle('clouds', 'Clouds'), toggle('night', 'Night'), toggle('turning', 'Turning'), toggle('wild', 'Rivers and fires'), toggle('towns', 'Towns'), toggle('labels', 'Names'), toggle('pinLife', 'Species pins'), toggle('pinFolk', 'People pins')),
     h('div.pod', h('button.icon', { 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, icon('minus')), h('button.icon', { 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, icon('plus')), h('button.icon', { 'aria-label': 'Tilt', title: 'Tilt', onclick: () => view.tilt(view.tilt_now() > 0.9 ? -2 : 0.35) }, icon('tilt'))));
   ui.stripes = h('canvas');
   ui.span = h('div');
@@ -591,6 +595,7 @@ function overlay(now) {
   const put = (items) => { const p = view.place(new Float32Array(items.flatMap((i) => [i.lon, i.lat]))); return items.map((i, k) => [i, p[k * 2], p[k * 2 + 1]]).filter((r) => Number.isFinite(r[1])); };
   if (hush && now > hush) { hush = 0; if (playing) send({ t: 'rate', rate: SPEEDS[speed][1] }); }
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefs.wild) wild.draw(g, view, now, { u, still });
   if (prefs.towns) {
     atlas.draw(g, view, now, { u, playing, still, nations: cat.nations });
     sky.draw(g, view, now, { u, stats, playing });
@@ -789,7 +794,7 @@ const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `No
   view.set_projection(prefs.projection);
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV) window.game = { view, store, send, open, atlas, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get ui() { return ui; } };
+  if (import.meta.env.DEV) window.game = { cat, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get ui() { return ui; } };
   newWorld();
   opened.then(() => { if (store.mode === 'memory' || store.mode === 'none') toast(store.note, '', 9000); });
 })();

@@ -59,6 +59,9 @@ try {
     check('towns are drawn with roads between them', await page.evaluate(() => game.atlas.towns.length > 5 && game.atlas.roads.length > 3), await page.evaluate(() => [game.atlas.towns.length, game.atlas.roads.length]));
     await page.evaluate(() => game.view.fly_to(40, 10, 0.8));
     const up = (kind) => page.waitForFunction((k) => document.querySelectorAll(`.pin.${k}:not([hidden]) .art`).length > 0, kind).then(() => true, () => false);
+    check('rivers run and volcanoes stand', await page.evaluate(() => game.wild.rivers > 30 && game.wild.volcanoes.length > 10), await page.evaluate(() => [game.wild.rivers, game.wild.volcanoes.length]));
+    await page.evaluate(() => { const t = (k) => game.cat.tools.findIndex((x) => x.key === k); game.send({ t: 'apply', tool: t('volcano'), lon: -68, lat: -17, radius: 1, arg: 0 }); game.send({ t: 'apply', tool: t('fire'), lon: -50, lat: -10, radius: 1, arg: 0 }); });
+    check('an eruption has lava, a fire has flames', await page.waitForFunction(() => game.wild.volcanoes.some((v) => v.heat > 2 && v.flows.length) && game.wild.fires.length > 0).then(() => true, () => false));
     check('pins mark peoples', await up('folk'));
     check('pins mark animals', await up('life'));
     await press('#view .chip', 'People pins');

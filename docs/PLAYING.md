@@ -52,8 +52,9 @@ show winds, ocean currents or plate motion.
 
 Buttons along the bottom switch these on and off:
 
-- **Day and night.** After dark, towns show firelight, then lamps, then electric light along their streets and roads.
-- **Towns and roads.** What peoples have built, and what is moving between.
+- **Night.** After dark, towns show firelight, then lamps, then electric light along their streets and roads.
+- **Rivers and fires.** Rivers, volcanoes with their lava, and forest fires.
+- **Towns.** What peoples have built, the roads, sea lanes and air routes between, and what moves on them.
 - **Names**, for nations.
 - **Species pins** and **People pins.** A pin stands where each kind, or each nation, is strongest. Click one to go there and
   read about it.
@@ -174,7 +175,10 @@ best chances. Which one gets there first is different on every world.
 ### Towns, roads and trade
 
 The first towns come with farming, then the wheel, a market and paved roads. Each people builds in its own shape: pyramids,
-square blocks, pentagons or domes. Roads turn into rails, and then into fast ones. Goods go by cart, sailing ship, steam train,
+square blocks, pentagons or domes. Roads turn into rails, and then into fast ones. Rivers show where towns will want to be: at a river's mouth, along its banks, on a
+sheltered bay, where cold water full of fish wells up off a coast (west-facing shores in the dry latitudes), and on flat ground with good
+rain. Forest makes poor farmland until it has been burned off. Roads run straight over open country and bend round mountains; railways
+may tunnel under them. Ships take the shortest way by water. Goods go by cart, sailing ship, steam train,
 airship, container ship and high-speed train as a people learns to make them. Trade makes good part of what a nation lacks, keeps
 strangers from growing apart, and stops when they go to war.
 
@@ -193,6 +197,12 @@ Peoples who meet may trade, swear to share the world, or fight. What decides it:
 
 A war between strangers, in hard times and with little philosophy, can become an attempt to leave nobody alive. The log says so when it
 does. You can end the shortage, raise philosophy, or part the two. Plenty on both sides and a little philosophy bring a lasting promise instead.
+
+### Volcanoes and fire
+
+Steep volcanoes stand in chains where one plate sinks under another, and broad dark ones over hot spots. A sleeping one may smoke. When one
+erupts, ash climbs from it and lava runs downhill from the crater, black at once and red only in its cracks. Dry forest burns by
+itself wherever there is oxygen enough: usually one patch, now and then a whole region. Farmers light fires too, to clear new fields.
 
 ### Coal, oil and the way to engines
 

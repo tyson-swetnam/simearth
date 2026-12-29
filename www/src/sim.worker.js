@@ -16,6 +16,8 @@ let tickMs = 0;
 let flowAt = 0;
 let townsAt = 0;
 let pinsAt = 0;
+let wildAt = 0;
+let riversAt = 0;
 let later = 0;
 const queue = [];
 
@@ -48,6 +50,13 @@ function frame() {
       later = setTimeout(() => { dirty = true; wake?.(); }, 1000);
     }
   }
+  if (now - wildAt > 700) {
+    const water = now - riversAt > 4000;
+    const t = sim.wild(water);
+    if (t) f.wild = JSON.parse(t);
+    wildAt = now;
+    if (water) riversAt = now;
+  }
   if (now - pinsAt > 2500) {
     f.pins = JSON.parse(sim.pins());
     pinsAt = now;
@@ -75,7 +84,7 @@ function adopt(next, m) {
   owed = 0;
   waiting = false;
   flowDirty = true;
-  townsAt = pinsAt = -1e9;
+  townsAt = pinsAt = wildAt = riversAt = -1e9;
   post({ t: 'planet', width: sim.width(), height: sim.height(), preset: sim.preset(), seed: sim.seed(), ticks: sim.ticks(), surveyed: sim.surveyed(), tag: m.tag });
 }
 

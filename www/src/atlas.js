@@ -245,7 +245,7 @@ export class Atlas {
       }
       // The same road keeps the same traffic when the map is sent again.
       const seed = Math.abs(Math.round((r.p[0] * 13 + r.p[1] * 7 + r.p[2 * n - 2] * 5 + r.p[2 * n - 1] * 3) * 10)) % 997;
-      const road = { by: r.by, grade: r.g, tech: r.t, style: r.s, from, n, steps, long: steps[n - 1], seed, i };
+      const road = { by: r.by, grade: r.g, tech: r.t, under: r.u, from, n, steps, long: steps[n - 1], seed, i };
       from += n;
       return road;
     });
@@ -313,9 +313,32 @@ export class Atlas {
         if (grade >= 4) { line(path, grade === 5 ? '#8fe9ff' : '#ffc860', w * 5, [], 0.16 * d); line(path, grade === 5 ? '#e8fbff' : '#ffe2a0', w * 0.9, grade === 5 ? [] : [w * 0.6, w * 1.9], 0.95 * d); }
       }
     }
+    this.#tunnels(g, p, w);
     g.setLineDash([]);
     this.#traffic(g, p, u, near, zoom);
     g.restore();
+  }
+
+  /** Under a mountain a railway shows as a pale dashed line between two stone arches. */
+  #tunnels(g, p, w) {
+    for (const r of this.roads) for (let i = 0; i < r.under.length; i += 2) {
+      const [a, b] = [r.from + r.under[i], r.from + r.under[i + 1]];
+      if (!Number.isFinite(p[a * 2]) || !Number.isFinite(p[b * 2]) || Math.hypot(p[b * 2] - p[a * 2], p[b * 2 + 1] - p[a * 2 + 1]) > 1500) continue;
+      const path = new Path2D();
+      for (let k = a; k <= b; k++) if (Number.isFinite(p[k * 2])) path.lineTo(p[k * 2], p[k * 2 + 1]);
+      g.lineCap = 'butt';
+      g.globalAlpha = 1;
+      g.setLineDash([]);
+      g.strokeStyle = '#6f6a63'; g.lineWidth = w * 3.4; g.stroke(path);
+      g.setLineDash([w * 1.2, w * 1.6]);
+      g.strokeStyle = '#d8d2c4'; g.lineWidth = w * 1; g.stroke(path);
+      g.setLineDash([]);
+      for (const k of [a, b]) {
+        const [x, y, s] = [p[k * 2], p[k * 2 + 1], w * 2.9];
+        g.fillStyle = '#b9ae9a'; g.beginPath(); g.moveTo(x - s, y + s * 0.6); g.lineTo(x - s, y - s * 0.3); g.arc(x, y - s * 0.3, s, Math.PI, 0); g.lineTo(x + s, y + s * 0.6); g.closePath(); g.fill();
+        g.fillStyle = '#17120f'; g.beginPath(); g.moveTo(x - s * 0.6, y + s * 0.6); g.lineTo(x - s * 0.6, y - s * 0.2); g.arc(x, y - s * 0.2, s * 0.6, Math.PI, 0); g.lineTo(x + s * 0.6, y + s * 0.6); g.closePath(); g.fill();
+      }
+    }
   }
 
   #traffic(g, p, u, near, zoom) {

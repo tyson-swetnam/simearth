@@ -52,6 +52,8 @@ holds for the CPU climate; a graphics card may round differently and send a long
 | `bio.rs`, `life.rs` | Plant physics and metabolic scaling; clades, dispersal, evolution, biomes |
 | `mirror.rs` | Life of the opposite hand: arrival, sorting, landfall |
 | `fuel.rs` | Peat, coal and oil; fire and what people do to land |
+| `rivers.rs` | Where rain runs to, upwelling coasts, and how good each place is to settle |
+| `wildfire.rs` | Fires by lightning and by farmers |
 | `koppen.rs` | The year's twelve months at a place, and its climate class |
 | `civ.rs` | Peoples, energy, progress, trade, war, pacts, plague, arks |
 | `moon.rs`, `petal.rs` | Orbits and tides; Petalworld |
@@ -87,6 +89,7 @@ No framework. `dom.js` has `h()` for making elements.
 | `sim.worker.js` | Runs ticks and answers messages, strictly one at a time |
 | `panels.js`, `charts.js` | Levers, report, history, log |
 | `atlas.js` | Towns, roads, and what moves on them |
+| `wild.js` | Rivers, volcanoes, lava and fires |
 | `space.js` | Satellites, rockets, and the arks |
 | `pins.js` | Pins for kinds and nations |
 | `store.js` | DuckDB, DuckLake, saves, branches, export |
@@ -99,6 +102,11 @@ Messages to the worker are `{ t: name, … }`, handled by the function of that n
 
 `towns.rs` in `crates/web` works out where the towns are and which roads, sea lanes and air routes join them. It is only for show: nothing
 in the simulation reads it. The worker sends it at most about once a second, and `atlas.js` draws it on a canvas over the planet.
+Each road is a cheapest path over the grid, pulled taut into great-circle legs so that the grid does not show. `wild.rs` and `wild.js` do the same
+job for rivers, volcanoes and fires.
+
+`rivers::survey` fills `w.fresh` and `w.site` every twelve steps once there are minds; `civ::capacity_for` multiplies by them. That is what draws
+people to rivers, river mouths, bays, fishing coasts and plains, and the towns follow the people. Both are saved, as they change what happens next.
 
 ### Peoples and strangers
 

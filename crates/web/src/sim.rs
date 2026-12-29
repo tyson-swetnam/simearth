@@ -2,7 +2,7 @@
 
 use crate::climate_gpu::ClimateGpu;
 use crate::json::{Obj, list, num, string};
-use crate::{flow, layers, towns};
+use crate::{flow, layers, towns, wild};
 use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::PRESETS;
 use tellurion_core::tools::TOOLS;
@@ -64,6 +64,7 @@ pub struct Sim {
     psi: Vec<f32>,
     seen_events: usize,
     atlas: towns::Atlas,
+    wild: wild::Wild,
 }
 
 #[wasm_bindgen]
@@ -74,7 +75,7 @@ impl Sim {
     }
     fn wrap(mut w: World) -> Sim {
         w.track_moves = true;
-        Sim { w, gpu: None, psi: vec![], seen_events: 0, atlas: towns::Atlas::default() }
+        Sim { w, gpu: None, psi: vec![], seen_events: 0, atlas: towns::Atlas::default(), wild: wild::Wild::default() }
     }
     pub fn load(data: &[u8]) -> Result<Sim, String> {
         World::load(data).map(Sim::wrap)
@@ -192,6 +193,10 @@ impl Sim {
     /// Towns and roads as JSON, or nothing if they are as they were.
     pub fn towns(&mut self) -> Option<String> {
         self.atlas.update(&self.w)
+    }
+    /// Volcanoes, fires and, when asked, rivers: only what has changed.
+    pub fn wild(&mut self, water: bool) -> Option<String> {
+        self.wild.update(&self.w, water)
     }
     /// Where to pin each kind of animal: the fullest places, well apart, a few for each.
     pub fn pins(&self) -> String {
@@ -455,7 +460,7 @@ mod tests {
                 let v = s.flow(f);
                 assert!(v.len() == flow::FW * flow::FH * 2 && v.iter().all(|x| x.is_finite()));
             }
-            for t in [s.stats(), s.events(), s.biomes(), s.pins(), s.towns().unwrap_or_default(), s.inspect(9000), s.surroundings(9000), catalogue()] {
+            for t in [s.stats(), s.events(), s.biomes(), s.pins(), s.towns().unwrap_or_default(), s.wild(true).unwrap_or_default(), s.inspect(9000), s.surroundings(9000), catalogue()] {
                 let (o, c) = (t.matches(['{', '[']).count(), t.matches(['}', ']']).count());
                 assert!(o == c && !t.contains("NaN") && !t.contains("inf,"), "{t}");
             }

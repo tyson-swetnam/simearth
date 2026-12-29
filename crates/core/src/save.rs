@@ -10,7 +10,7 @@ use crate::params::COUNT;
 use crate::world::{Air, Work, World};
 
 const MAGIC: &[u8; 4] = b"TLRN";
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 /// Version 2 knew fourteen clades and nothing of mirror life. It can still be read.
 const CLADES_V2: usize = 14;
 
@@ -172,6 +172,9 @@ impl World {
         for v in byte_fields!(self) {
             o.0.extend(v.iter());
         }
+        o.u8(!self.site.is_empty() as u8);
+        o.fs(&self.fresh);
+        o.fs(&self.site);
         o.0
     }
 
@@ -273,6 +276,12 @@ impl World {
         }
         for v in byte_fields!(w) {
             r.bytes(v)?;
+        }
+        // Before version 5 nobody had looked at the rivers. The next step will.
+        if v > 4 && r.u8()? != 0 {
+            (w.fresh, w.site) = (vec![0.0; n], vec![0.0; n]);
+            r.fs(&mut w.fresh)?;
+            r.fs(&mut w.site)?;
         }
         // Indices are used unchecked by the simulation, so vet them here.
         let (np, nq) = (w.plates.len() as u8, w.polities.len() as u8);

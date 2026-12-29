@@ -14,10 +14,12 @@ pub mod mirror;
 pub mod moon;
 pub mod params;
 pub mod petal;
+pub mod rivers;
 pub mod rng;
 pub mod save;
 pub mod scenario;
 pub mod tools;
+pub mod wildfire;
 pub mod world;
 
 pub use scenario::create;

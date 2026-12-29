@@ -100,6 +100,13 @@ pub struct Work {
     pub left: f32,
 }
 
+/// A cell alight, and for how many steps more.
+#[derive(Clone, Copy, Debug)]
+pub struct Fire {
+    pub cell: u32,
+    pub left: u8,
+}
+
 #[derive(Clone)]
 pub struct World {
     pub name: String,
@@ -207,6 +214,11 @@ pub struct World {
     pub insol: Vec<f32>,
     /// Distance from the sea's influence, 0..1; see `koppen`. Read only to describe the world.
     pub inland: Vec<f32>,
+    /// River water to hand, and how good a place is to settle; see `rivers`. Surveyed now and then once there are minds.
+    pub fresh: Vec<f32>,
+    pub site: Vec<f32>,
+    /// What is burning now, for the map only.
+    pub fires: Vec<Fire>,
     pub canopy_npp: f32,
     pub canopy_height: f32,
     pub stats: Stats,
@@ -291,6 +303,9 @@ impl World {
             canopy_height: 0.0,
             insol: vec![340.0; h],
             inland: vec![],
+            fresh: vec![],
+            site: vec![],
+            fires: vec![],
             chem: Chem::modern(),
             rock: vec![0; n],
             weath: vec![0.0; n],
@@ -414,6 +429,10 @@ impl World {
             chem::step(self, dt);
             life::step(self);
             crate::fuel::bury(self);
+            crate::wildfire::step(self);
+            if (self.civ_clade != 0 || self.dawn_clade != 0) && (self.site.is_empty() || self.tick % 12 == 0) {
+                crate::rivers::survey(self);
+            }
             civ::step(self);
         }
         self.works_step();

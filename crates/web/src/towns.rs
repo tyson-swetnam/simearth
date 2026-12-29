@@ -10,8 +10,8 @@ use tellurion_core::grid::{dot, normalize};
 use tellurion_core::life::{CLADES, Realm};
 use tellurion_core::World;
 
-/// Building styles, by the shape everything is laid out on. Fixed when a town is founded.
-const STRETCH: [f32; 4] = [1.25, 1.55, 1.8, 2.1];
+/// How much longer a way round by other roads may be before a road of its own is built.
+const STRETCH: f32 = 1.45;
 const MOST: usize = 170;
 /// Path searches in one update, so that a new continent of towns never stalls the simulation.
 const SEARCHES: usize = 60;
@@ -19,6 +19,9 @@ const SEARCHES: usize = 60;
 const BY_LAND: u8 = 0;
 const BY_SEA: u8 = 1;
 const BY_AIR: u8 = 2;
+/// A land route surveyed again for rails, which may go under a range instead of round it.
+const BY_RAIL: u8 = 3;
+const RAILS: f32 = 5.25;
 
 struct Town {
     id: u32,
@@ -32,6 +35,12 @@ struct Town {
     /// A cell of open water beside it, for ships.
     port: Option<usize>,
 }
+/// A surveyed route in degrees, and which stretches of it, by index of point, are tunnels.
+#[derive(Clone, PartialEq, Debug)]
+struct Way {
+    line: Vec<[f32; 2]>,
+    under: Vec<[usize; 2]>,
+}
 struct Road {
     a: usize,
     b: usize,
@@ -43,7 +52,7 @@ type Key = (u32, u32, u8);
 pub struct Atlas {
     towns: Vec<Town>,
     /// Way of each road tried so far as degrees, or `None` where there is no way through.
-    ways: HashMap<Key, Option<Vec<[f32; 2]>>>,
+    ways: HashMap<Key, Option<Way>>,
     next: u32,
     last: String,
 }
@@ -117,16 +126,18 @@ impl Atlas {
         // Then the fullest places that are not too near another town.
         let mut free: Vec<(f32, usize)> = (0..g.n()).filter(|&c| w.civ[c] > 0.0 && tech(c) >= 1.0).filter_map(|c| {
             let v = dense(c);
-            // A little chance, the same every time, keeps towns off a grid.
+            // Rivers, bays and good fields draw a town; a little chance, the same every time, does the rest.
             let luck = (c as u32).wrapping_mul(2_654_435_761) >> 24;
-            (v > 0.03).then_some((v * (0.8 + luck as f32 / 640.0), c))
+            (v > 0.03).then_some((v * w.site.get(c).copied().unwrap_or(1.0) * (0.85 + luck as f32 / 850.0), c))
         }).collect();
         free.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
         for (_, c) in free {
             if self.towns.len() >= MOST {
                 break;
             }
-            let limit = spacing(tech(c)).cos();
+            // Rich country carries towns close together, poor country few and far.
+            let site = w.site.get(c).copied().unwrap_or(1.0);
+            let limit = (spacing(tech(c)) * (1.75 - 0.65 * site).clamp(0.6, 1.5)).cos();
             if self.towns.iter().all(|t| dot(g.dir[t.cell], g.dir[c]) < limit) {
                 add(&mut self.towns, c, false, dense(c));
             }
@@ -160,17 +171,24 @@ impl Atlas {
         let mut roads = vec![];
         let mut budget = SEARCHES;
         for (d, a, b) in pairs {
-            if round(&joined, a, b, d * STRETCH[t[a].style as usize]) {
+            if round(&joined, a, b, d * STRETCH) {
                 continue;
             }
-            let key = (t[a].id.min(t[b].id), t[a].id.max(t[b].id), BY_LAND);
+            let rail = t[a].tech.min(t[b].tech) >= RAILS && t[a].realm != Realm::Sea;
+            let pair = (t[a].id.min(t[b].id), t[a].id.max(t[b].id));
+            let mut key = (pair.0, pair.1, if rail { BY_RAIL } else { BY_LAND });
             if !self.ways.contains_key(&key) {
-                if budget == 0 {
-                    continue;
+                if budget > 0 {
+                    budget -= 1;
+                    let boss = if t[b].size > t[a].size { b } else { a };
+                    self.ways.insert(key, way(w, t[boss].realm, t[a].cell, t[b].cell, rail));
+                } else {
+                    // The old road serves until the surveyors come.
+                    key.2 = BY_LAND;
+                    if !self.ways.contains_key(&key) {
+                        continue;
+                    }
                 }
-                budget -= 1;
-                let boss = if t[b].size > t[a].size { b } else { a };
-                self.ways.insert(key, way(w, t[boss].realm, t[a].cell, t[b].cell, t[boss].style));
             }
             if self.ways[&key].is_some() {
                 joined[a].push((b, d));
@@ -204,7 +222,7 @@ impl Atlas {
                         break;
                     }
                     budget -= if by == BY_AIR { 0 } else { budget.min(3) };
-                    let line = if by == BY_AIR { Some(leg(&[w.grid.dir[t[a].cell], w.grid.dir[t[b].cell]])) } else { sail(w, &t[a], &t[b]) };
+                    let line = if by == BY_AIR { Some(Way { line: leg(&[spot(w, t[a].cell), spot(w, t[b].cell)]), under: vec![] }) } else { sail(w, &t[a], &t[b]) };
                     self.ways.insert(key, line);
                 }
                 if self.ways[&key].is_some() {
@@ -225,7 +243,7 @@ impl Atlas {
         // A people short of power sits in the dark.
         let power = (0.35 + 0.65 * w.econ.met).min(1.0);
         let towns = self.towns.iter().map(|t| {
-            let (lon, lat) = w.grid.lonlat(t.cell);
+            let [lon, lat] = degrees(spot(w, t.cell));
             let full = t.size.max(0.0).sqrt().min(1.0);
             let size = if t.tech < 2.3 { 0.35 * full } else { 1.0 + 1.1 * ((t.tech - 2.3) / 4.0).min(1.0) + 1.2 * full + 0.7 * t.capital as u8 as f32 };
             let size = if t.tech < 3.85 { size.min(2.4) } else { size.min(4.0) };
@@ -240,8 +258,7 @@ impl Atlas {
             // Path, cart track, paved road, railway, lit railway, fast line.
             let grade = [2.65, 3.15, 5.25, 5.75, 7.15].iter().filter(|x| tech >= **x).count() as u8;
             let way = self.ways[&r.key].as_ref().unwrap();
-            Obj::new().num("by", r.by).num("t", (tech * 5.0).floor() as f64 / 5.0).num("n", b.polity - 1).num("g", grade).num("s", if b.size > a.size { b.style } else { a.style })
-                .raw("p", list(way.iter().flatten().map(|v| fine(*v)))).end()
+            Obj::new().num("by", r.by).num("t", (tech * 5.0).floor() as f64 / 5.0).num("n", b.polity - 1).num("g", grade).raw("p", list(way.line.iter().flatten().map(|v| fine(*v)))).raw("u", list(way.under.iter().flatten().map(|v| num(*v as u32)))).end()
         });
         Obj::new().raw("towns", list(towns)).raw("roads", list(roads)).end()
     }
@@ -283,135 +300,178 @@ fn harbour(w: &World, c: usize) -> Option<usize> {
         .filter(|&x| (0..8).filter(|&k| w.elev[w.grid.nb(x, k)] < w.sea).count() >= 4)
         .min_by(|&a, &b| angle(w, a, c).total_cmp(&angle(w, b, c)))
 }
-fn sail(w: &World, a: &Town, b: &Town) -> Option<Vec<[f32; 2]>> {
-    let (p, q) = (a.port?, b.port?);
-    let (from, to) = (w.grid.lonlat(a.cell), w.grid.lonlat(b.cell));
-    let mut line = way(w, Realm::Sea, p, q, 3)?;
-    line.insert(0, [from.0, from.1]);
-    line.push([to.0, to.1]);
-    Some(line)
+/// Where in its cell a thing stands: off the middle, always the same way, so that nothing lines up with the map's rows.
+pub fn spot(w: &World, c: usize) -> [f32; 3] {
+    let h = (c as u32).wrapping_mul(2_654_435_761);
+    let part = |n: u32| ((h >> n & 255) as f32 / 255.0 - 0.5) * 0.56;
+    let (lon, lat) = w.grid.lonlat(c);
+    unit(lon + part(8) * 360.0 / w.grid.w as f32, (lat + part(20) * 180.0 / w.grid.h as f32).clamp(-89.9, 89.9))
+}
+pub fn unit(lon: f32, lat: f32) -> [f32; 3] {
+    let (lo, la) = (lon.to_radians(), lat.to_radians());
+    [la.cos() * lo.cos(), la.cos() * lo.sin(), la.sin()]
+}
+fn sail(w: &World, a: &Town, b: &Town) -> Option<Way> {
+    let mut way = way(w, Realm::Sea, a.port?, b.port?, false)?;
+    way.line.insert(0, degrees(spot(w, a.cell)));
+    way.line.push(degrees(spot(w, b.cell)));
+    Some(way)
 }
 
-/// The easiest way from one cell to another, laid out in a style's manner, in degrees.
-fn way(w: &World, realm: Realm, from: usize, to: usize, style: u8) -> Option<Vec<[f32; 2]>> {
+/// Gradient the road builders put up with, metres of climb to a metre along, on a map of this grain.
+fn grade_limit(w: &World) -> f32 {
+    0.0045 * (w.grid.w as f32 / 256.0).sqrt()
+}
+/// How much worse each stretch over ground is than the level, 1 for easy going.
+fn toil(w: &World, from: f32, to: f32, step: f32, wild: bool) -> f32 {
+    let slope = (to - from).abs() / (step * 6.371e6).max(1.0);
+    1.0 + 1.6 * (slope / grade_limit(w)).min(4.0).powf(1.5) + 1.4 * ((to.max(from) - w.sea - 1800.0) / 2500.0).clamp(0.0, 1.0) + if wild { 0.15 } else { 0.0 }
+}
+
+/// The easiest way from one cell to another. The cells are only a sieve: the way itself is made of
+/// straight lines (great circles) between the few places where it has to turn, for a mountain or a coast.
+fn way(w: &World, realm: Realm, from: usize, to: usize, rail: bool) -> Option<Way> {
     let g = &w.grid;
+    let sea = realm == Realm::Sea;
     let open = |c: usize| match realm {
         Realm::Sea => w.elev[c] < w.sea,
         Realm::Land => w.elev[c] >= w.sea && w.ice[c] < 300.0,
         Realm::Shore => w.elev[c] >= w.sea - 250.0 && w.ice[c] < 300.0,
     };
-    let square = style == 1;
+    // An engineer's step through rock costs the same however high the mountain, but dear.
+    let bore = |x: f32| if rail { x.min(2.6) } else { x };
     let straight = angle(w, from, to);
-    let limit = straight * if square { 3.4 } else { 2.8 } + 0.04;
-    // Squares carry the heading in the state, so that turning can cost something.
-    let turn = if square { 0.6 * std::f32::consts::PI / g.h as f32 } else { 0.0 };
-    let dirs = if square { 4 } else { 8 };
-    let mut best: HashMap<(usize, u8), (f32, (usize, u8))> = HashMap::new();
+    let limit = straight * if sea { 2.8 } else { 6.0 } + 0.06;
+    let mut best: HashMap<usize, (f32, usize)> = HashMap::from([(from, (0.0, from))]);
     let mut heap = BinaryHeap::new();
     // Millionths of a radian, negated, make an ordered key for the heap.
     let rank = |x: f32| -((x * 1e6) as i64);
-    best.insert((from, 9), (0.0, (from, 9)));
-    heap.push((rank(straight), from, 9u8));
-    let mut end = None;
+    heap.push((rank(straight), from));
     let mut seen = 0;
-    while let Some((_, c, h)) = heap.pop() {
+    let mut there = false;
+    while let Some((_, c)) = heap.pop() {
         seen += 1;
         if seen > 24_000 {
             break;
         }
         if c == to {
-            end = Some((c, h));
+            there = true;
             break;
         }
-        let d = best[&(c, h)].0;
-        for k in 0..dirs {
+        let d = best[&c].0;
+        for k in 0..8 {
             let n = g.nb(c, k);
             if !open(n) && n != to {
                 continue;
             }
             let step = angle(w, c, n);
-            let climb = if realm == Realm::Sea { 0.0 } else { (w.elev[n] - w.elev[c]).abs() / (step * 6.371e6).max(1.0) };
-            let rough = if realm != Realm::Sea && w.flora[n] > 0.8 { 0.25 } else { 0.0 };
-            let hk = if square { k as u8 } else { 9 };
-            let nd = d + step * (1.0 + 60.0 * climb.min(0.05) + rough) + if h != 9 && hk != h { turn } else { 0.0 };
-            if nd < limit && nd < best.get(&(n, hk)).map_or(f32::MAX, |b| b.0) {
-                best.insert((n, hk), (nd, (c, h)));
-                heap.push((rank(nd + angle(w, n, to)), n, hk));
+            let nd = d + step * if sea { 1.0 } else { bore(toil(w, w.elev[c], w.elev[n], step, w.flora[n] > 0.8)) };
+            if nd < limit && nd < best.get(&n).map_or(f32::MAX, |b| b.0) {
+                best.insert(n, (nd, c));
+                heap.push((rank(nd + angle(w, n, to)), n));
             }
         }
     }
-    let mut at = end?;
-    let mut cells = vec![at.0];
-    while at.0 != from {
-        at = best[&at].1;
-        cells.push(at.0);
+    if !there {
+        return None;
+    }
+    let mut cells = vec![to];
+    while *cells.last().unwrap() != from {
+        cells.push(best[cells.last().unwrap()].1);
     }
     cells.reverse();
-    let mut line: Vec<[f32; 3]> = cells.iter().map(|&c| g.dir[c]).collect();
-    if square {
-        // Only the corners matter; along a parallel or a meridian the way between them is plain.
-        let ll: Vec<[f32; 2]> = cells.iter().map(|&c| { let p = g.lonlat(c); [p.0, p.1] }).collect();
-        return Some(ll.iter().enumerate().filter(|(i, p)| {
-            if *i == 0 || i + 1 == ll.len() {
-                return true;
+    // Now pull it taut: of the places passed, keep the few that the shortest chain of straight legs needs.
+    let every = cells.len().div_ceil(44);
+    let last = cells.len() - 1;
+    let posts: Vec<usize> = cells.iter().enumerate().filter(|(i, _)| i % every == 0 || *i == last).map(|x| *x.1).collect();
+    let at: Vec<[f32; 3]> = posts.iter().map(|&c| spot(w, c)).collect();
+    let grain = std::f32::consts::PI / g.h as f32;
+    let cost = |i: usize, j: usize| -> f32 {
+        let far = dot(at[i], at[j]).clamp(-1.0, 1.0).acos();
+        let n = (far / (0.6 * grain)).ceil().max(1.0) as usize;
+        let mut sum = 0.0;
+        let mut was = w.elev[posts[i]];
+        for k in 1..=n {
+            let c = g.cell_of(between(at[i], at[j], k as f32 / n as f32));
+            // Neighbouring posts are joined already, so only a longer leg can be refused.
+            if j > i + 1 && k < n && !open(c) {
+                return f32::MAX;
             }
-            let (a, b) = (ll[i - 1], ll[i + 1]);
-            let bend = (a[0] - p[0]).abs() > 1e-3 && (b[1] - p[1]).abs() > 1e-3 || (a[1] - p[1]).abs() > 1e-3 && (b[0] - p[0]).abs() > 1e-3;
-            bend || i % 4 == 0
-        }).map(|x| *x.1).collect());
-    }
-    line = simplify(&line, 0.75 * std::f32::consts::PI / g.h as f32);
-    if style == 3 {
-        for _ in 0..2 {
-            line = soften(&line);
+            let h = w.elev[c];
+            sum += far / n as f32 * if sea { 1.0 } else { bore(toil(w, was, h, far / n as f32, w.flora[c] > 0.8)) };
+            was = h;
+        }
+        sum
+    };
+    let mut done = vec![(f32::MAX, 0usize); posts.len()];
+    done[0].0 = 0.0;
+    for j in 1..posts.len() {
+        for i in 0..j {
+            // Every bend counts for a little, so that small gains do not make a road wander.
+            let c = cost(i, j);
+            if c < f32::MAX && done[i].0 + c + 0.12 * grain < done[j].0 {
+                done[j] = (done[i].0 + c + 0.12 * grain, i);
+            }
         }
     }
-    Some(leg(&line))
+    let mut keep = vec![posts.len() - 1];
+    while *keep.last().unwrap() != 0 {
+        keep.push(done[*keep.last().unwrap()].1);
+    }
+    let mut line: Vec<[f32; 3]> = keep.iter().rev().map(|&i| at[i]).collect();
+    if line.len() > 2 {
+        line = soften(&soften(&line, 0.22), 0.25);
+    }
+    let line = leg(&line);
+    let under = if rail && !sea { tunnels(w, &line) } else { vec![] };
+    Some(Way { line, under })
+}
+/// The stretches of a line that lie well below ground if it never climbs faster than a train can.
+fn tunnels(w: &World, line: &[[f32; 2]]) -> Vec<[usize; 2]> {
+    let at: Vec<[f32; 3]> = line.iter().map(|p| unit(p[0], p[1])).collect();
+    let mut bed: Vec<f32> = at.iter().map(|p| w.elev[w.grid.cell_of(*p)]).collect();
+    let top = bed.clone();
+    let rise = |i: usize| 0.55 * grade_limit(w) * 6.371e6 * dot(at[i - 1], at[i]).clamp(-1.0, 1.0).acos();
+    for i in 1..bed.len() {
+        bed[i] = bed[i].min(bed[i - 1] + rise(i));
+    }
+    for i in (1..bed.len()).rev() {
+        bed[i - 1] = bed[i - 1].min(bed[i] + rise(i));
+    }
+    let mut out: Vec<[usize; 2]> = vec![];
+    for i in 1..bed.len().saturating_sub(1) {
+        if top[i] - bed[i] > 420.0 {
+            match out.last_mut().filter(|x| x[1] == i) {
+                Some(x) => x[1] = i + 1,
+                None => out.push([i - 1, i + 1]),
+            }
+        }
+    }
+    out
 }
 /// A line as degrees, with points close enough together to bend with the globe.
-fn leg(line: &[[f32; 3]]) -> Vec<[f32; 2]> {
+pub fn leg(line: &[[f32; 3]]) -> Vec<[f32; 2]> {
     let mut out = vec![];
     for p in line.windows(2) {
-        let n = (dot(p[0], p[1]).clamp(-1.0, 1.0).acos() / 0.03).ceil().max(1.0) as usize;
+        let n = (dot(p[0], p[1]).clamp(-1.0, 1.0).acos() / 0.012).ceil().max(1.0) as usize;
         out.extend((0..n).map(|i| degrees(between(p[0], p[1], i as f32 / n as f32))));
     }
     out.extend(line.last().map(|p| degrees(*p)));
     out
 }
-fn between(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+pub fn between(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     normalize([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t))
 }
-fn degrees(d: [f32; 3]) -> [f32; 2] {
+pub fn degrees(d: [f32; 3]) -> [f32; 2] {
     [d[1].atan2(d[0]).to_degrees(), d[2].clamp(-1.0, 1.0).asin().to_degrees()]
 }
-/// Drop the points a straight leg passes close by (Douglas and Peucker).
-fn simplify(p: &[[f32; 3]], tol: f32) -> Vec<[f32; 3]> {
-    if p.len() < 3 {
-        return p.to_vec();
-    }
-    let (a, b) = (p[0], p[p.len() - 1]);
-    let ab = [0, 1, 2].map(|i| b[i] - a[i]);
-    let len2 = dot(ab, ab).max(1e-12);
-    let off = |q: &[f32; 3]| {
-        let aq = [0, 1, 2].map(|i| q[i] - a[i]);
-        let t = (dot(aq, ab) / len2).clamp(0.0, 1.0);
-        let r = [0, 1, 2].map(|i| aq[i] - ab[i] * t);
-        dot(r, r).sqrt()
-    };
-    let (i, far) = p.iter().enumerate().map(|(i, q)| (i, off(q))).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap();
-    if far <= tol || i == 0 || i == p.len() - 1 {
-        return vec![a, b];
-    }
-    let mut out = simplify(&p[..=i], tol);
-    out.pop();
-    out.extend(simplify(&p[i..], tol));
-    out
-}
 /// Cut the corners (Chaikin), keeping the ends.
-fn soften(p: &[[f32; 3]]) -> Vec<[f32; 3]> {
+pub fn soften(p: &[[f32; 3]], cut: f32) -> Vec<[f32; 3]> {
     let mut out = vec![p[0]];
     for q in p.windows(2) {
-        out.extend([between(q[0], q[1], 0.25), between(q[0], q[1], 0.75)]);
+        // Long legs stay straight: only the last stretch before a bend is rounded.
+        let t = cut.min(0.03 / dot(q[0], q[1]).clamp(-1.0, 1.0).acos().max(1e-4));
+        out.extend([between(q[0], q[1], t), between(q[0], q[1], 1.0 - t)]);
     }
     out.push(p[p.len() - 1]);
     out
@@ -456,7 +516,7 @@ mod tests {
         // Straight legs may clip a bay, but not cross a sea.
         let (mut wet, mut all) = (0, 0);
         for r in roads.iter().filter(|r| r.by == BY_LAND) {
-            for p in a.ways[&r.key].as_ref().unwrap() {
+            for p in &a.ways[&r.key].as_ref().unwrap().line {
                 let (lo, la) = (p[0].to_radians(), p[1].to_radians());
                 let c = w.grid.cell_of([la.cos() * lo.cos(), la.cos() * lo.sin(), la.sin()]);
                 all += 1;
@@ -468,7 +528,7 @@ mod tests {
         let ships: Vec<_> = roads.iter().filter(|r| r.by == BY_SEA).collect();
         assert!(ships.len() > 3 && roads.iter().any(|r| r.by == BY_AIR), "{} lanes", ships.len());
         for r in ships {
-            assert!(a.towns[r.a].port.is_some() && a.ways[&r.key].as_ref().unwrap().len() > 3);
+            assert!(a.towns[r.a].port.is_some() && a.ways[&r.key].as_ref().unwrap().line.len() > 3);
         }
         w.civ_clade = 0;
         w.polities.clear();
@@ -477,14 +537,37 @@ mod tests {
         assert!(a.towns.is_empty());
     }
     #[test]
-    fn every_style_finds_its_own_way() {
-        let w = peopled(4.0);
-        let from = w.polities[0].home as usize;
-        let to = (0..w.grid.n()).filter(|&c| w.polity[c] == 1).min_by(|&a, &b| (angle(&w, from, a) - 0.2).abs().total_cmp(&(angle(&w, from, b) - 0.2).abs())).unwrap();
-        let ways: Vec<_> = (0..4).map(|s| way(&w, Realm::Land, from, to, s)).collect();
-        for p in ways.iter().flatten() {
-            assert!(p.len() >= 2 && p.iter().flatten().all(|v| v.is_finite()));
+    fn roads_go_straight_or_round_and_rails_go_under() {
+        let mut w = peopled(4.0);
+        w.elev.fill(200.0);
+        w.sea = 0.0;
+        w.ice.fill(0.0);
+        w.flora.fill(0.3);
+        let at = |lon: f32, lat: f32| w.grid.cell_of(unit(lon, lat));
+        let long = |p: &Way| p.line.windows(2).map(|x| dot(unit(x[0][0], x[0][1]), unit(x[1][0], x[1][1])).clamp(-1.0, 1.0).acos()).sum::<f32>();
+        // Over a plain, in any direction, nobody walks the rows and columns of a map.
+        for to in [(30.0, 11.0), (17.0, 27.0), (40.0, 3.0)] {
+            let (a, b) = (at(0.0, 0.0), at(to.0, to.1));
+            let p = way(&w, Realm::Land, a, b, false).unwrap();
+            assert!(long(&p) < 1.02 * angle(&w, a, b) + 0.02, "{} for {}", long(&p), angle(&w, a, b));
         }
-        assert!(ways.iter().flatten().count() == 4 && ways[1] != ways[0] && ways[3] != ways[0]);
+        // A wall of mountains with a gap in the north.
+        let (a, b) = (at(0.0, 0.0), at(16.0, 0.0));
+        for lat in -40..14 {
+            for lon in [7.5, 8.9] {
+                let c = at(lon, lat as f32);
+                w.elev[c] = 4500.0;
+            }
+        }
+        let round = way(&w, Realm::Land, a, b, false).unwrap();
+        assert!(long(&round) > 1.3 * angle(&w, a, b), "{round:?}");
+        // Rounding the bend may shave the last crag, no more.
+        assert!(round.line.iter().filter(|p| w.elev[w.grid.cell_of(unit(p[0], p[1]))] > 4000.0).count() < 4, "{round:?}");
+        let under = way(&w, Realm::Land, a, b, true).unwrap();
+        assert!(long(&under) < 1.1 * angle(&w, a, b) && under.under.len() == 1 && round.under.is_empty(), "{under:?}");
+        // A ship takes the great circle where nothing is in the way.
+        w.elev.fill(-3000.0);
+        let (a, b) = (at(-60.0, 40.0), at(10.0, 45.0));
+        assert!(long(&way(&w, Realm::Sea, a, b, false).unwrap()) < 1.01 * angle(&w, a, b) + 0.02);
     }
 }

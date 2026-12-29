@@ -299,7 +299,7 @@ fn storm(w: &mut World, c: usize) {
 
 /// Fire as percolation: each burning cell lights neighbours that are green and dry enough.
 fn fire(w: &mut World, c: usize) {
-    let most = w.grid.n() / 24;
+    let most = w.grid.n() / 60;
     let mut front = vec![c];
     let mut burnt = 0;
     while let Some(k) = front.pop() {
@@ -312,11 +312,12 @@ fn fire(w: &mut World, c: usize) {
         w.civ[k] *= 0.85;
         w.haze[k] = (w.haze[k] + 0.25 * fuel).min(1.0);
         burnt += 1;
+        crate::wildfire::light(w, k, 4);
         let dry = (1.0 - w.cl[k][3] / 2600.0).clamp(0.05, 1.0);
         // Fires feed on oxygen: below about 15% they will not spread.
         let air = ((w.air.o2 - 0.13) / 0.08).clamp(0.0, 1.5);
         for i in 0..8 {
-            if w.rng.chance((0.42 * dry * air * (0.4 + fuel)).min(0.6)) {
+            if w.rng.chance((0.33 * dry * air * (0.4 + fuel)).min(0.5)) {
                 front.push(w.grid.nb(k, i));
             }
         }
