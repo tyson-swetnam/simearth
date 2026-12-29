@@ -227,7 +227,7 @@ impl View {
             surface, layout, uniform, sampler, planet_pipe, sky_pipe, front_pipe, line_pipe,
             verts: verts_b, index: index_b, index_n: index.len() as u32, trail_buf, trail_group,
             planet: None,
-            cam: Camera { lon: 0.2, lat: 0.25, zoom: 1.0, tilt: 0.0, size: (width as f32, height as f32), from: 2, to: 2, t: 1.0 },
+            cam: Camera { lon: 0.2, lat: 0.25, zoom: 1.0, tilt: 0.0, size: (width as f32, height as f32), from: GLOBE, to: GLOBE, t: 1.0 },
             config, device, queue,
             env: vec![0.0; 13],
             flow: vec![], flow_scale: 0.0, trail, age: vec![0.0; PARTICLES], rng: Rng(0x9e37_79b9),
@@ -471,6 +471,16 @@ impl View {
             self.cam.from = self.cam.to;
             self.cam.to = kind;
             self.cam.t = 0.0;
+            // Seen whole, a flat map sits a little high to clear the controls below it.
+            let whole = if (1..5).contains(&kind) { (-0.13, 0.88) } else { (0.25, 1.0) };
+            if self.planet.is_none() {
+                // Nothing on show yet, so there is nothing to morph.
+                self.cam.from = kind;
+                self.cam.t = 1.0;
+                (self.cam.lat, self.cam.zoom) = whole;
+            } else if self.cam.zoom < 1.3 {
+                self.fly = Some((self.cam.lon, whole.0, whole.1));
+            }
         }
     }
     pub fn zoom(&self) -> f32 { self.cam.zoom }

@@ -1,6 +1,6 @@
 import './style.css';
 import init, { View, projections } from '../pkg/tellurion_web.js';
-import { h, icon, short, pct, people, date, step } from './dom.js';
+import { h, icon, short, pct, people, date, step, clock } from './dom.js';
 import { Store } from './store.js';
 import { levers, reports, history, log } from './panels.js';
 
@@ -14,7 +14,7 @@ const TOOL_GROUPS = [['look', 'Look'], ['ground', 'Ground'], ['sky', 'Sky'], ['l
 const AUTOSAVE_MS = 120e3;
 
 const saved = JSON.parse(localStorage.getItem('tellurion') ?? '{}');
-const prefs = Object.assign({ projection: 0, flow: 1, graticule: true, clouds: true, night: false, turning: false, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto' }, saved);
+const prefs = Object.assign({ projection: 2, flow: 1, graticule: true, clouds: true, night: false, turning: false, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto' }, saved);
 const keep = () => localStorage.setItem('tellurion', JSON.stringify(prefs));
 
 let cat = null;
@@ -71,6 +71,7 @@ const on = {
       send({ t: 'ack' });
     }
     stats = m.stats;
+    clock.era = stats.era;
     if (first) {
       first = false;
       const p = pending ?? {};
@@ -218,7 +219,7 @@ async function newWorld() {
   const latest = s[0];
   recent.hidden = false;
   recent.append(h('div.row', h('button.primary', { onclick: () => load(latest) }, `Continue ${JSON.parse(latest.summary).name}`),
-    h('span.dim', `${date(latest.year, JSON.parse(latest.summary).phase)}, saved ${ago(latest.created)}`), h('button', { onclick: saves }, 'All saves')));
+    h('span.dim', `${date(latest.year, JSON.parse(latest.summary).phase, JSON.parse(latest.summary).era)}, saved ${ago(latest.created)}`), h('button', { onclick: saves }, 'All saves')));
 }
 const ago = (ms) => {
   const s = (Date.now() - ms) / 1000;
@@ -242,8 +243,8 @@ async function saves() {
     const rows = await store.saves().catch(() => []);
     list.replaceChildren(...(rows.length ? rows.map((r) => {
       const s = JSON.parse(r.summary);
-      return h('li', h('div', h('b', r.label || `${s.name}, ${date(r.year, s.phase)}`), h('br'),
-        h('small', [r.label && `${s.name}, ${date(r.year, s.phase)}`, `${s.temp.toFixed(1)} °C`, s.people > 0 && `${people(s.people)} people`, r.kind === 'auto' && 'autosave', r.parent && `branched at tick ${short(r.fork_tick)}`, ago(r.created), `${short(r.bytes / 1e6, 2)} MB`].filter(Boolean).join(' · '))),
+      return h('li', h('div', h('b', r.label || `${s.name}, ${date(r.year, s.phase, s.era)}`), h('br'),
+        h('small', [r.label && `${s.name}, ${date(r.year, s.phase, s.era)}`, `${s.temp.toFixed(1)} °C`, s.people > 0 && `${people(s.people)} people`, r.kind === 'auto' && 'autosave', r.parent && `branched at tick ${short(r.fork_tick)}`, ago(r.created), `${short(r.bytes / 1e6, 2)} MB`].filter(Boolean).join(' · '))),
       h('button', { onclick: () => load(r) }, 'Open'), h('button.icon', { 'aria-label': 'Delete this save', onclick: async () => { await store.remove(r.id); draw(); } }, icon('close')));
     }) : [h('li.empty', 'No saves yet.')]));
     const sn = await store.snapshots().catch(() => []);
@@ -423,7 +424,9 @@ function drawPlace() {
       [d.sea ? 'Depth' : 'Height', `${short(Math.abs(Math.round(d.elev)))} m`], ['Temperature', `${d.temp.toFixed(1)} °C`], d.sea ? ['Water', `${d.seaTemp.toFixed(1)} °C`] : ['Rain', `${short(Math.round(d.rain))} mm/yr`],
       ['Sunlight', `${Math.round(d.sun)} W/m²`], d.ice > 1 && ['Ice', `${short(Math.round(d.ice))} m thick`],
       ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
-      !d.sea && d.weath > 0 && ['Weathering', `×${short(d.weath)} the mean`], d.haze > 0.01 && ['Pollution', pct(Math.min(1, d.haze))], d.fossil > 0.05 && ['Coal and oil', pct(Math.min(1, d.fossil))],
+      !d.sea && d.weath > 0 && ['Weathering', `×${short(d.weath)} the mean`], d.haze > 0.01 && ['Pollution', pct(Math.min(1, d.haze))], d.worked > 0.01 && ['Worked land', pct(d.worked), 'Kept open by burning, grazing or the plough'],
+      d.peat > 0.02 && ['Peat', pct(d.peat), 'Drowned plants, on the way to becoming coal'], d.coal > 0.02 && ['Coal', pct(d.coal), 'Share of a great field: ten metres of seams'],
+      d.ooze > 0.02 && ['Black ooze', pct(d.ooze), 'Sunken plankton, on the way to becoming oil'], d.oil > 0.02 && ['Oil and gas', pct(d.oil), 'Share of a great field'],
     ])),
     d.canopyMax !== undefined && h('section', h('h3', 'Plants'), facts([
       ['Cover', pct(d.flora)], ['Canopy', `${short(d.canopy, 2)} m`], ['Tallest it could be', `${short(d.canopyMax, 2)} m`, 'Where sap flow through the xylem, scaling as the fourth power of vessel width, can no longer feed the leaves'],

@@ -60,7 +60,7 @@ fn numbered() -> Vec<(String, [u8; 3])> {
     (0..12).map(|i| (format!("{}", i + 1), TWELVE[i])).collect()
 }
 
-pub const LAYERS: [Layer; 27] = [
+pub const LAYERS: [Layer; 29] = [
     Layer { key: "natural", label: "Natural", group: "World", help: "The planet as it would look from orbit.", scale: Scale::Classes(Vec::new), value: |_, _| NONE },
     Layer { key: "biome", label: "Biomes", group: "World", help: "Living zones set by heat, water and plant cover.", scale: Scale::Classes(|| named(&life::BIOMES)), value: |w, c| life::biome(w, c) as u8 as f32 },
     Layer { key: "elev", label: "Elevation", group: "Crust", help: "Height above or below the present sea level.", scale: ramp(HYPSO, -6000.0, 6000.0, "m"), value: |w, c| w.elev[c] - w.sea },
@@ -88,7 +88,9 @@ pub const LAYERS: [Layer; 27] = [
     Layer { key: "nations", label: "Nations", group: "People", help: "Who holds what.", scale: Scale::Classes(numbered), value: |w, c| if w.polity[c] == 0 { NONE } else { w.polity[c] as f32 - 1.0 } },
     Layer { key: "people", label: "Population", group: "People", help: "People per square kilometre.", scale: logramp(AMBER, 0.01, 300.0, "/km²"), value: |w, c| some(w.civ[c] / (w.grid.area[c / w.grid.w] * 510.0), 1e-5) },
     Layer { key: "haze", label: "Pollution", group: "People", help: "Smoke, soot and fallout.", scale: ramp(VIOLET, 0.0, 1.0, ""), value: |w, c| some(w.haze[c], 0.004) },
-    Layer { key: "fossil", label: "Coal, oil & gas", group: "People", help: "Buried life, waiting for whoever learns to dig.", scale: ramp(AMBER, 0.0, 1.0, ""), value: |w, c| some(w.fossil[c], 0.01) },
+    Layer { key: "worked", label: "Worked land", group: "People", help: "Ground kept open by burning, grazing and the plough.", scale: ramp(AMBER, 0.0, 0.8, "of the ground"), value: |w, c| some(w.worked[c], 0.01) },
+    Layer { key: "coal", label: "Peat and coal", group: "Crust", help: "Drowned forests, pressed by burial. Peat is the young stage.", scale: ramp(AMBER, 0.0, 1.0, ""), value: |w, c| some((w.coal[c] + 0.4 * w.peat[c]).min(1.0), 0.01) },
+    Layer { key: "oil", label: "Oil and gas", group: "Crust", help: "Plankton from stagnant shallow seas, cooked underground.", scale: ramp(VIOLET, 0.0, 1.0, ""), value: |w, c| some((w.oil[c] + 0.4 * w.ooze[c]).min(1.0), 0.01) },
     Layer { key: "vapour", label: "Vapour", group: "Air & water", help: "Water vapour in the air.", scale: ramp(BLUE, 0.0, 35.0, "mbar"), value: |w, c| w.cl[c][2] },
     Layer { key: "pale", label: "Pale blooms", group: "Life", help: "Petalworld only: where the pale flowers outnumber the dark.", scale: ramp(VIOLET, 0.0, 1.0, "of cover"), value: |w, c| if w.flora[c] > 0.01 && w.preset == tellurion_core::petal::PRESET { w.pale[c] / w.flora[c] } else { NONE } },
 ];

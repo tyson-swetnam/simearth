@@ -489,7 +489,7 @@ pub fn evolve_guilds(w: &mut World) {
     ];
     // Generations set the pace of mutation, and warmth sets the pace of generations.
     let warm = crate::bio::arrhenius(w.sea_temp.clamp(0.0, 45.0), 0.65).clamp(0.3, 3.0);
-    let odds = 0.0045 * w.p[P::Mutation] * warm * (w.dt / 2.0).sqrt();
+    let odds = 0.0045 * w.p[P::Mutation] * warm * (w.dt / 2.0).sqrt() * w.evolution();
     for (k, r) in ready.into_iter().enumerate() {
         if r && !has(k) && w.rng.chance(odds) {
             w.guilds |= 1 << k;

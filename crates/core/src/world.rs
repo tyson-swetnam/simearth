@@ -52,15 +52,12 @@ pub enum Phase {
     Forge = 0,
     Broth = 1,
     Bloom = 2,
-    Hearth = 3,
-    Engine = 4,
+    Dawn = 3,
+    Hearth = 4,
+    Engine = 5,
 }
 impl Phase {
-    pub const NAMES: [&str; 5] = ["Forge", "Broth", "Bloom", "Hearth", "Engine"];
-    /// Millions of years per tick.
-    pub fn dt(self) -> f32 {
-        [2.0, 2.0, 0.5, 20.0e-6, 1.0e-6][self as usize]
-    }
+    pub const NAMES: [&str; 6] = ["Forge", "Broth", "Bloom", "Dawn", "Hearth", "Engine"];
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -76,6 +73,11 @@ pub struct Stats {
     pub flora_land: f32,
     pub fauna: f32,
     pub fossil: f32,
+    pub peat: f32,
+    pub coal: f32,
+    pub oil: f32,
+    /// Share of the land under people's hands.
+    pub worked: f32,
     pub fungi: f32,
     /// Net primary production, Pg C per year.
     pub npp_land: f32,
@@ -148,7 +150,15 @@ pub struct World {
     pub pale: Vec<f32>,
     pub flora_stage: u8,
     pub flora_progress: f32,
-    pub fossil: Vec<f32>,
+    /// Fuel in the making and made, 0..1; see `fuel`.
+    pub peat: Vec<f32>,
+    pub ooze: Vec<f32>,
+    pub coal: Vec<f32>,
+    pub oil: Vec<f32>,
+    /// Mean year in which today's coal and oil were laid down.
+    pub laid: [f64; 2],
+    /// Share of each cell that people keep burned, grazed or ploughed.
+    pub worked: Vec<f32>,
     pub clade: Vec<u8>,
     pub grade: Vec<u8>,
     pub pop: Vec<f32>,
@@ -161,6 +171,11 @@ pub struct World {
     pub best_grade: [u8; NCLADES],
     pub sparks: Vec<(u32, f32)>,
     // People
+    /// The clade on its way to sapience, or 0, and how far along it is; past 1 it only lacks fire.
+    pub dawn_clade: u8,
+    pub dawn: f32,
+    /// The year from which human time is counted.
+    pub era: f64,
     pub civ_clade: u8,
     pub civ: Vec<f32>,
     pub polity: Vec<u8>,
@@ -241,7 +256,12 @@ impl World {
             pale: vec![0.0; n],
             flora_stage: 0,
             flora_progress: 0.0,
-            fossil: vec![0.0; n],
+            peat: vec![0.0; n],
+            ooze: vec![0.0; n],
+            coal: vec![0.0; n],
+            oil: vec![0.0; n],
+            laid: [0.0; 2],
+            worked: vec![0.0; n],
             clade: vec![0; n],
             grade: vec![0; n],
             pop: vec![0.0; n],
@@ -260,6 +280,9 @@ impl World {
             sea_temp: 15.0,
             best_grade: [0; NCLADES],
             sparks: vec![],
+            dawn_clade: 0,
+            dawn: 0.0,
+            era: 0.0,
             civ_clade: 0,
             civ: vec![0.0; n],
             polity: vec![0; n],
@@ -297,6 +320,8 @@ impl World {
     pub fn phase(&self) -> Phase {
         if self.civ_clade != 0 {
             if self.lead_tech() >= 5.0 { Phase::Engine } else { Phase::Hearth }
+        } else if self.dawn_clade != 0 {
+            Phase::Dawn
         } else if self.stats.fauna > 0.0 {
             Phase::Bloom
         } else if self.stats.micro > 0.0 {
@@ -304,6 +329,33 @@ impl World {
         } else {
             Phase::Forge
         }
+    }
+
+    /// Millions of years in the next tick. Mountains, then bodies, then brains, then tools:
+    /// each moves faster than the last, and the clock slows to keep them all in view.
+    pub fn pace(&self) -> f32 {
+        let years = match self.phase() {
+            Phase::Forge | Phase::Broth => return 2.0,
+            Phase::Bloom => return 0.5,
+            Phase::Dawn => if self.dawn < 1.0 { 10_000.0 } else { 2_000.0 },
+            Phase::Hearth | Phase::Engine => {
+                let lead = self.lead_tech();
+                match lead as usize {
+                    // Slowing into the first harvest.
+                    0 | 1 => (1500.0 * (2.0 - lead)).clamp(200.0, 1000.0),
+                    2 | 3 => 50.0,
+                    4 => 4.0,
+                    5 => 2.0,
+                    _ => 0.5,
+                }
+            }
+        };
+        years * 1e-6
+    }
+    /// Share of a full evolutionary step in this tick. Bodies change over millions of years,
+    /// so while peoples come and go the rest of life all but stands still.
+    pub fn evolution(&self) -> f32 {
+        (self.dt / 0.5).min(1.0)
     }
 
     /// One tick with the climate solved on the CPU.
@@ -316,8 +368,7 @@ impl World {
     /// The part of a tick before the climate: time, sky and crust. Callers who solve
     /// the climate elsewhere (the GPU) update `cl` between this and `finish`.
     pub fn begin(&mut self) {
-        let phase = self.phase();
-        self.dt = phase.dt();
+        self.dt = self.pace();
         let dt = self.dt;
         self.tick += 1;
         self.year += dt as f64 * 1e6;
@@ -340,6 +391,7 @@ impl World {
         } else {
             chem::step(self, dt);
             life::step(self);
+            crate::fuel::bury(self);
             civ::step(self);
         }
         self.works_step();
@@ -395,7 +447,10 @@ impl World {
                 }
                 s.micro += a * self.micro[c];
                 s.flora += a * self.flora[c];
-                s.fossil += a * self.fossil[c];
+                s.peat += a * self.peat[c];
+                s.coal += a * self.coal[c];
+                s.oil += a * self.oil[c];
+                s.worked += a * self.worked[c];
                 s.fungi += a * self.fungi[c];
                 // 510 million km² turns kg/m² into petagrams.
                 if land { s.npp_land += 510.0 * a * self.npp[c] } else { s.npp_sea += 510.0 * a * self.npp[c] }
@@ -411,6 +466,8 @@ impl World {
                 }
             }
         }
+        s.fossil = s.coal + s.oil;
+        s.worked = if s.land > 0.0 { s.worked / s.land } else { 0.0 };
         s.flora_land = if s.land > 0.0 { s.flora / s.land } else { 0.0 };
         self.sea_temp = if wet > 0.0 { warmth / wet } else { s.temp };
         self.stats = s;

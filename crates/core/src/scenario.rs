@@ -152,9 +152,7 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
             w.guilds = 0xff;
             w.oxidised = 21;
             w.moons = vec![Moon::new("Luna", 1.0, 60.3, 5.1)];
-            for c in 0..w.grid.n() {
-                w.fossil[c] = if w.elev[c] > -300.0 { 0.35 * crate::rng::fbm(w.grid.dir[c], 4.0, 3, 9).max(0.0) } else { 0.0 };
-            }
+            crate::fuel::earth(&mut w, unit);
         }
         2 => {
             real_crust(&mut w, MARS);
@@ -379,11 +377,11 @@ fn populate(w: &mut World) {
             w.grade[c] = life::SAPIENT;
             w.pop[c] = 0.8;
             if k == 0 {
-                civ::found(w, c, 1.85);
+                civ::found(w, c, 1.985);
                 w.events.clear();
             } else {
                 let name = ["", "Sennor", "Kethuan", "Harava", "Tlamec", "Quenda", "Adamwe"][k].to_string();
-                w.polities.push(civ::Polity { name, tech: 1.6, home: c as u32, alive: true, ..Default::default() });
+                w.polities.push(civ::Polity { name, tech: 1.94, home: c as u32, alive: true, ..Default::default() });
                 w.polity[c] = k as u8 + 1;
             }
             w.civ[c] = 0.05;
@@ -422,6 +420,7 @@ impl World {
         self.flora_stage = s.flora_stage;
         self.best_grade = s.best_grade;
         self.civ_clade = s.civ_clade;
+        self.era = s.era;
         self.polities = s.polities.clone();
         for p in &mut self.polities {
             let h = p.home as usize;

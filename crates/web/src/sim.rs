@@ -177,11 +177,12 @@ impl Sim {
         let kg = ((w.water - w.ice_gel).max(0.0) as f64 * 5.1e14 * 1027.0 * (1.0 - w.steam as f64)).max(1e15);
         let nations = w.polities.iter().filter(|p| p.alive).count();
         Obj::new()
-            .str("name", &w.name).num("preset", w.preset).num("seed", w.seed as f64).num("tick", w.tick as f64).num("year", w.year)
+            .str("name", &w.name).num("preset", w.preset).num("seed", w.seed as f64).num("tick", w.tick as f64).num("year", w.year).num("era", w.era).num("dawn", w.dawn)
             .num("phase", phase as u8).num("dt", w.dt * 1e6).num("flux", w.flux).num("income", w.income_rate())
             .str("goal", goal).num("done", done).bool("won", w.won).num("width", w.grid.w as u32)
             .num("temp", s.temp).num("rain", s.rain).num("cloud", s.cloud).num("land", s.land).num("ice", s.ice)
-            .num("micro", s.micro).num("flora", s.flora_land).num("fauna", s.fauna).num("fungi", s.fungi).num("fossil", s.fossil)
+            .num("micro", s.micro).num("flora", s.flora_land).num("fauna", s.fauna).num("fungi", s.fungi).num("fossil", s.fossil).num("peat", s.peat).num("coal", s.coal).num("oil", s.oil).num("worked", s.worked)
+            .num("coalYear", w.laid[0]).num("oilYear", w.laid[1]).raw("fuel", list(w.econ.fuel.iter().map(|x| num(*x))))
             .num("nppLand", s.npp_land).num("nppSea", s.npp_sea).num("haze", s.haze).num("people", s.people)
             .raw("clades", list(s.clades.iter().map(|x| num(*x))))
             .raw("best", list(w.best_grade.iter().map(|x| num(*x)))).num("floraStage", w.flora_stage).num("guilds", w.guilds)
@@ -261,7 +262,7 @@ impl Sim {
             .num("cell", c as u32).num("lon", lon).num("lat", lat).bool("sea", sea).num("elev", w.elev[c] - w.sea).num("temp", t)
             .num("seaTemp", w.cl[c][1]).num("rain", w.cl[c][3]).num("cloud", layers::cloud(w, c)).num("sun", w.sunlight(c)).num("ice", w.ice[c])
             .str("biome", life::BIOMES[life::biome(w, c) as usize].0).str("rock", chem::ROCKS[w.rock[c].min(4) as usize].0)
-            .num("plate", w.plate[c] + 1).num("age", w.age[c]).num("thick", w.thick[c]).num("weath", w.weath[c]).num("fossil", w.fossil[c])
+            .num("plate", w.plate[c] + 1).num("age", w.age[c]).num("thick", w.thick[c]).num("weath", w.weath[c]).num("peat", w.peat[c]).num("ooze", w.ooze[c]).num("coal", w.coal[c]).num("oil", w.oil[c]).num("worked", w.worked[c])
             .num("micro", w.micro[c]).num("flora", w.flora[c]).num("fungi", w.fungi[c]).num("npp", w.npp[c]).num("haze", w.haze[c]);
         if !sea && w.flora_stage > 0 {
             o = o.num("canopy", w.height[c]).num("canopyMax", k.height).num("plant", k.plant).num("biomass", k.biomass).str("limit", limits[k.limit as usize]);

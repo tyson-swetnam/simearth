@@ -258,3 +258,57 @@ fn oceans_stay_buffered_through_deep_time() {
     assert!(odd < 20, "pH was out of range for {odd} of 500 steps");
     assert!(w.air.o2 > 0.04 && w.air.co2 > 2e-5, "O2 {} CO2 {}", w.air.o2, w.air.co2);
 }
+
+/// Coal needs wet lowland forest; oil needs shallow sea and plankton; both need time.
+#[test]
+fn fuel_forms_only_where_life_was_buried() {
+    let mut w = create(0, 12, 256);
+    run(&mut w, 300);
+    assert!(w.flora_stage == 0 && w.stats.coal == 0.0, "coal before plants: {}", w.stats.coal);
+    let mut dead = create(2, 5, 256);
+    run(&mut dead, 200);
+    assert!(dead.stats.coal < 1e-6 && dead.stats.oil < 1e-6, "fuel on a lifeless world");
+    let earth = create(1, 1, 256);
+    assert!(earth.stats.coal > 0.003 && earth.stats.oil > 0.002);
+    assert!(earth.laid[0] < earth.laid[1], "Earth's coal is older than its oil");
+}
+
+/// Ages come in the order and at about the speed they did here.
+#[test]
+fn tools_quicken() {
+    let mut w = create(1, 7, 256);
+    let mut at = [0f64; 9];
+    let (coal, start) = (w.stats.coal, w.year);
+    let mut worked = 0f32;
+    for _ in 0..1200 {
+        let years = w.year - start;
+        let lead = w.lead_tech();
+        for (k, t) in at.iter_mut().enumerate() {
+            if *t == 0.0 && lead >= k as f32 {
+                *t = years.max(1.0);
+            }
+        }
+        worked = worked.max(w.stats.worked);
+        w.tick();
+        w.events.clear();
+        if at[7] > 0.0 {
+            break;
+        }
+    }
+    assert!(at[7] > 0.0, "never got past the atom: {at:?}");
+    let (farm, engine, chip) = (at[4] - at[2], at[5] - at[4], at[7] - at[6]);
+    assert!((2_000.0..20_000.0).contains(&farm), "farm to sail took {farm}");
+    assert!((60.0..1_500.0).contains(&engine), "sail to steam took {engine}");
+    assert!((10.0..200.0).contains(&chip), "atom to the next age took {chip}");
+    assert!(worked > 0.05, "people changed only {worked} of the land");
+    assert!(w.stats.coal < coal, "nobody burned the coal");
+}
+
+/// Fire needs air that will feed it.
+#[test]
+fn thin_air_holds_no_flame() {
+    let mut w = create(1, 1, 256);
+    assert!(tellurion_core::fuel::flame(&w) > 0.9);
+    w.air.o2 = 0.08;
+    assert!(tellurion_core::fuel::flame(&w) == 0.0);
+}

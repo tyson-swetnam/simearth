@@ -26,7 +26,8 @@ impl Rng {
         ((self.next_u64() >> 32) * n as u64 >> 32) as usize
     }
     pub fn chance(&mut self, p: f32) -> bool {
-        self.f() < p
+        // A float has 24 good bits, so very long odds are drawn in two halves.
+        if p < 1e-4 { self.f() < p * 1024.0 && self.f() < 1.0 / 1024.0 } else { self.f() < p }
     }
     /// Uniform direction on the unit sphere.
     pub fn dir(&mut self) -> [f32; 3] {

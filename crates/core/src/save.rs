@@ -10,7 +10,7 @@ use crate::params::COUNT;
 use crate::world::{Air, Work, World};
 
 const MAGIC: &[u8; 4] = b"TLRN";
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 struct W(Vec<u8>);
 impl W {
@@ -74,7 +74,7 @@ macro_rules! float_fields {
     ($w:expr) => {
         [
             &mut $w.thick, &mut $w.age, &mut $w.lava, &mut $w.elev, &mut $w.zonal, &mut $w.ice, &mut $w.micro,
-            &mut $w.flora, &mut $w.fossil, &mut $w.pop, &mut $w.civ, &mut $w.haze,
+            &mut $w.flora, &mut $w.peat, &mut $w.ooze, &mut $w.coal, &mut $w.oil, &mut $w.worked, &mut $w.pop, &mut $w.civ, &mut $w.haze,
             &mut $w.mass, &mut $w.fungi, &mut $w.npp, &mut $w.height, &mut $w.insol, &mut $w.pale,
         ]
     };
@@ -109,6 +109,10 @@ impl World {
         o.u8(self.oxidised);
         o.f(self.sea_temp);
         o.u32(self.impacts);
+        o.u64(self.era.to_bits());
+        self.laid.iter().for_each(|x| o.u64(x.to_bits()));
+        o.f(self.dawn);
+        o.u8(self.dawn_clade);
         for b in [self.flora_stage, self.civ_clade, self.departed as u8, self.won as u8] {
             o.u8(b);
         }
@@ -148,6 +152,7 @@ impl World {
         let e = self.econ;
         o.fs(&[e.demand, e.met, e.emissions_ppm]);
         o.fs(&e.supply);
+        o.fs(&e.fuel);
         for v in float_fields!(self) {
             o.fs(v);
         }
@@ -196,6 +201,10 @@ impl World {
         w.oxidised = r.u8()?;
         w.sea_temp = r.f()?;
         w.impacts = r.u32()?;
+        w.era = f64::from_bits(r.u64()?);
+        w.laid = [f64::from_bits(r.u64()?), f64::from_bits(r.u64()?)];
+        w.dawn = r.f()?;
+        w.dawn_clade = r.u8()?.min(NCLADES as u8 - 1);
         w.flora_stage = r.u8()?.min(4);
         w.civ_clade = r.u8()?.min(NCLADES as u8 - 1);
         w.departed = r.u8()? != 0;
@@ -222,8 +231,9 @@ impl World {
                 cells: r.u32()?, home: r.u32()?, war: r.u8()?, alive: r.u8()? != 0,
             });
         }
-        w.econ = Economy { demand: r.f()?, met: r.f()?, emissions_ppm: r.f()?, supply: [0.0; 5] };
+        w.econ = Economy { demand: r.f()?, met: r.f()?, emissions_ppm: r.f()?, supply: [0.0; 5], fuel: [0.0; 4] };
         r.fs(&mut w.econ.supply)?;
+        r.fs(&mut w.econ.fuel)?;
         for v in float_fields!(w) {
             r.fs(v)?;
         }

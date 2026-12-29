@@ -30,6 +30,8 @@ pub struct Economy {
     pub supply: [f32; 5],
     pub met: f32,
     pub emissions_ppm: f32,
+    /// How far wood, peat, coal and oil within reach would cover the need, 0..1.
+    pub fuel: [f32; 4],
 }
 
 const NAMES_A: [&str; 16] = ["Va", "Tor", "Ily", "Kesh", "Mar", "Oru", "Sen", "Bal", "Dra", "Eth", "Quo", "Lum", "Hae", "Nor", "Zi", "Pel"];
@@ -56,6 +58,8 @@ pub fn capacity(w: &World, c: usize, tech: f32) -> f32 {
     } else {
         if sea { return 0.0 }
         let wet = (w.cl[c][3] / 700.0).min(1.0) + 0.04 * tech / 8.0;
+        // Fresh grass after a fire feeds more game than the forest it replaced.
+        let wet = wet * if tech < 2.2 { 1.0 + 0.8 * w.worked[c] } else { 1.0 };
         if w.civ_clade == life::MACHINES { 0.5 } else { wet * (0.15 + 0.85 * w.flora[c].min(1.0)).min(1.0) }
     };
     let i = tech as usize;
@@ -70,13 +74,75 @@ pub fn capacity(w: &World, c: usize, tech: f32) -> f32 {
 /// Awaken a people at a sapient population.
 pub fn found(w: &mut World, c: usize, tech: f32) {
     w.civ_clade = w.clade[c];
+    if w.dawn_clade == 0 {
+        w.era = w.year;
+    }
+    (w.dawn_clade, w.dawn) = (0, 0.0);
     let p = new_polity(w, c, tech);
     let who = CLADES[w.civ_clade as usize].name;
-    let msg = format!("{who} have tamed fire. The {} are the first people of this world.", p.name);
+    let feat = if CLADES[w.civ_clade as usize].realm == Realm::Sea { "have learned to work the heat of the vents" } else { "have tamed fire" };
+    let msg = format!("{who} {feat}. The {} are the first people of this world.", p.name);
     w.polities = vec![p];
     w.polity[c] = 1;
     w.civ[c] = 0.01;
     w.event(Kind::Civ, 3, Some(c), msg);
+}
+
+/// From clever to sapient, about a quarter of a million years, then some tens of thousands
+/// more until somebody keeps a fire.
+fn dawn(w: &mut World) {
+    let id = w.dawn_clade;
+    if id == 0 {
+        return;
+    }
+    // The tick that lit the first spark was still a geological one.
+    if w.dt > 0.02 {
+        return;
+    }
+    let years = w.dt * 1e6;
+    let haste = w.p[P::Advancement].max(0.1) * if w.sparks.is_empty() { 1.0 } else { 4.0 };
+    let need = if w.dawn < 1.0 { SAPIENT - 1 } else { SAPIENT };
+    // The best-fed land of the most able.
+    w.civ_clade = id;
+    let best = (0..w.grid.n())
+        .filter(|&c| w.clade[c] == id && w.grade[c] >= need && w.pop[c] > 0.1)
+        .max_by(|&a, &b| capacity(w, a, 1.0).total_cmp(&capacity(w, b, 1.0)));
+    w.civ_clade = 0;
+    let name = CLADES[id as usize].name;
+    let Some(c) = best else {
+        (w.dawn_clade, w.dawn) = (0, 0.0);
+        w.event(Kind::Life, 2, None, format!("The last of the toolmaking {name} have died. The stones they shaped lie where they fell."));
+        return;
+    };
+    if w.dawn < 1.0 {
+        w.dawn += years / 250_000.0 * haste;
+        if w.dawn >= 1.0 {
+            for (k, _) in w.grid.disc(c, 0.05) {
+                if w.clade[k] == id {
+                    w.grade[k] = SAPIENT;
+                }
+            }
+            w.best_grade[id as usize] = SAPIENT;
+            w.event(Kind::Life, 3, Some(c), format!("{name} are looking back at the stars. Sapience has arrived."));
+        }
+    } else {
+        // No flame without air to feed it and something dry to burn. Sea peoples use hot vents.
+        let sea = CLADES[id as usize].realm == Realm::Sea;
+        let spark = if sea { 1.0 } else { crate::fuel::flame(w) * (w.stats.flora_land * 10.0).min(1.0) };
+        if w.rng.chance(years / 40_000.0 * haste * spark) {
+            found(w, c, 1.0);
+        } else if spark < 0.05 {
+            w.dawn += years / 400_000.0;
+            if w.dawn > 2.0 {
+                for c in 0..w.grid.n() {
+                    w.grade[c] = w.grade[c].min(SAPIENT - 1);
+                }
+                w.best_grade[id as usize] = SAPIENT - 1;
+                (w.dawn_clade, w.dawn) = (0, 0.0);
+                w.event(Kind::Life, 2, Some(c), format!("The {name} had the wit for it, but nothing on this world will hold a flame. Without fire, big brains cost too much to feed."));
+            }
+        }
+    }
 }
 
 pub fn step(w: &mut World) {
@@ -85,13 +151,10 @@ pub fn step(w: &mut World) {
         if w.departed {
             return;
         }
-        for _ in 0..(n / 64) {
-            let c = w.rng.below(n);
-            if w.grade[c] == SAPIENT && w.pop[c] > 0.4 {
-                found(w, c, 1.0);
-                break;
-            }
+        for c in 0..n {
+            crate::fuel::rest(w, c, w.dt * 1e6);
         }
+        dawn(w);
         return;
     }
     economy(w);
@@ -104,6 +167,8 @@ pub fn step(w: &mut World) {
     let clean = w.p.effort(P::EfStewardship);
     let dirty = w.econ.supply[3] + 0.3 * w.econ.supply[0];
     let dirt = dirty / w.econ.supply.iter().sum::<f32>().max(1e-6);
+    let flame = crate::fuel::flame(w);
+    let mut cleared = 0f32;
 
     for c in 0..n {
         let hz = w.haze[c];
@@ -112,6 +177,7 @@ pub fn step(w: &mut World) {
         }
         let id = w.polity[c];
         if id == 0 {
+            crate::fuel::rest(w, c, years);
             continue;
         }
         let k = id as usize - 1;
@@ -129,8 +195,9 @@ pub fn step(w: &mut World) {
         cells[k] += 1;
         // Fields and towns replace the wild; smoke follows.
         let density = p1 / (w.grid.area[c / w.grid.w] * 32768.0);
-        let clear = (density * 0.05).min(0.03) * (1.4 - 0.4 * clean.min(2.0));
-        w.flora[c] *= 1.0 - clear.max(0.0);
+        if w.elev[c] >= w.sea && w.civ_clade != life::MACHINES {
+            cleared += w.grid.area[c / w.grid.w] * crate::fuel::work_land(w, c, tech, p1 / cap.max(1e-6), years, flame);
+        }
         if tech >= 5.0 {
             w.haze[c] = (w.haze[c] + density * 0.018 * dirt * (1.5 - 0.5 * clean).max(0.1)).min(1.0);
         }
@@ -139,6 +206,8 @@ pub fn step(w: &mut World) {
         }
     }
 
+    // Forest turned to smoke: kg/m² over the globe to ppm, less the half that sea and regrowth take back.
+    w.air.co2 += cleared * 5.1e14 * 1e-12 * 0.47 * 0.5 * 1e-6;
     for k in 0..w.polities.len() {
         w.polities[k].pop = pop[k];
         w.polities[k].cells = cells[k];
@@ -232,14 +301,31 @@ fn economy(w: &mut World) {
     let demand = pop * (0.25 * tech).powi(3).max(0.02);
     let ramp = |from: f32, to: f32| ((tech - from) / (to - from)).clamp(0.0, 1.0);
     // Output per unit of investment for each source at this level of know-how.
-    let wild = (w.stats.flora * 4.0).min(1.0);
-    let reserve = (w.stats.fossil * 25.0).min(1.0);
+    let near = crate::fuel::reach(w, tech);
+    let fuel = [
+        (near.wood * 9000.0 / demand).min(1.0),
+        (near.peat * 400.0).min(1.0) * ramp(1.2, 2.5),
+        (near.coal * 120.0).min(1.0),
+        (near.oil * 120.0).min(1.0),
+    ];
+    // Under water nothing burns, but kelp feeds and hot vents work for whoever tends them.
+    let sea = CLADES[w.civ_clade as usize].realm == Realm::Sea;
+    let had = std::mem::replace(&mut w.econ.fuel, fuel);
+    if tech > 5.0 {
+        for (i, what) in [(2, "The coal is giving out. Seams that took an age to form are gone in a few lifetimes."), (3, "The oil is giving out. The easy wells are dry.")] {
+            if had[i] >= 0.15 && fuel[i] < 0.15 {
+                w.event(Kind::Civ, 2, None, what.into());
+            }
+        }
+    }
+    // Peat for hearths, coal once shafts can be drained, oil once wells can be drilled.
+    let dug = [0.10 * fuel[1], 0.85 * ramp(4.2, 5.3) * fuel[2], 0.65 * ramp(5.4, 6.2) * fuel[3]];
     let k = demand * 5.0;
     let eff = [
-        0.9 * wild * (1.0 - 0.75 * ramp(4.5, 7.0)),
+        0.9 * fuel[0] * (1.0 - 0.75 * ramp(4.5, 7.0)),
         0.10 + 0.15 * ramp(3.5, 5.0) + 0.95 * ramp(6.2, 7.6),
-        0.15 * ramp(2.0, 4.0) + 0.65 * ramp(5.0, 6.5),
-        1.7 * ramp(4.6, 5.6) * reserve,
+        0.15 * ramp(2.0, 4.0) + 0.65 * ramp(5.0, 6.5) + if sea { 0.5 } else { 0.0 },
+        1.7 * dug.iter().sum::<f32>().min(1.0),
         1.7 * ramp(6.0, 6.8),
     ];
     let src = [P::EnBiomass, P::EnSunWind, P::EnWaterGeo, P::EnFossil, P::EnNuclear];
@@ -258,40 +344,55 @@ fn economy(w: &mut World) {
     let ppm_yr = supply[3] * 0.00042 + supply[0] * 0.00005;
     w.econ.emissions_ppm = ppm_yr;
     w.air.co2 += ppm_yr * years * 1e-6;
-    if supply[3] > 0.0 && w.stats.fossil > 0.0 {
-        let burn = (supply[3] * years * 1.1e-8 / w.stats.fossil).min(0.05);
-        w.fossil.iter_mut().for_each(|f| *f *= 1.0 - burn);
+    let mix: f32 = dug.iter().sum();
+    if supply[3] > 0.0 && mix > 0.0 {
+        let burn = |part: f32, near: f32| if near > 0.0 { (supply[3] * part / mix * years * BURN / near).min(0.05) } else { 0.0 };
+        let share = [burn(dug[0], near.peat), burn(dug[1], near.coal), burn(dug[2], near.oil)];
+        crate::fuel::dig(w, tech, share);
+        // What goes into the air came out of the rock.
+        w.chem.corg = (w.chem.corg - ppm_yr as f64 * years as f64 * 1e-6 * crate::chem::MOL_PER_BAR).max(1e17);
     }
 }
+/// Fields used up by one unit of fossil power in a year.
+const BURN: f32 = 3.0e-9;
 
 fn progress(w: &mut World) {
     let research = w.p.effort(P::EfResearch);
     let years = w.dt * 1e6;
-    let lead = w.polities.iter().filter(|p| p.alive).map(|p| p.tech).fold(0.0, f32::max);
-    // Typical length of each age, in years.
-    let span = [1.0, 5200.0, 3600.0, 2200.0, 420.0, 150.0, 75.0, 90.0, 1e9];
+    let mut lead = w.polities.iter().filter(|p| p.alive).map(|p| p.tech).fold(0.0, f32::max);
+    // Typical length of each age, in years, after our own: tens of thousands from fire to
+    // farming, thousands to ships, centuries to engines, then decades.
+    let span = [1.0, 45_000.0, 4200.0, 2900.0, 250.0, 130.0, 32.0, 22.0, 1e9];
     for k in 0..w.polities.len() {
         let p = &w.polities[k];
         if !p.alive || p.tech >= 8.0 {
             continue;
         }
         let size = (p.pop / 20.0 + 0.3).min(1.0).sqrt();
-        let borrow = if p.tech + 0.3 < lead { 2.0 } else { 1.0 };
+        // Engines are made of heat. Without buried fuel, falling water and firewood must do.
+        let gate = match p.tech as usize {
+            4 | 5 if CLADES[w.civ_clade as usize].realm == Realm::Sea => 0.7,
+            4 => 0.3 + 0.7 * w.econ.fuel[2].max(0.5 * w.econ.fuel[3]),
+            5 => 0.35 + 0.65 * w.econ.fuel[2].max(w.econ.fuel[3]),
+            _ => 1.0,
+        };
         let v = years / span[p.tech as usize]
             * (0.15 + 0.85 * research)
             * (0.35 + 0.65 * w.econ.met)
             * (1.0 - 0.7 * p.unrest)
             * size
-            * borrow;
+            * gate
+            // Whoever is behind learns from whoever is ahead.
+            + (lead - p.tech) * years / span[lead as usize] * (0.15 + 0.85 * research);
         let old = p.tech as usize;
         // A tick can carry a people into the next age but never past it.
         let new = (p.tech + v).min(old as f32 + 1.0);
         w.polities[k].tech = new;
         if new as usize > old && new > lead {
             let what = [
-                "", "", "have planted the first fields.", "are casting bronze and raising walls.",
-                "have put to sea in search of the edge of the world.",
-                "have built engines. Smoke is climbing over the cities.",
+                "", "", if CLADES[w.civ_clade as usize].realm == Realm::Sea { "have planted the first kelp fields." } else { "have planted the first fields." }, "are casting bronze and raising walls.",
+                if CLADES[w.civ_clade as usize].realm == Realm::Sea { "have mapped every current of the ocean." } else { "have put to sea in search of the edge of the world." },
+                if CLADES[w.civ_clade as usize].realm == Realm::Sea { "have harnessed the vents to engines." } else { "have built engines. Smoke is climbing over the cities." },
                 "have split the atom.", "have learned to run a world on light and wind.",
                 "are building arks in orbit.",
             ][new as usize];
@@ -299,8 +400,58 @@ fn progress(w: &mut World) {
             let home = w.polities[k].home as usize;
             w.event(Kind::Civ, 3, Some(home), msg);
         }
+        if new > lead {
+            let sea = CLADES[w.civ_clade as usize].realm == Realm::Sea;
+            for (at, what) in if sea { SEA_MILESTONES } else { MILESTONES } {
+                if lead < at && new >= at {
+                    let msg = format!("The {} {what}", w.polities[k].name);
+                    let home = w.polities[k].home as usize;
+                    w.event(Kind::Civ, 2, Some(home), msg);
+                }
+            }
+            let p_ = k;
+            for (at, k) in [(4.3, 0), (5.6, 1)] {
+                if (!sea || k == 1) && lead < at && new >= at {
+                    let (who, home) = (w.polities[p_].name.clone(), w.polities[p_].home as usize);
+                    let found = w.econ.fuel[2 + k] > 0.08;
+                    crate::fuel::strike(w, &who, home, k, found);
+                }
+            }
+        }
+        lead = lead.max(new);
     }
 }
+/// Turning points inside the ages.
+const SEA_MILESTONES: [(f32, &str); 13] = [
+    (1.12, "are cooking over hot vents. The same catch feeds more mouths."),
+    (1.35, "sing across whole basins, and carve the soft rock with what they have seen."),
+    (1.55, "are herding shoals, and the great beasts of the deep are growing scarce."),
+    (1.75, "are weaving kelp into nets and slings."),
+    (2.5, "are building terraces of living reef."),
+    (2.8, "are casting copper in the throats of vents."),
+    (3.35, "have learned to write, in knots."),
+    (3.7, "are working iron from the black smokers."),
+    (4.5, "are copying their books by the thousand."),
+    (5.5, "have strung wires along the sea floor."),
+    (6.35, "have etched circuits into silicon."),
+    (6.7, "have joined their computers into one web."),
+    (7.4, "have built machines that think."),
+];
+const MILESTONES: [(f32, &str); 13] = [
+    (1.12, "are cooking. The same hunt feeds more mouths, and the evenings are longer."),
+    (1.35, "sing, and paint animals on the walls of caves."),
+    (1.55, "are burning the woods to make pasture for game. The great beasts are growing scarce."),
+    (1.75, "are sewing clothes and carving needles from bone."),
+    (2.5, "are firing clay and weaving cloth."),
+    (2.8, "are baking wood into charcoal, hot enough to melt copper."),
+    (3.35, "have learned to write."),
+    (3.7, "are smelting iron, and whole forests are going into the furnaces."),
+    (4.5, "are printing books."),
+    (5.5, "have strung wires. Their cities are lit at night."),
+    (6.35, "have etched circuits into silicon."),
+    (6.7, "have joined their computers into one web."),
+    (7.4, "have built machines that think."),
+];
 
 fn politics(w: &mut World) {
     let arts = w.p.effort(P::EfArts);

@@ -42,6 +42,9 @@ const FLUX = [
   ['Oxidative weathering', 'Old carbon meets oxygen and returns to the air'],
   ['Iron rusted', 'Dissolved iron and rock soaking up oxygen'],
 ];
+/** A fuel store beside the coal Earth starts with (1% of the globe under a great field). */
+const fuel = (v) => `×${short(v / 0.01)} Earth's coal`;
+const ago = (y) => `${short(Math.max(1, y / 1e6))} million years`;
 const SUPPLY = ['Biomass', 'Sun & wind', 'Water & geothermal', 'Fossil fuel', 'Nuclear'];
 
 export function reports(cat, s, biomes, go) {
@@ -77,7 +80,12 @@ export function reports(cat, s, biomes, go) {
     sect('Animals', animals.length ? h('ul.clades', animals.map((c) => h('li', { title: `${c.blurb}. Best near ${c.topt} °C. Spreads by: ${c.dispersal.toLowerCase()}.` },
       h('i', { style: { background: c.color } }), h('b', c.name), h('span', c.share > 0 ? cat.grades[c.best] : 'extinct'), h('small', c.share > 0 ? pct(c.share, 1) : ''))))
       : h('p.dim', 'None yet. Animals need oxygen: about 0.4% for the first, 10% for the largest.')),
-    s.polities.length > 0 && sect('Peoples', facts([['Population', people(s.people)], ['Leading age', cat.ages[Math.min(8, Math.floor(s.tech))]], s.ark > 0 && ['Arks built', pct(s.ark)]]),
+    (s.coal > 1e-4 || s.oil > 1e-4 || s.peat > 1e-4) && sect('Buried sunlight', facts([
+      s.peat > 1e-4 && ['Peat', fuel(s.peat)],
+      s.coal > 1e-4 && ['Coal', `${fuel(s.coal)}, ${ago(s.year - s.coalYear)} old`],
+      s.oil > 1e-4 && ['Oil and gas', `${fuel(s.oil)}, ${ago(s.year - s.oilYear)} old`],
+    ]), h('p.dim', 'Swamp forests make coal; plankton in stagnant shallow seas make oil.')),
+    s.polities.length > 0 && sect('Peoples', facts([['Population', people(s.people)], ['Leading age', cat.ages[Math.min(8, Math.floor(s.tech))]], s.worked > 0.001 && ['Land they work', pct(s.worked, 1)], s.ark > 0 && ['Arks built', pct(s.ark)]]),
       h('ul.polities', [...s.polities].sort((a, b) => b.pop - a.pop).map((p) => h('li', h('button', { onclick: () => go(p.lon, p.lat) },
         h('i', { style: { background: cat.nations[p.id % 12] } }), h('b', p.name), h('span', cat.ages[Math.min(8, Math.floor(p.tech))]), h('small', people(p.pop)),
         p.war > 0 && h('em', 'at war'), p.unrest > 0.5 && h('em', 'restless')))))),
@@ -114,11 +122,13 @@ const CHARTS = {
     { title: 'Population', unit: 'people', series: [['People', 'people * 1e6']], zero: true },
     { title: 'Power', unit: 'units', series: [['Needed', 'demand'], ['Supplied', 'demand * met']], zero: true },
     { title: 'Leading age', unit: '0 to 8', series: [['Age', 'tech']], zero: true },
+    { title: 'Land they work', unit: '% of land', series: [['Worked', 'worked * 100']], zero: true },
     { title: 'Carbon burned', unit: 'ppm a year', series: [['Emissions', 'emissions']], zero: true },
   ],
   Planet: [
     { title: 'Core heat', unit: '× today', series: [['Heat', 'core_heat']], zero: true },
     { title: 'Buried carbon', unit: 'million Pg', series: [['Organic', 'corg / 1e6'], ['Limestone', 'ccarb / 1e6']], zero: true },
+    { title: 'Buried fuel', unit: '% of the globe under a great field', series: [['Peat', 'peat * 100'], ['Coal', 'coal * 100'], ['Oil and gas', 'oil * 100']], zero: true },
     { title: 'Day length', unit: 'hours', series: [['Day', 'day_len']] },
     { title: 'Water', unit: 'm if spread evenly', series: [['Water', 'water']], zero: true },
   ],

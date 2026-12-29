@@ -253,15 +253,6 @@ pub fn step(w: &mut World) {
                 fungi(w, c, repro);
             }
         }
-        // Swamps bury carbon; the coal waits for whoever learns to dig.
-        if w.dt > 0.01 {
-            if w.flora_stage >= 2 && !sea && w.flora[c] > 0.4 && w.cl[c][3] > 900.0 {
-                let rot = if w.guilds & (1 << guild::WOODROT) != 0 { 1.0 } else { 2.5 };
-                w.fossil[c] = (w.fossil[c] + 0.003 * rot * w.dt).min(1.0);
-            } else if sea && w.elev[c] - w.sea > -600.0 {
-                w.fossil[c] = (w.fossil[c] + 0.0006 * w.dt * w.micro[c]).min(1.0);
-            }
-        }
         fauna(w, c, repro);
     }
     plants_advance(w);
@@ -274,13 +265,15 @@ pub fn step(w: &mut World) {
 const SEA_NPP: f32 = 0.42;
 
 fn plants(w: &mut World, c: usize, repro: f32) {
-    let pot = flora_potential(w, c) * (1.0 - 0.7 * w.haze[c].min(1.0));
+    // Burned, grazed and ploughed ground keeps its grass and loses its trees.
+    let open = w.worked[c];
+    let pot = flora_potential(w, c) * (1.0 - 0.7 * w.haze[c].min(1.0)) * (1.0 - 0.3 * open);
     let f = w.flora[c];
     let f1 = if pot < f { f + (pot - f) * 0.12 } else { f + repro * 0.16 * f * (1.0 - f / pot.max(1e-3)) };
     w.flora[c] = f1.min(f.max(pot));
     let cover = (w.flora[c] / pot.max(0.02)).min(1.0);
     w.npp[c] = w.canopy_npp * cover;
-    w.height[c] = w.canopy_height * cover;
+    w.height[c] = w.canopy_height * cover * (1.0 - 0.85 * open);
     // Seeds: a local reaction–diffusion front, plus the rare one that rides the wind.
     if f1 > (0.4 * pot).max(0.01) && w.rng.chance((0.45 * repro).min(0.95)) {
         let mode = if w.rng.chance(0.03) { Dispersal::Levy } else { Dispersal::Walk };
@@ -396,24 +389,28 @@ fn fauna(w: &mut World, c: usize, repro: f32) {
     }
     // Climbing a grade gets harder each time; the last step needs real wit.
     if grade < SAPIENT && w.pop[c] > 0.45 {
-        if grade == SAPIENT - 1 && (k.wit < 0.5 || w.civ_clade != 0) {
+        if grade == SAPIENT - 1 && (k.wit < 0.5 || w.civ_clade != 0 || w.dawn_clade != 0 || w.departed) {
             return;
         }
         let near = |s: u32| crate::grid::dot(w.grid.dir[s as usize], w.grid.dir[c]) > 0.985;
         let spark = if w.sparks.iter().any(|s| near(s.0)) { 30.0 } else { 1.0 };
         let scale = 32768.0 / w.grid.n() as f32;
-        let odds = 1.6e-5 * scale * spark * k.wit * quick.sqrt() * w.p[P::Advancement] * (0.4 + 0.6 * w.p[P::Mutation])
+        let odds = 1.6e-5 * w.evolution() * scale * spark * k.wit * quick.sqrt() * w.p[P::Advancement] * (0.4 + 0.6 * w.p[P::Mutation])
             / (0.4 + 0.35 * grade as f32);
         if w.rng.chance(odds) {
+            if grade + 1 == SAPIENT {
+                // Not in one leap: the clock slows to watch it happen, in `civ::dawn`.
+                w.dawn_clade = id;
+                w.dawn = 0.0;
+                w.era = w.year;
+                w.event(Kind::Life, 2, Some(c), format!("Some {} have begun to shape stones. Their brains are growing.", k.name));
+                return;
+            }
             w.grade[c] = grade + 1;
             if grade + 1 > w.best_grade[id as usize] {
                 w.best_grade[id as usize] = grade + 1;
-                let msg = if grade + 1 == SAPIENT {
-                    format!("{} are looking back at the stars. Sapience has arrived.", k.name)
-                } else {
-                    format!("{} have become {}.", k.name, GRADES[grade as usize + 1].to_lowercase())
-                };
-                w.event(Kind::Life, if grade + 1 == SAPIENT { 3 } else { 1 }, Some(c), msg);
+                let msg = format!("{} have become {}.", k.name, GRADES[grade as usize + 1].to_lowercase());
+                w.event(Kind::Life, 1, Some(c), msg);
             }
         }
     }
@@ -451,7 +448,7 @@ fn invade(w: &mut World, c: usize, id: u8, grade: u8) {
 
 fn plants_advance(w: &mut World) {
     // If the land was sterilised, the shore is colonised again sooner or later.
-    if w.flora_stage > 0 && w.stats.flora < 1e-4 && w.stats.micro > 0.02 && w.rng.chance(0.05) {
+    if w.flora_stage > 0 && w.stats.flora < 1e-4 && w.stats.micro > 0.02 && w.rng.chance(0.05 * w.evolution()) {
         green_the_shore(w);
     }
     let ready = match w.flora_stage {
@@ -462,7 +459,7 @@ fn plants_advance(w: &mut World) {
         _ => false,
     };
     if ready {
-        w.flora_progress += 0.0040 * w.p[P::Mutation] * w.p[P::Advancement].max(0.1);
+        w.flora_progress += 0.0040 * w.evolution() * w.p[P::Mutation] * w.p[P::Advancement].max(0.1);
         if w.flora_progress >= 1.0 {
             w.flora_progress = 0.0;
             w.flora_stage += 1;
@@ -482,7 +479,7 @@ fn plants_advance(w: &mut World) {
 
 fn speciate(w: &mut World) {
     let k = &w.p;
-    let rate = 0.02 * k[P::Mutation];
+    let rate = 0.02 * k[P::Mutation] * w.evolution();
     // Wide tidal flats are the nursery of everything that leaves the sea.
     let shore = 0.4 + 0.6 * w.tide().min(4.0);
     for id in 1..NCLADES as u8 {

@@ -118,14 +118,13 @@ pub fn step(w: &mut World, dt: f32) {
     // Overthick crust cannot hold itself up: ranges spread sideways and their dense
     // roots drip into the mantle, so high plateaus last tens of millions of years.
     let sag = (dt / 70.0).min(0.2);
-    // Worn-down continents are rebuilt from below by magma that stalls at their base.
-    let underplate = (dt / 130.0 * heat.sqrt()).min(0.2);
     for t in w.thick.iter_mut() {
         if *t > 39.0 {
             *t -= (*t - 39.0) * sag;
-        } else if *t > CONT && *t < 37.0 {
-            *t += (37.0 - *t) * underplate;
         }
+    }
+    if dt > 0.01 {
+        freeboard(w, dt, heat);
     }
     erode(w, dt);
     random_impacts(w, dt);
@@ -268,7 +267,9 @@ fn move_plates(w: &mut World) {
     }
     let kept = |s: u32| s != u32::MAX;
     w.rock = from.iter().map(|&s| if kept(s) { w.rock[s as usize] } else { Rock::Basalt as u8 }).collect();
-    w.fossil = from.iter().map(|&s| if kept(s) { w.fossil[s as usize] } else { 0.0 }).collect();
+    for field in [&mut w.peat, &mut w.ooze, &mut w.coal, &mut w.oil] {
+        *field = from.iter().map(|&s| if kept(s) { field[s as usize] } else { 0.0 }).collect();
+    }
     w.thick = thick;
     w.age = age;
     w.plate = plate;
@@ -304,7 +305,7 @@ fn reorganise(w: &mut World) {
         }
     }
     let big = (0..np).max_by(|&a, &b| area[a].total_cmp(&area[b])).unwrap();
-    if np < MAX_PLATES && area[big] > 0.24 && w.rng.chance(0.08) {
+    if np < MAX_PLATES && area[big] > 0.24 && w.rng.chance(0.08 * w.evolution()) {
         // A rift opens along a wobbly great circle through the plate's middle.
         let mut mid = [0f32; 3];
         for c in 0..g.n() {
@@ -377,6 +378,47 @@ pub fn erupt(w: &mut World, c: usize, size: f32) {
     w.air.dust += 0.10 * size;
     w.air.co2 += 0.00004 * size;
     w.event(Kind::Geology, 1, Some(c), "A great volcano has erupted. Ash dims the sun.".into());
+}
+
+/// Where a continent wants to float. Its stretched margins lie awash as shelves, rivers build
+/// plains behind them, and the interior stands a few hundred metres up: lower over basins
+/// full of mud, higher over old granite. Worn crust is rebuilt from below by magma that
+/// stalls at its base; high ground near the sea is planed off.
+fn freeboard(w: &mut World, dt: f32, heat: f32) {
+    let n = w.grid.n();
+    // Steps from the edge of the continent, by a flood from the ocean floor.
+    let mut far = vec![u16::MAX; n];
+    let mut front: Vec<u32> = (0..n as u32).filter(|&c| w.thick[c as usize] <= CONT).collect();
+    front.iter().for_each(|&c| far[c as usize] = 0);
+    let mut d = 0;
+    while !front.is_empty() {
+        d += 1;
+        let mut next = vec![];
+        for c in front {
+            for nb in w.grid.nb4(c as usize) {
+                if far[nb] == u16::MAX {
+                    far[nb] = d;
+                    next.push(nb as u32);
+                }
+            }
+        }
+        front = next;
+    }
+    let deg = 360.0 / w.grid.w as f32;
+    let sea = w.sea.clamp(-900.0, 500.0);
+    let rise = (dt / 130.0 * heat.sqrt()).min(0.2);
+    for c in 0..n {
+        let t = w.thick[c];
+        if t <= CONT || t > 40.0 {
+            continue;
+        }
+        let x = far[c] as f32 * deg;
+        let ground = [0.0, 160.0, -130.0, 0.0, 0.0][w.rock[c].min(4) as usize];
+        let plain = -300.0 + 75.0 * x.min(5.0) + 34.0 * (x - 5.0).clamp(0.0, 13.0);
+        let want = (sea + plain + ground * (x / 6.0).min(1.0) + BASE) / ISO;
+        let planed = (dt / if x < 5.0 { 70.0 } else { 260.0 } * w.p[P::Erosion]).min(0.2);
+        w.thick[c] += (want - t) * if want > t { rise } else { planed };
+    }
 }
 
 fn erode(w: &mut World, dt: f32) {

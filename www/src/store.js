@@ -17,7 +17,7 @@ export const SERIES = [
   ['ph', 'ph'], ['omega', 'omega'], ['anoxia', 'anoxia'], ['dic', 'dic'], ['alk', 'alk'], ['ca', 'ca'], ['so4', 'so4'],
   ['po4', 'po4'], ['no3', 'no3'], ['fe', 'fe'], ['corg', 'corg'], ['ccarb', 'ccarb'],
   ['micro', 'micro'], ['flora', 'flora'], ['fauna', 'fauna'], ['fungi', 'fungi'], ['npp_land', 'nppLand'], ['npp_sea', 'nppSea'],
-  ['haze', 'haze'], ['fossil', 'fossil'], ['people', 'people'], ['tech', 'tech'], ['nations', 'nations'],
+  ['haze', 'haze'], ['fossil', 'fossil'], ['peat', 'peat'], ['coal', 'coal'], ['oil', 'oil'], ['worked', 'worked'], ['people', 'people'], ['tech', 'tech'], ['nations', 'nations'],
   ['demand', 'demand'], ['met', 'met'], ['emissions', 'emissions'],
   ['core_heat', 'coreHeat'], ['volcanic', 'volcanic'], ['water', 'water'], ['star', 'star'], ['day_len', 'dayLen'], ['tide', 'tide'], ['flux', 'flux'],
 ];
@@ -134,6 +134,9 @@ export class Store {
     }
     await this.#q('USE lake');
     for (const [name, cols] of Object.entries(TABLES)) await this.#q(`CREATE TABLE IF NOT EXISTS ${name}(${cols})`);
+    // Lakes made by earlier versions lack the newer columns.
+    const have = new Set((await this.#q('DESCRIBE telemetry')).map((r) => r.column_name));
+    for (const [c] of SERIES) if (!have.has(c)) await this.#q(`ALTER TABLE telemetry ADD COLUMN ${c} DOUBLE`);
     if (this.mode === 'lake' && hadFile) await this.#adoptFile(own);
     navigator.storage?.persist?.().catch(() => {});
     this.#timer = setInterval(() => this.flush().catch((e) => console.warn(e)), 8000);
@@ -219,7 +222,7 @@ export class Store {
     const data = await squeeze(bytes, CompressionStream, 'deflate-raw');
     const size = data.length; // the buffer is handed over to the database below
     const id = uid();
-    const summary = JSON.stringify({ name: s.name, preset: s.preset, phase: s.phase, temp: s.temp, people: s.people, tech: s.tech, flora: s.flora, land: s.land, width: s.width });
+    const summary = JSON.stringify({ name: s.name, preset: s.preset, phase: s.phase, era: s.era, temp: s.temp, people: s.people, tech: s.tech, flora: s.flora, land: s.land, width: s.width });
     await this.#do(async () => {
       await this.#db.registerFileBuffer('save.bin', data);
       try {

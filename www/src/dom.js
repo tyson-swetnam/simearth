@@ -68,11 +68,11 @@ export const pct = (v, d = 0) => (Number.isFinite(v) ? `${(v * 100).toFixed(d)}%
 export const people = (m) => (m > 0 ? short(m * 1e6) : 'none');
 
 /** Phases three and up start on a whole half-million, so years count from there. Dates: ages of the planet while time runs in ages, then calendar years. */
-export function date(year, phase) {
-  if (phase < 3) {
-    const my = year / 1e6;
-    return my < 1000 ? `${Math.round(my).toLocaleString('en-US')} million yr` : `${(my / 1000).toFixed(3)} billion yr`;
-  }
-  return `Year ${Math.round(year % 5e5).toLocaleString('en-US')}`;
+/** Year from which human time is counted; set whenever the planet reports it. */
+export const clock = { era: 0 };
+export function date(year, phase, era = clock.era) {
+  if (phase >= 3 && year >= era) return `Year ${Math.floor(year - era + 1e-3).toLocaleString('en-US')}`;
+  const my = year / 1e6;
+  return my < 1000 ? `${Math.round(my).toLocaleString('en-US')} million yr` : `${(my / 1000).toFixed(phase >= 3 ? 4 : 3)} billion yr`;
 }
-export const step = (years) => (years >= 1e6 ? `${short(years / 1e6)} million years` : years === 1 ? 'year' : `${short(years)} years`);
+export const step = (years) => (years >= 1e6 ? `${short(years / 1e6)} million years` : years < 1 ? `${Math.round(years * 12)} months` : years === 1 ? 'year' : `${short(years)} years`);

@@ -5,6 +5,7 @@ pub mod bio;
 pub mod chem;
 pub mod civ;
 pub mod climate;
+pub mod fuel;
 pub mod geo;
 pub mod grid;
 pub mod life;
