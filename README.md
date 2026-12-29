@@ -53,12 +53,14 @@ after Watson and Lovelock.
   calcium, sulphate, iron, phosphate and nitrate are solved, not scripted, and oxygen rises when burial outruns rust.
 - **Life.** Eight microbe guilds, from methanogens to the fungi that learned to rot wood. Plants limited by light, water,
   CO₂ and how high sap can climb. Animal metabolism, density and lifespan follow three-quarter-power scaling.
-  Clades spread by diffusion, random walks, Lévy flights or colony-edge (Eden) growth.
+  Clades spread by diffusion, random walks, Lévy flights or colony-edge (Eden) growth. Twenty-four kinds: some leave
+  the sea, some go back to it, a forest can wake as one mind, and late peoples let designed life and robots loose.
+- **Mirror life.** Very rarely a stone brings life of the opposite hand. Neither kind can eat the other, and they compete.
 - **Moons.** Tides, day length, axial tilt and tidal heat follow from real orbits. Moons drift away, or fall and become rings.
 - **Fire and fuel.** Fire needs oxygen and something to burn. Peoples who have it open the forest, thin the big animals,
   and farm. Swamp forests become peat and then coal; plankton in still, shallow seas becomes oil. Both take tens of
   millions of years, so a young world gives its engineers nothing to burn, and nobody gets to use a seam twice.
-- **Peoples.** Any clade can become clever, on land or under the sea, and pass through eight ages. Energy, effort,
+- **Peoples.** Most kinds can become clever, on land, under the sea or rooted in the ground, and pass through eight ages. Energy, effort,
   war, plague, pollution and scarcity decide whether they reach the last.
 
 **Time slows down as things speed up.** A tick is two million years while the crust cools, half a million while bodies

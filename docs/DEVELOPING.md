@@ -50,10 +50,11 @@ holds for the CPU climate; a graphics card may round differently and send a long
 | `climate.rs` | Energy balance, vapour, rain; the per-cell step also exists as `crates/web/src/climate.wgsl` |
 | `chem.rs` | Carbon, ocean chemistry, oxygen, microbe guilds |
 | `bio.rs`, `life.rs` | Plant physics and metabolic scaling; clades, dispersal, evolution, biomes |
+| `mirror.rs` | Life of the opposite hand: arrival, sorting, landfall |
 | `fuel.rs` | Peat, coal and oil; fire and what people do to land |
 | `civ.rs` | Peoples, energy, progress, war, plague, arks |
 | `moon.rs`, `petal.rs` | Orbits and tides; Petalworld |
-| `params.rs`, `tools.rs` | The 32 levers; the 26 tools and their costs |
+| `params.rs`, `tools.rs` | The 32 levers; the 27 tools and their costs |
 | `scenario.rs`, `save.rs` | Starting worlds; exact binary snapshots |
 
 A tick is `begin()` (clock, starlight, moons, geology, sea level), one climate step on the CPU or GPU, then `finish()`
@@ -139,6 +140,7 @@ To look at the planet without a browser, from the top folder:
 | `run -- <world> <ticks> [seed] [width]` | A full run |
 | `sum -- <world> <ticks> <seed> <samples>` | One line per sample |
 | `deep`, `drift`, `fuel -- <world> <ticks> <every> [seed]` | Ocean chemistry, climate drift, buried fuel |
+| `kinds -- <world> <ticks> <seeds> [mirror tick]` | Which kinds arise and who gets to think, over many seeds; can drop a mirror stone |
 | `calib`, `bench -- [width]` | Calibration against modern Earth, milliseconds per subsystem |
 
 Worlds are numbered 0 to 6 in the order of the opening screen.
@@ -157,7 +159,13 @@ the end, as tools are addressed by number. It needs a picture, a manifest entry 
 **A new event.** Call `w.event(kind, level, cell, "group.key", text)`. Every level goes to the log; 2 also shows a notice (except
 for kind `Ground`) and 3 a large one. Louder levels win when landmark sounds compete. Then add the cue to both manifests; the checks fail until you do.
 
-**A new field on every cell.** Add it to `World`, size it in the constructor, and write and read it in `save.rs` **in the same order**. Raise `VERSION`.
+**A new kind of creature.** Append it to `CLADES` in `life.rs` (its number is in saves and cues) and raise `NCLADES`; `..ANIMAL` fills in
+the usual way of life. Give it a colour in `layers.rs`, a picture and a call with the cue `clade.<number>`, a usual body mass in `USUAL` and a
+rest between calls in `EVERY` in `calls.js`, and a level in `levels.js`. Then run `kinds` over a dozen seeds: a kind that
+wins everywhere, or never lasts, needs its `vigour` changed. Saves must learn to read the shorter list, as `CLADES_V2` does.
+
+**A new field on every cell.** Add it to `World`, size it in the constructor, and write and read it in `save.rs` **in the same order**. Raise `VERSION`,
+and keep reading the version before it: `older_saves_still_open` shows how.
 
 **A new statistic.** Compute it in `World::measure`, name it in `Sim::stats`, and add it to `SERIES` in `store.js` to keep its history.
 

@@ -66,7 +66,8 @@ animals and know-how, so a barren world is poor and a living one is rich. You ca
 | Ice comet | 90 | An impact that delivers water |
 | Capture moon | 700 | Tides follow. Four moons at most |
 | Sling moon away | 300 | Moves the nearest moon a quarter farther out |
-| Seed life | 80 | Plants the chosen kind of animal, where it can live |
+| Mirror stone | 400 | Drops life of the opposite hand into the sea. See below |
+| Seed life | 80 | Plants the chosen kind of creature, where it can live |
 | Spread spores | 40 | Brush: microbes and hardy plants |
 | Spark | 220 | Life here advances thirty times faster for 150 steps |
 | Cull | 15 | Brush: clears animals and settlements |
@@ -101,8 +102,8 @@ medicine shrinks plagues, stewardship cleans pollution.
 1. **Forge.** Magma cools, vapour rains out, plates begin to move.
 2. **Broth.** Life begins in warm shallow sea. Microbe guilds arrive one after another, and the one that splits water fills
    the sky with oxygen. That poisons much of what came before.
-3. **Bloom.** Animals. There are twelve kinds, and new ones split from old ones. Each needs its own temperature, oxygen and,
-   on land, rain. The report shows which are alive.
+3. **Bloom.** Animals. New kinds split from old ones, starting a step behind their parents. Each needs its own temperature,
+   oxygen and, on land, rain. The report shows which are alive; rest the pointer on one to see where it came from.
 4. **Dawn.** One clever kind starts to shape stones. Becoming fully clever takes hundreds of thousands of years.
 5. **Hearth.** Fire, then farming, metal and sail. Fire needs at least some oxygen and something to burn.
 6. **Engine.** Engines, the atom, clean power, and then the arks.
@@ -117,7 +118,48 @@ medicine shrinks plagues, stewardship cleans pollution.
 | Plumewings, Furbearers | Land | 17 °C, 13 °C | Plenty of oxygen; both bear a wide range |
 | Loomkin | Land | 24 °C | Some rain |
 
-There is a thirteenth. You will meet it if your people leave.
+### In and out of the water
+
+Where sea meets land, kinds cross over. Big tides (a close moon) make crossings onto the shore more likely.
+
+| Kind | Lives in | Comes from | Best at |
+|---|---|---|---|
+| Mudfins | Water's edge | Finbacks. The way ashore: Mudwalkers descend from them, and everything with a spine from those | 23 °C |
+| Mantlewalkers | Land | Inkwits | 22 °C, and soaking forest (900 mm) |
+| Pondstriders | Water's edge | Skitterlings gone back to still water | 21 °C |
+| Deepsingers | Sea | Furbearers gone back to the sea | 8 °C, over a very wide range |
+| Tidebacks | Water's edge | Scalebacks | 26 °C |
+| Floewings | Water's edge | Plumewings that gave up the air | -2 °C |
+
+The water's edge is every coast, the shallow shelf beside it, and low wet country full of rivers. Kinds that live there eat
+from both sides. If they become a people they begin as fishers, and learn to live inland by the time they farm.
+
+### Minds that are not animals
+
+- **Commonroot** wakes in tall forest wired together by fungi: one tree with thousands of trunks. **Bloomweave** wakes in thick
+  algae over shallow ground. Each is a single body and thinks as well as it is joined up, so a wide unbroken grove climbs far
+  faster than scattered ones. They live on light, take no notice of the animals among them, never clear their own forest,
+  and seldom quarrel with themselves. A thinking forest is rare. Protect one, or use a Spark.
+- **Vatkin** are designed by a people in the last ages and get out. They can eat anything alive, of either hand. More effort on
+  philosophy makes an escape less likely.
+- **Wrights** are machines. A late people sends them to look after wild country, and they stay on when the arks have gone. Left
+  alone long enough, they may start again where their makers stopped.
+
+### Mirror life
+
+Everything alive is built from molecules that twist one way. Very rarely, on a young world with no animals yet, an asteroid
+brings life that twists the other. It breathes the same air and wants the same light and phosphate, but nothing of one hand
+can eat the other. It shows violet from orbit; the **Mirror life** map gives the share.
+
+Where the two meet they sort into one or the other, and small patches are usually swallowed. In its favour, no ordinary
+animal grazes it. Once it holds enough sea it grows animals of its own, **Widdershells** and then the land-living
+**Widderkin**, and mirror plants come ashore. The more of the planet it takes, the hungrier everything else gets. The Impacts
+lever makes an arrival more likely, and a Mirror stone makes it certain.
+
+### Who can become a people
+
+Most kinds can. Siphonids, Medusids and Mudfins never do, and Inkwits, Mantlewalkers, Loomkin and warm-blooded kinds have the
+best chances. Which one gets there first is different on every world.
 
 ### Coal, oil and the way to engines
 
