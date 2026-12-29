@@ -262,9 +262,35 @@ impl Camera {
                 return None;
             }
         }
+        self.project(p).map(|s| (s.0, s.1))
+    }
+    /// Pixel and distance from the eye of a point in world space, if it is ahead of the eye.
+    pub fn project(&self, p: V3) -> Option<(f32, f32, f32)> {
         let (m, _) = self.matrices();
-        let q: Vec<f32> = (0..4).map(|r| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]).collect();
-        (q[3] > 0.0).then(|| ((q[0] / q[3] * 0.5 + 0.5) * self.size.0, (0.5 - q[1] / q[3] * 0.5) * self.size.1))
+        let q: [f32; 4] = std::array::from_fn(|r| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
+        (q[3] > 0.02).then(|| ((q[0] / q[3] * 0.5 + 0.5) * self.size.0, (0.5 - q[1] / q[3] * 0.5) * self.size.1, q[3]))
+    }
+    pub fn pixels_per_unit(&self, depth: f32) -> f32 {
+        self.size.1 / (2.0 * depth * (FOV / 2.0).tan())
+    }
+    /// Whether the globe stands between the eye and a point in world space.
+    pub fn behind(&self, p: V3) -> bool {
+        let e = self.eye();
+        let o = [e[0], e[1], e[2] + 1.0];
+        let r = [p[0] - e[0], p[1] - e[1], p[2] - e[2]];
+        let (a, b) = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2], o[0] * r[0] + o[1] * r[1] + o[2] * r[2]);
+        let q = b * b - a * (o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - 0.999);
+        q > 0.0 && (-b - q.sqrt()) / a > 0.0 && (-b - q.sqrt()) / a < 1.0
+    }
+    /// The pixel of something `high` planet radii above the ground. Maps lean it toward the top of the screen.
+    pub fn aloft(&self, d: V3, high: f32) -> Option<(f32, f32)> {
+        if self.to == GLOBE {
+            let v = to_view(d, self.lon, self.lat).map(|x| x * (1.0 + high));
+            let p = [v[0], v[1], v[2] - 1.0];
+            return if self.behind(p) { None } else { self.project(p).map(|s| (s.0, s.1)) };
+        }
+        let p = forward(self.to, d, self.lon, self.lat)?;
+        self.project([p[0], p[1] + high * 0.55, p[2] + high * 0.2]).map(|s| (s.0, s.1))
     }
     /// World units per pixel at the point in focus.
     pub fn pixel(&self) -> f32 {

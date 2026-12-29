@@ -140,3 +140,24 @@ export function bars(items, fmt = short, top = Math.max(...items.map((i) => i.va
     h('div.bar', h('div', { style: { width: `${Math.max(0, Math.min(1, i.value / top)) * 100}%` } })),
     h('b', fmt(i.value)))));
 }
+
+/** A year in one place: temperature above, rain below, from midwinter to midwinter. Two strips, each with its own scale. */
+export function zoneYear(temps, rains) {
+  const W = 260;
+  const x = (i) => 6 + (i * (W - 12)) / 11;
+  const [lo, hi] = [Math.min(...temps), Math.max(...temps)];
+  const span = Math.max(6, hi - lo);
+  const y = (t) => 50 - ((t - (lo + hi - span) / 2) / span) * 30;
+  const most = Math.max(20, ...rains);
+  const total = rains.reduce((a, b) => a + b, 0);
+  const text = (tx, ty, s, end) => svg('text', { x: tx, y: ty, 'text-anchor': end ? 'end' : null }, s);
+  return svg('svg', { class: 'year', viewBox: `0 0 ${W} 132`, role: 'img', 'aria-label': `Coldest month ${lo.toFixed(0)} °C, warmest ${hi.toFixed(0)} °C, ${Math.round(total)} mm of rain a year` },
+    text(0, 10, `Temperature, ${lo.toFixed(0)} to ${hi.toFixed(0)} °C`),
+    lo < 0 && hi > 0 && svg('line', { x1: 0, x2: W, y1: y(0), y2: y(0), stroke: '#4a4f59', 'stroke-dasharray': '2 3' }),
+    lo < 0 && hi > 0 && y(0) > 22 && y(0) < 48 ? text(W, y(0) - 3, 'freezing', true) : null,
+    svg('path', { d: temps.map((t, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(t).toFixed(1)}`).join(''), fill: 'none', stroke: '#f0a24a', 'stroke-width': 2, 'stroke-linejoin': 'round' }),
+    temps.map((t, i) => svg('circle', { cx: x(i), cy: y(t), r: 7, fill: 'transparent' }, svg('title', {}, `Month ${i + 1} after midwinter: ${t.toFixed(1)} °C`))),
+    text(0, 74, `Rain, ${Math.round(Math.min(...rains))} to ${Math.round(Math.max(...rains))} mm a month`),
+    rains.map((r, i) => { const t = Math.max(1, (r / most) * 34); return svg('rect', { x: x(i) - 6, y: 116 - t, width: 12, height: t, rx: 2, fill: '#6fa8dc' }, svg('title', {}, `Month ${i + 1} after midwinter: ${Math.round(r)} mm`)); }),
+    text(0, 130, 'midwinter'), svg('text', { x: W / 2, y: 130, 'text-anchor': 'middle' }, 'midsummer'), text(W, 130, 'midwinter', true));
+}

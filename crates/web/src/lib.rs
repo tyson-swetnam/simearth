@@ -6,6 +6,7 @@ mod json;
 mod layers;
 pub mod proj;
 pub mod sim;
+mod towns;
 #[cfg(target_arch = "wasm32")]
 mod view;
 

@@ -1,7 +1,7 @@
 //! Map overlays: what each shows, its colours, and its legend.
 
 use crate::json::{Obj, list, num, string};
-use tellurion_core::{World, chem, climate, life};
+use tellurion_core::{World, chem, climate, koppen, life};
 
 pub enum Scale {
     /// Colour stops spread evenly from `lo` to `hi`; `log` spaces them by powers of ten.
@@ -62,7 +62,7 @@ fn numbered() -> Vec<(String, [u8; 3])> {
     (0..12).map(|i| (format!("{}", i + 1), TWELVE[i])).collect()
 }
 
-pub const LAYERS: [Layer; 30] = [
+pub const LAYERS: [Layer; 31] = [
     Layer { key: "natural", label: "Natural", group: "World", help: "The planet as it would look from orbit.", scale: Scale::Classes(Vec::new), value: |_, _| NONE },
     Layer { key: "biome", label: "Biomes", group: "World", help: "Living zones set by heat, water and plant cover.", scale: Scale::Classes(|| named(&life::BIOMES)), value: |w, c| life::biome(w, c) as u8 as f32 },
     Layer { key: "elev", label: "Elevation", group: "Crust", help: "Height above or below the present sea level.", scale: ramp(HYPSO, -6000.0, 6000.0, "m"), value: |w, c| w.elev[c] - w.sea },
@@ -96,6 +96,8 @@ pub const LAYERS: [Layer; 30] = [
     Layer { key: "vapour", label: "Vapour", group: "Air & water", help: "Water vapour in the air.", scale: ramp(BLUE, 0.0, 35.0, "mbar"), value: |w, c| w.cl[c][2] },
     Layer { key: "pale", label: "Pale blooms", group: "Life", help: "Petalworld only: where the pale flowers outnumber the dark.", scale: ramp(VIOLET, 0.0, 1.0, "of cover"), value: |w, c| if w.flora[c] > 0.01 && w.preset == tellurion_core::petal::PRESET { w.pale[c] / w.flora[c] } else { NONE } },
     Layer { key: "mirror", label: "Mirror life", group: "Life", help: "Share of microbes and plants built the other way round. Nothing of one hand can eat the other.", scale: ramp(VIOLET, 0.0, 1.0, ""), value: |w, c| some(w.mirror[c], 0.01) },
+    Layer { key: "koppen", label: "Climate zones", group: "World", help: "Köppen-Geiger classes: how warm the warmest month is, how cold the coldest, and when the rain falls.", scale: Scale::Classes(|| {
+        koppen::CLASSES.iter().map(|k| (format!("{} {}", k.0, k.1), k.2)).collect() }), value: |w, c| land(w, c, koppen::at(w, c) as f32) },
 ];
 
 pub fn cloud(w: &World, c: usize) -> f32 {

@@ -14,6 +14,9 @@ let last = 0;
 let owed = 0;
 let tickMs = 0;
 let flowAt = 0;
+let townsAt = 0;
+let pinsAt = 0;
+let later = 0;
 const queue = [];
 
 const ready = init();
@@ -34,6 +37,20 @@ function frame() {
     f.flowKind = flow;
     flowDirty = false;
     flowAt = now;
+  }
+  if (now - townsAt > 900) {
+    // Undefined when nothing about the towns has changed. When something has, there may be more roads still to survey.
+    const t = sim.towns();
+    townsAt = performance.now();
+    if (t) {
+      f.towns = JSON.parse(t);
+      clearTimeout(later);
+      later = setTimeout(() => { dirty = true; wake?.(); }, 1000);
+    }
+  }
+  if (now - pinsAt > 2500) {
+    f.pins = JSON.parse(sim.pins());
+    pinsAt = now;
   }
   const move = [f.ground.buffer, f.skin.buffer, ...f.moves.map((m) => m.map.buffer)];
   if (f.overlay) move.push(f.overlay.buffer);
@@ -58,6 +75,7 @@ function adopt(next, m) {
   owed = 0;
   waiting = false;
   flowDirty = true;
+  townsAt = pinsAt = -1e9;
   post({ t: 'planet', width: sim.width(), height: sim.height(), preset: sim.preset(), seed: sim.seed(), ticks: sim.ticks(), surveyed: sim.surveyed(), tag: m.tag });
 }
 

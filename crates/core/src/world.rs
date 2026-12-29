@@ -182,6 +182,12 @@ pub struct World {
     /// The clade on its way to sapience, or 0, and how far along it is; past 1 it only lacks fire.
     pub dawn_clade: u8,
     pub dawn: f32,
+    /// How near other clever kinds are to the same step, 0 to 1.
+    pub minds: [f32; crate::life::NCLADES],
+    /// How far each pair of nations has grown apart, 0 one people to 1 utter strangers.
+    pub apart: [[f32; civ::MAX_POLITIES]; civ::MAX_POLITIES],
+    /// How much goes back and forth between each pair, 0 to 1.
+    pub trade: [[f32; civ::MAX_POLITIES]; civ::MAX_POLITIES],
     /// The year from which human time is counted.
     pub era: f64,
     pub civ_clade: u8,
@@ -295,6 +301,9 @@ impl World {
             sparks: vec![],
             dawn_clade: 0,
             dawn: 0.0,
+            minds: [0.0; crate::life::NCLADES],
+            apart: Default::default(),
+            trade: Default::default(),
             era: 0.0,
             civ_clade: 0,
             civ: vec![0.0; n],

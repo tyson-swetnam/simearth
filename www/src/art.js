@@ -15,6 +15,12 @@ export function art(cue, cls = '') {
   return p && h('img', { className: `art ${cls}`, src: p.src, alt: '', loading: 'lazy', decoding: 'async', draggable: false });
 }
 
+/** A creature's face: as it is in the wild, once it is clever, with fire in its hands, and among machines. */
+export function portrait(clade, grade = 0, tech = 0, cls = '') {
+  const stage = grade >= 6 ? (tech >= 6 ? 'starward' : 'sapient') : grade === 5 ? 'clever' : null;
+  return (stage && art(`clade.${clade}.${stage}`, cls)) || art(`clade.${clade}`, cls);
+}
+
 /** The state the whole planet is in, worst news first. */
 export function climateState(s) {
   const rules = [

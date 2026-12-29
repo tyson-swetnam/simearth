@@ -314,13 +314,18 @@ fn thin_air_holds_no_flame() {
     assert!(tellurion_core::fuel::flame(&w) == 0.0);
 }
 
-/// Version 2 knew fourteen kinds and no mirror life; its saves are the same bytes without those.
+/// Version 2 knew fourteen kinds, no mirror life, and one kind of people to a world; its saves are
+/// the same bytes without what came later. Version 3 lacked only the last.
 #[test]
 fn older_saves_still_open() {
     let mut w = create(1, 3, 256);
     run(&mut w, 5);
     w.best_grade.fill(0);
     let known = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6, 1, 2];
+    for p in &mut w.polities {
+        (p.want, p.lack, p.pact, p.known, p.purge) = (0.0, 0, 0, 0, false);
+    }
+    (w.minds, w.apart, w.trade) = Default::default();
     w.best_grade[..14].copy_from_slice(&known);
     let new = w.save();
     let n = w.grid.n();
@@ -328,9 +333,26 @@ fn older_saves_still_open() {
     let bytes = new.len() - 5 * n;
     let mirror = bytes - 4 * n - 1;
     let grades = new.windows(25).position(|x| x[..14] == known && x[14..].iter().all(|&b| b == 0)).unwrap();
-    let mut old = new[..grades + 14].to_vec();
-    old.extend(&new[grades + 25..mirror]);
-    old.extend(&new[bytes..]);
+    // Eleven bytes at the end of each nation, then how nations stand with each other.
+    let name = w.polities.last().unwrap().name.as_bytes();
+    let last = new.windows(name.len()).rposition(|x| x == name).unwrap();
+    let each: Vec<usize> = w.polities.iter().map(|p| {
+        let n = p.name.as_bytes();
+        new.windows(n.len()).position(|x| x == n).unwrap() + n.len() + 22
+    }).collect();
+    let end = last + name.len() + 22 + 11 + 4 * (w.minds.len() + 2 * w.apart.as_flattened().len());
+    let mut cut = vec![false; new.len()];
+    each.iter().for_each(|&e| cut[e..e + 11].fill(true));
+    cut[each[each.len() - 1]..end].fill(true);
+    let keep = |cut: &[bool]| new.iter().zip(cut).filter(|x| !x.1).map(|x| *x.0).collect::<Vec<u8>>();
+    let mut third = keep(&cut);
+    third[4..8].copy_from_slice(&3u32.to_le_bytes());
+    let mut back = World::load(&third).unwrap();
+    assert!(back.polities.iter().all(|p| p.clade == w.civ_clade));
+    assert_eq!(back.save(), new, "a game from version 3 saved again is a new save");
+    cut[grades + 14..grades + 25].fill(true);
+    cut[mirror..bytes].fill(true);
+    let mut old = keep(&cut);
     old[4..8].copy_from_slice(&2u32.to_le_bytes());
     let mut back = World::load(&old).unwrap();
     assert_eq!(back.best_grade, w.best_grade);
@@ -445,4 +467,86 @@ fn mirror_life_keeps_to_itself() {
     w.mirror.fill(0.0);
     run(&mut w, 2);
     assert_eq!(w.mirror_tale, mirror::GONE);
+}
+
+/// Two kinds of people within reach of each other. Returns the world and the newcomers' index.
+fn two_kinds(seed: u64) -> (World, usize) {
+    let mut w = create(1, seed, 256);
+    let near = |c: usize| w.polities.iter().any(|p| w.grid.disc_distance(p.home as usize, c) < 0.3);
+    let worth = |c: usize| civ::capacity_for(&w, 9, c, 2.0);
+    let c = (0..w.grid.n()).filter(|&c| w.polity[c] == 0 && near(c)).max_by(|&a, &b| worth(a).total_cmp(&worth(b))).unwrap();
+    civ::join(&mut w, 9, c, 2.0);
+    let k = w.polities.len() - 1;
+    (w, k)
+}
+
+#[test]
+fn two_kinds_of_people_share_a_world_and_a_save() {
+    let (mut w, k) = two_kinds(3);
+    run(&mut w, 160);
+    let kinds = |w: &World| w.polities.iter().filter(|p| p.alive).map(|p| p.clade).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(kinds(&w).len(), 2, "{:?}", w.polities);
+    assert!(w.polities[k].pop > 0.1 && w.polities[k].tech > 2.2);
+    // Every cell a nation holds is lived in by its own kind.
+    let odd = (0..w.grid.n()).filter(|&c| w.polity[c] != 0 && w.clade[c] != w.polities[w.polity[c] as usize - 1].clade).count();
+    assert!(odd * 20 < w.polities.iter().map(|p| p.cells as usize).sum(), "{odd} strays");
+    // Goods move once there are carts, and an old quarrel is the same after loading.
+    assert!(w.trade.as_flattened().iter().any(|t| *t > 0.02), "nobody trades");
+    let mut back = World::load(&w.save()).unwrap();
+    run(&mut w, 25);
+    run(&mut back, 25);
+    assert_eq!(w.polities, back.polities);
+    assert_eq!((w.apart, w.trade), (back.apart, back.trade));
+}
+
+#[test]
+fn want_and_distance_make_war_likelier() {
+    let (mut w, k) = two_kinds(5);
+    let o = 0;
+    let mut odds = |want: f32, apart: f32, trade: f32| {
+        w.polities[k].want = want;
+        (w.apart[k][o], w.trade[k][o]) = (apart, trade);
+        civ::temper(&w, k, o)
+    };
+    assert!(odds(0.8, 0.6, 0.0) > 2.0 * odds(0.1, 0.6, 0.0));
+    assert!(odds(0.5, 0.8, 0.0) > 2.0 * odds(0.5, 0.1, 0.0));
+    assert!(odds(0.5, 0.6, 1.0) < 0.5 * odds(0.5, 0.6, 0.0));
+    w.polities[k].pact |= 1 << o;
+    assert!(civ::temper(&w, k, o) < 0.05);
+    assert_eq!(civ::hatred(0.2, 1.0, 0.0), 0.0);
+    assert_eq!(civ::hatred(1.0, 1.0, 2.0), 0.0);
+    assert!(civ::hatred(0.8, 0.8, 0.2) > 4.0 * civ::hatred(0.8, 0.3, 0.2));
+    // Mountains, water and distance part peoples of one kind; the same valley does not.
+    run(&mut w, 120);
+    let kin: Vec<f32> = (0..k).flat_map(|a| (0..a).map(move |b| (a, b))).filter(|&(a, b)| w.polities[a].alive && w.polities[b].alive).map(|(a, b)| w.apart[a][b]).collect();
+    let (lo, hi) = kin.iter().fold((1f32, 0f32), |m, x| (m.0.min(*x), m.1.max(*x)));
+    assert!(lo < 0.3 && hi > lo + 0.2, "{lo} to {hi}");
+}
+
+#[test]
+fn a_war_to_the_end_leaves_nobody() {
+    let (mut w, k) = two_kinds(7);
+    run(&mut w, 60);
+    w.p[P::EfEthics] = 0.0;
+    let foe = (0..k).filter(|&i| w.polities[i].alive).min_by(|&a, &b| {
+        let d = |i: usize| w.grid.disc_distance(w.polities[i].home as usize, w.polities[k].home as usize);
+        d(a).total_cmp(&d(b))
+    }).unwrap();
+    w.polities[foe].tech = 6.0;
+    let mut told = false;
+    for t in 0..600 {
+        assert!(!w.polities.is_empty(), "all gone at {t}");
+        if t % 40 == 0 { println!("{t} {:?}", (w.polities[k].cells, w.polities[foe].cells)); }
+        if w.polities[k].alive {
+            (w.polities[foe].war, w.polities[foe].purge, w.polities[k].war) = (k as u8 + 1, true, foe as u8 + 1);
+        }
+        w.tick();
+        told |= std::mem::take(&mut w.events).iter().any(|e| e.cue == "civ.silence");
+        if told {
+            break;
+        }
+    }
+    assert!(told && !w.polities[k].alive && w.civ_clade != 9);
+    assert!((0..w.grid.n()).all(|c| w.clade[c] != 9 || w.polity[c] == 0));
+    assert!(w.polities[foe].war == 0 && !w.polities[foe].purge && w.polities[foe].unrest > 0.3);
 }

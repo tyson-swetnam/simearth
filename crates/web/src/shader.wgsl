@@ -16,7 +16,7 @@ struct U {
     ring: vec4f,      // normal in view space, amount
     sel: vec4f,       // brush centre direction, radius
     screen: vec4f,    // width, height, pixel ratio, moon count
-    misc: vec4f,      // points per streamline, rusty dust
+    misc: vec4f,      // points per streamline, rusty dust, leading age, lamps on the moons
     moons: array<vec4f, 4>, // view space position, radius
 }
 @group(0) @binding(0) var<uniform> k: U;
@@ -261,9 +261,10 @@ fn fs(v: V) -> @location(0) vec4f {
             c = mix(c, vec3f(0.90, 0.93, 0.96), max(snow, icy));
         }
     }
-    // Towns show grey by day.
-    let town = s.z * smoothstep(0.42, 0.75, fbm(d * 900.0, 3) + s.z * 0.35);
-    c = mix(c, vec3f(0.55, 0.53, 0.52), select(town * 0.8, 0.0, sea));
+    // Built-up ground shows grey by day, once there are cities.
+    let town = s.z * smoothstep(0.42, 0.75, fbm(d * 900.0, 3) + s.z * 0.12) * smoothstep(3.0, 6.0, k.misc.z);
+    c = mix(c, vec3f(0.55, 0.53, 0.52), select(town * 0.7, 0.0, sea));
+    let ground = c;
 
     // Light. Local axes: x east, y north, z up.
     let east = normalize(vec3f(-d.y, d.x, 0.0) + vec3f(1e-6, 0.0, 0.0));
@@ -290,6 +291,8 @@ fn fs(v: V) -> @location(0) vec4f {
     }
     // Overlays must stay readable, so they are lit more evenly.
     c *= mix(light, 0.62 + 0.38 * light, over);
+    // Enough moonlight to tell land from sea on the night side.
+    c += ground * vec3f(0.13, 0.19, 0.34) * clamp(relief_light, 0.6, 1.3) * (1.0 - day) * glare * (1.0 - over);
 
     if (gloss > 0.0 && over < 0.5) {
         let to_eye = normalize(k.eye.xyz - v.p);
@@ -308,7 +311,12 @@ fn fs(v: V) -> @location(0) vec4f {
     }
     // City lights after dark.
     let dark = (1.0 - day) * glare;
-    c += vec3f(1.0, 0.72, 0.36) * s.z * dark * smoothstep(0.42, 0.72, fbm(d * 760.0, 3) + s.z * 0.3) * 1.6 * select(1.0, 0.0, sea);
+    // Hearths at first, dim and red; then villages of electric light between the towns, which are drawn
+    // over this as shapes with lights of their own. Sea peoples glow through the water.
+    let electric = smoothstep(4.8, 6.0, k.misc.z);
+    let lamp = mix(vec3f(0.95, 0.40, 0.12) * 0.55, vec3f(1.0, 0.70, 0.36) * 1.5, electric);
+    let speck = smoothstep(mix(0.64, 0.60, electric), 0.84, fbm(d * 760.0, 3) + s.z * 0.17);
+    c += lamp * s.z * dark * speck * select(1.0, 0.45, sea) * smoothstep(0.9, 1.4, k.misc.z);
 
     // Clouds and their shadows, drawn from the simulated cover.
     if (k.opts.w > 0.0 && over < 0.99) {
@@ -325,7 +333,7 @@ fn fs(v: V) -> @location(0) vec4f {
     c = mix(c, k.air.rgb * 0.8, clamp((k.air.w - 1.0) * 0.10, 0.0, 0.75) * (1.0 - over));
 
     if (k.opts.z > 0.0) {
-        let grat = clamp(max(gx, gy) * 0.26 + equator * 0.25, 0.0, 0.5) * k.opts.z;
+        let grat = clamp(max(gx, gy) * 0.26 + equator * 0.25, 0.0, 0.5) * k.opts.z * (1.0 - 0.72 * dark);
         c = mix(c, vec3f(0.93, 0.90, 0.80), grat);
     }
     if (k.sel.w > 0.0) {
@@ -359,7 +367,10 @@ fn moon_color(i: i32, hit: vec3f) -> vec3f {
     let seas = smoothstep(0.42, 0.58, fbm(n * 1.9 + f32(i) * 9.0, 4));
     let pits = fbm(n * 14.0 + f32(i), 3);
     let c = mix(vec3f(0.36, 0.35, 0.34), vec3f(0.70, 0.67, 0.62), seas) * (0.7 + 0.6 * pits);
-    return c * (0.05 + 1.1 * max(dot(n, sv), 0.0));
+    let day = max(dot(n, sv), 0.0);
+    // Once there are lamps up there, they show on the dark side, in a few clusters.
+    let spot = smoothstep(0.60, 0.72, fbm(n * 5.0 + f32(i) * 3.0, 3)) * smoothstep(0.5, 0.75, fbm(n * 34.0, 3) + 0.08);
+    return c * (0.05 + 1.1 * day) + vec3f(1.0, 0.82, 0.5) * spot * 2.4 * k.misc.w * (1.0 - smoothstep(0.0, 0.12, day));
 }
 fn ring_at(r: vec3f, far: bool) -> vec4f {
     let amt = k.ring.w;

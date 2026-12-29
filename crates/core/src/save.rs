@@ -10,7 +10,7 @@ use crate::params::COUNT;
 use crate::world::{Air, Work, World};
 
 const MAGIC: &[u8; 4] = b"TLRN";
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 /// Version 2 knew fourteen clades and nothing of mirror life. It can still be read.
 const CLADES_V2: usize = 14;
 
@@ -150,7 +150,15 @@ impl World {
             o.u32(p.home);
             o.u8(p.war);
             o.u8(p.alive as u8);
+            o.u8(p.clade);
+            o.f(p.want);
+            o.u8(p.lack);
+            o.u32(p.pact as u32 | (p.known as u32) << 16);
+            o.u8(p.purge as u8);
         }
+        o.fs(&self.minds);
+        o.fs(self.apart.as_flattened());
+        o.fs(self.trade.as_flattened());
         let e = self.econ;
         o.fs(&[e.demand, e.met, e.emissions_ppm]);
         o.fs(&e.supply);
@@ -230,10 +238,27 @@ impl World {
             w.works.push(Work { kind: r.u8()?, cell: r.u32()?, left: r.f()? });
         }
         for _ in 0..r.count(crate::civ::MAX_POLITIES)? {
-            w.polities.push(Polity {
+            let mut p = Polity {
                 name: r.str()?, tech: r.f()?.clamp(0.0, 8.0), pop: r.f()?, unrest: r.f()?,
-                cells: r.u32()?, home: r.u32()?, war: r.u8()?, alive: r.u8()? != 0,
-            });
+                cells: r.u32()?, home: r.u32()?, war: r.u8()?, alive: r.u8()? != 0, ..Default::default()
+            };
+            // Before version 4 there was one kind of people on a world.
+            if v > 3 {
+                p.clade = r.u8()?.min(NCLADES as u8 - 1);
+                p.want = r.f()?;
+                p.lack = r.u8()?.min(3);
+                let bits = r.u32()?;
+                (p.pact, p.known) = (bits as u16, (bits >> 16) as u16);
+                p.purge = r.u8()? != 0;
+            } else {
+                p.clade = w.civ_clade;
+            }
+            w.polities.push(p);
+        }
+        if v > 3 {
+            r.fs(&mut w.minds)?;
+            r.fs(w.apart.as_flattened_mut())?;
+            r.fs(w.trade.as_flattened_mut())?;
         }
         w.econ = Economy { demand: r.f()?, met: r.f()?, emissions_ppm: r.f()?, supply: [0.0; 5], fuel: [0.0; 4] };
         r.fs(&mut w.econ.supply)?;

@@ -156,29 +156,31 @@ impl World {
             "move" => return Err("Choose where to take it"),
             "settle" => {
                 let id = arg.clamp(1, NCLADES as u8 - 1);
-                let who = if self.civ_clade != 0 { self.civ_clade } else { id };
+                // Whoever was asked for, if they have the wit to keep a fire; otherwise more of those already here.
+                let who = if self.civ_clade != 0 && life::CLADES[id as usize].wit < 0.5 { self.civ_clade } else { id };
                 if self.preset == crate::petal::PRESET {
                     return Err("Only flowers live on this world");
                 }
-                if self.polities.len() >= civ::MAX_POLITIES {
+                if self.polities.iter().filter(|p| p.alive).count() >= civ::MAX_POLITIES || (self.polities.len() >= civ::MAX_POLITIES && self.polities.iter().any(|p| p.alive && p.clade == who)) {
                     return Err("There are already twelve nations");
                 }
                 if self.civ[c] > 0.0 {
                     return Err("People live here already");
                 }
                 let tech = self.lead_tech().max(1.0);
-                let was = std::mem::replace(&mut self.civ_clade, who);
-                let room = civ::capacity(self, c, tech);
-                self.civ_clade = was;
+                let room = civ::capacity_for(self, who, c, tech);
                 if room < 1e-3 {
                     return Err("They could not feed themselves here");
                 }
                 (self.clade[c], self.grade[c], self.pop[c]) = (who, life::SAPIENT, 0.8);
                 self.best_grade[who as usize] = life::SAPIENT;
-                if was == 0 {
+                if self.civ_clade == 0 {
                     civ::found(self, c, tech);
+                } else if !self.polities.iter().any(|p| p.alive && p.clade == who) {
+                    civ::join(self, who, c, tech);
+                    self.civ[c] = (0.5 * room).max(0.01);
                 } else {
-                    let p = civ::new_polity(self, c, tech);
+                    let p = civ::new_polity(self, who, c, tech);
                     let msg = format!("The {} have been set down in a new land.", p.name);
                     self.polities.push(p);
                     self.polity[c] = self.polities.len() as u8;

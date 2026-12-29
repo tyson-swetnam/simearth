@@ -2,7 +2,7 @@
 import { h, short, pct, people, date } from './dom.js';
 import { lineChart, table, bars } from './charts.js';
 import { SERIES } from './store.js';
-import { art, picture, climateState } from './art.js';
+import { art, picture, portrait, climateState } from './art.js';
 
 const GROUPS = {
   geosphere: ['Ground', 'The engine under the crust.'],
@@ -31,6 +31,8 @@ export function levers(cat, get, set) {
   return { root, update: (s) => s.levers.forEach((v, i) => inputs[i]?.(v)) };
 }
 
+/** The five great climates, by the first letter of a class. */
+const GREAT = [['A', 'Tropical', '#4aa3e8'], ['B', 'Arid', '#f0a24a'], ['C', 'Temperate', '#7ac85a'], ['D', 'Cold', '#9a86d8'], ['E', 'Polar', '#b9c0c6']];
 const facts = (rows) => h('dl.facts', rows.filter(Boolean).map(([k, v, t]) => h('div', { title: t }, h('dt', k), h('dd', v))));
 const sect = (name, ...kids) => h('section', h('h3', name), ...kids);
 const FLUX = [
@@ -53,6 +55,8 @@ export function reports(cat, s, biomes, go) {
   const bar = (v) => (v >= 0.1 ? `${short(v)} bar` : v >= 1e-5 ? `${short(v * 1e6)} µbar` : v > 0 ? `${short(v * 1e6, 2)} µbar` : 'none');
   const animals = cat.clades.map((c, i) => ({ ...c, i, share: s.clades[i], best: s.best[i] })).filter((c) => c.i && (c.share > 0 || c.best)).sort((a, b) => b.share - a.share);
   const state = climateState(s);
+  const zones = cat.layers.find((l) => l.key === 'koppen').classes;
+  const great = biomes && GREAT.map(([k, name, color]) => ({ name, color, value: biomes.zones.reduce((a, v, i) => a + (zones[i][0][0] === k ? v : 0), 0) }));
   return h('div.reports',
     h('figure', art(state), h('figcaption', picture(state)?.title)),
     sect('Climate', facts([
@@ -77,12 +81,13 @@ export function reports(cat, s, biomes, go) {
     ])),
     sect('Moons and tides', s.moons.length ? table(['Moon', 'Distance', 'Month', 'Tide'], s.moons.map((m) => [m.name, `${short(m.dist)} radii`, m.period > 48 ? `${short(m.period / 24)} days` : `${short(m.period)} h`, `×${short(m.tide)}`])) : h('p.dim', 'No moon. Tides from the star alone are weak.'),
       s.tidalHeat > 0.03 && h('p.dim', `Tidal kneading warms the interior by ×${short(s.tidalHeat)}.`)),
-    biomes && sect('Biomes', bars(biomes.filter((b) => b.share > 0.002).sort((a, b) => b.share - a.share).map((b) => ({ name: b.name, value: b.share, color: b.color })), (v) => pct(v, v < 0.1 ? 1 : 0))),
+    great?.some((b) => b.value > 0) && sect('Climate zones', h('p.dim', 'Shares of the land. The Climate zones map layer shows all thirty classes.'), bars(great, (v) => pct(v, v < 0.1 ? 1 : 0))),
+    biomes && sect('Biomes', bars(biomes.biomes.filter((b) => b.share > 0.002).sort((a, b) => b.share - a.share).map((b) => ({ name: b.name, value: b.share, color: b.color })), (v) => pct(v, v < 0.1 ? 1 : 0))),
     sect('Microbes and fungi', s.guilds ? h('ul.guilds', cat.guilds.map(([n, d], i) => (s.guilds >> i) & 1 ? h('li', art(`life.guild.${i}`), h('span', h('b', n), ' ', d)) : null)) : h('p.dim', 'Nothing lives here yet.')),
     sect('Plants', facts([['Most advanced', cat.floraStages[s.floraStage]], ['Cover on land', pct(s.flora)], ['Land production', `${short(s.nppLand)} Pg C/yr`], ['Sea production', `${short(s.nppSea)} Pg C/yr`]])),
     s.mirror > 0 && sect('Mirror life', facts([['Share of all microbes and plants', pct(s.mirror, 1)], ['Share of land plants', pct(s.mirrorLand, 1)]]), h('p.dim', 'Built the other way round, molecule by molecule. Nothing of one hand can live on the other.')),
     sect('Creatures', animals.length ? h('ul.clades', animals.map((c) => h('li', { title: `${c.blurb}. ${c.from}. ${c.home}, best near ${c.topt} °C. Spreads by: ${c.dispersal.toLowerCase()}.` },
-      art(`clade.${c.i}`), h('b', h('i', { style: { background: c.color } }), c.name), h('span', c.share > 0 ? cat.grades[c.best] : 'extinct'), h('small', c.share > 0 ? pct(c.share, 1) : ''))))
+      portrait(c.i, c.best, s.polities.reduce((t, p) => (p.clade === c.i ? Math.max(t, p.tech) : t), 0)), h('b', h('i', { style: { background: c.color } }), c.name), h('span', c.share > 0 ? cat.grades[c.best] : 'extinct'), h('small', c.share > 0 ? pct(c.share, 1) : ''))))
       : h('p.dim', 'None yet. Animals need oxygen: about 0.4% for the first, 10% for the largest.')),
     (s.coal > 1e-4 || s.oil > 1e-4 || s.peat > 1e-4) && sect('Buried sunlight', facts([
       s.peat > 1e-4 && ['Peat', fuel(s.peat)],
@@ -91,8 +96,9 @@ export function reports(cat, s, biomes, go) {
     ]), h('p.dim', 'Swamp forests make coal; plankton in stagnant shallow seas make oil.')),
     s.polities.length > 0 && sect('Peoples', facts([['Population', people(s.people)], ['Leading age', cat.ages[Math.min(8, Math.floor(s.tech))]], s.worked > 0.001 && ['Land they work', pct(s.worked, 1)], s.ark > 0 && ['Arks built', pct(s.ark)]]),
       h('ul.polities', [...s.polities].sort((a, b) => b.pop - a.pop).map((p) => h('li', h('button', { onclick: () => go(p.lon, p.lat) },
-        h('i', { style: { background: cat.nations[p.id % 12] } }), h('b', p.name), h('span', cat.ages[Math.min(8, Math.floor(p.tech))]), h('small', people(p.pop)),
-        p.war > 0 && h('em', 'at war'), p.unrest > 0.5 && h('em', 'restless')))))),
+        portrait(p.clade, 6, p.tech), h('i', { style: { background: cat.nations[p.id % 12] } }), h('b', p.name), h('span', cat.ages[Math.min(8, Math.floor(p.tech))]), h('small', people(p.pop)),
+        h('small.kin', [cat.clades[p.clade].name, p.trade > 0.05 && 'trading', p.pact > 0 && 'sworn to peace'].filter(Boolean).join(', ')),
+        p.war > 0 && h('em', `${p.purge ? 'set on wiping out' : 'at war with'} the ${s.polities.find((q) => q.id === p.war - 1)?.name ?? 'others'}`), p.want > 0.35 && p.lack && h('em', `short of ${p.lack}`), p.unrest > 0.5 && h('em', 'restless')))))),
     s.demand > 0 && sect('Power', h('p.dim', `Peoples need ${short(s.demand)} units and get ${pct(s.met)} of it.`), bars(SUPPLY.map((name, i) => ({ name, value: s.supply[i] })))));
 }
 

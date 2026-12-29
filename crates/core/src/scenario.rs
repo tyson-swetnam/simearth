@@ -381,7 +381,7 @@ fn populate(w: &mut World) {
                 w.events.clear();
             } else {
                 let name = ["", "Sennor", "Kethuan", "Harava", "Tlamec", "Quenda", "Adamwe"][k].to_string();
-                w.polities.push(civ::Polity { name, tech: 1.94, home: c as u32, alive: true, ..Default::default() });
+                w.polities.push(civ::Polity { name, tech: 1.94, home: c as u32, alive: true, clade: w.civ_clade, ..Default::default() });
                 w.polity[c] = k as u8 + 1;
             }
             w.civ[c] = 0.05;
