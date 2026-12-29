@@ -103,6 +103,7 @@ export class SunView {
     this.open = on; this.root.hidden = !on;
     document.body.classList.toggle('sunlit', on);
     if (on) { this.#shown = null; this.ground = false; this.canvas.focus(); if (closing) this.#close(); else { this.#cam = { yaw: 0.6, pitch: 0.42, far: 9 }; this.#aim = { yaw: 0.6, pitch: 0.42, far: 4.5 }; } } else { this.kind.replaceChildren(); this.onclose?.(); }
+    this.draw(performance.now(), Math.min(devicePixelRatio || 1, 2)); // at once, and not an empty screen until the next frame
   }
   /** The last piece goes in: a light runs round the ring, the camera draws back, and it is given its name. */
   #close() {
