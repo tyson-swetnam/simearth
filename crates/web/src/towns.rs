@@ -48,6 +48,19 @@ struct Road {
     by: u8,
 }
 type Key = (u32, u32, u8);
+
+/// What stands where people live, by age, on land and in the sea. The first is for places between towns.
+const STANDS: [[&str; 9]; 2] = [
+    ["Homesteads", "Camp", "Village", "Walled town", "Market town", "Mill town", "City", "Metropolis", "Starward city"],
+    ["Scattered burrows", "Kelp camp", "Reef village", "Walled reef", "Current market", "Vent works", "Deep city", "Sea metropolis", "Starward deep"],
+];
+/// What a square of peopled land looks like: for its card.
+pub struct Scene {
+    pub name: String,
+    /// Which picture shows it.
+    pub cue: String,
+    pub town: Option<usize>,
+}
 #[derive(Default)]
 pub struct Atlas {
     towns: Vec<Town>,
@@ -83,6 +96,49 @@ impl Atlas {
         })
     }
 
+    /// What people have made of a place, if any live there or have left something behind.
+    pub fn scene(&self, w: &World, c: usize) -> Option<Scene> {
+        if w.polity[c] == 0 {
+            // Fields that nobody holds any more, not yet grown over.
+            let left = w.worked[c] > 0.03 && w.elev[c] >= w.sea && w.ice[c] < 1.0;
+            return left.then(|| Scene { name: "Ruins".into(), cue: "town.ruins".into(), town: None });
+        }
+        let p = &w.polities[w.polity[c] as usize - 1];
+        if p.tech < 1.0 || w.civ[c] <= 0.0 {
+            return None;
+        }
+        let sea = (CLADES[p.clade as usize].realm == Realm::Sea) as usize;
+        let set = ["town", "deep"][sea];
+        // A town is drawn larger than the square it stands on, and a click on any of it means the town.
+        let reach = (0.3 * spacing(p.tech)).max(0.75 * std::f32::consts::PI / w.grid.h as f32);
+        let town = (0..self.towns.len()).filter(|&i| self.towns[i].polity == w.polity[c]).map(|i| (angle(w, self.towns[i].cell, c), i))
+            .filter(|t| t.0 < reach).min_by(|a, b| a.0.total_cmp(&b.0)).map(|t| t.1);
+        let Some(i) = town else {
+            return Some(Scene { name: STANDS[sea][0].into(), cue: format!("{set}.0"), town });
+        };
+        let t = &self.towns[i];
+        let stage = (p.tech as usize).min(8);
+        let name = if stage >= 6 && t.size < 0.2 && !t.capital { ["Town", "Sea town"][sea] } else { STANDS[sea][stage] };
+        // Trouble shows before anything else does. War shows in the capital and wherever the enemy is near.
+        let front = |t: &Town| t.capital || self.towns.iter().any(|o| o.polity == p.war && angle(w, o.cell, t.cell) < 0.3);
+        let trouble = if p.war > 0 && front(t) {
+            Some(("war", "at war"))
+        } else if p.unrest > 0.55 {
+            Some(("revolt", "in revolt"))
+        } else if p.want > 0.35 && p.lack == 1 {
+            Some(("hunger", "going hungry"))
+        } else if p.want > 0.35 && p.lack == 3 {
+            // Before there are lamps to go out, a town short of fuel looks much as it did.
+            Some(if p.tech < 6.0 { ("", "without fuel") } else { ("dark", "without power") })
+        } else {
+            None
+        };
+        Some(match trouble {
+            Some(("", how)) => Scene { name: format!("{name} {how}"), cue: format!("{set}.{stage}"), town },
+            Some((cue, how)) => Scene { name: format!("{name} {how}"), cue: format!("{set}.{cue}"), town },
+            None => Scene { name: name.into(), cue: format!("{set}.{stage}"), town },
+        })
+    }
     pub fn sprawl(&self, c: usize) -> f32 {
         self.sprawl.get(c).copied().unwrap_or(0.0)
     }
@@ -283,11 +339,13 @@ impl Atlas {
         roads
     }
 
-    fn write(&self, w: &World, roads: &[Road]) -> String {
+    /// One town, as the map is told of it.
+    pub fn town(&self, w: &World, i: usize) -> String {
         let fine = |v: f32| num((v * 100.0).round() as f64 / 100.0);
         // A people short of power sits in the dark.
         let power = (0.35 + 0.65 * w.econ.met).min(1.0);
-        let towns = self.towns.iter().map(|t| {
+        {
+            let t = &self.towns[i];
             let [lon, lat] = degrees(spot(w, t.cell));
             let full = t.size.max(0.0).sqrt().min(1.0);
             let size = if t.tech < 2.3 { 0.35 * full } else { 1.0 + 1.1 * ((t.tech - 2.3) / 4.0).min(1.0) + 1.2 * full + 0.7 * t.capital as u8 as f32 };
@@ -296,7 +354,11 @@ impl Atlas {
             // Steps coarse enough that the map is not sent again for every birth.
             list([fine(lon), fine(lat), num(t.clade), num((size * 4.0).round() as f64 / 4.0), num(t.polity - 1), num(t.capital as u8),
                 num((t.tech * 5.0).floor() as f64 / 5.0), num((lit * 5.0).round() as f64 / 5.0)])
-        });
+        }
+    }
+    fn write(&self, w: &World, roads: &[Road]) -> String {
+        let fine = |v: f32| num((v * 100.0).round() as f64 / 100.0);
+        let towns = (0..self.towns.len()).map(|i| self.town(w, i));
         let roads = roads.iter().map(|r| {
             let (a, b) = (&self.towns[r.a], &self.towns[r.b]);
             let tech = a.tech.min(b.tech);
@@ -557,6 +619,31 @@ mod tests {
             }
         }
         w
+    }
+    #[test]
+    fn a_peopled_square_shows_the_state_it_is_in() {
+        let mut w = peopled(3.4);
+        w.polities[0].tech = 3.4;
+        let mut a = Atlas::default();
+        a.update(&w);
+        let home = w.polities[0].home as usize;
+        let cue = |a: &Atlas, w: &World, c| a.scene(w, c).map(|s| (s.name, s.cue, s.town.is_some()));
+        assert_eq!(cue(&a, &w, home), Some(("Walled town".into(), "town.3".into(), true)));
+        let far = (0..w.grid.n()).find(|&c| w.civ[c] > 0.0 && a.towns.iter().all(|t| angle(&w, t.cell, c) > 0.06)).unwrap();
+        assert_eq!(cue(&a, &w, far), Some(("Homesteads".into(), "town.0".into(), false)));
+        (w.polities[0].want, w.polities[0].lack) = (0.6, 1);
+        assert_eq!(cue(&a, &w, home).unwrap().0, "Walled town going hungry");
+        w.polities[0].lack = 3;
+        assert_eq!(cue(&a, &w, home).unwrap(), ("Walled town without fuel".into(), "town.3".into(), true));
+        w.polities[0].unrest = 0.8;
+        assert_eq!(cue(&a, &w, home).unwrap().1, "town.revolt");
+        w.polities[0].war = 2;
+        assert_eq!(cue(&a, &w, home).unwrap().1, "town.war");
+        // Nobody lives in the open sea, and what a lost people farmed is a ruin.
+        let sea = (0..w.grid.n()).find(|&c| w.polity[c] == 0 && w.elev[c] < w.sea).unwrap();
+        assert!(a.scene(&w, sea).is_none());
+        (w.polity[home], w.worked[home]) = (0, 0.4);
+        assert_eq!(cue(&a, &w, home).unwrap().1, "town.ruins");
     }
     #[test]
     fn towns_stand_apart_and_roads_keep_to_the_land() {

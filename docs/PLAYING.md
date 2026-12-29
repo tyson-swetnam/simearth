@@ -252,6 +252,8 @@ day the ring round the sun closes it is **Type II**, a stellar civilization, and
 
 - **Climate zones** in the map list are the thirty classes of the Köppen system, worked out from each month's warmth and rain. Click
   the ground for the name of its zone and its year in a chart. A world outside those limits, such as Venus, has none.
+- **Towns.** Click a town and its card shows what it is, from a camp to a starward city, with its plan from above in its people's own style.
+  War, revolt, hunger and lack of power show there too. Between towns the card shows homesteads, and abandoned farmland shows ruins.
 - **Fields.** Where farming has taken over, the place card, the *Biomes* map and the report name the main crop, which follows from the
   climate zone: rice where it is warm and wet, wheat on the plains, olives where summers are dry. The card still says what grew there before.
 - **Report**: climate, air, sea chemistry, life, peoples and energy, as they are now.

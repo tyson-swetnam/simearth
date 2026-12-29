@@ -74,6 +74,19 @@ function craftFor(by, t) {
 const PACE = { cart: 0.006, sail: 0.012, steamer: 0.017, container: 0.02, train: 0.022, electric: 0.03, bullet: 0.075, zeppelin: 0.022 };
 const SIZE = { cart: 0.8, sail: 1.05, steamer: 1.05, container: 1.2, train: 0.8, electric: 0.75, bullet: 0.72, zeppelin: 1.25 };
 
+const read = ([lon, lat, clade, size, nation, capital, tech, lit]) => ({ lon, lat, clade, size, nation, capital: !!capital, tech, lit, twist: Math.abs(Math.round(lon * 7 + lat * 13)) % 3, room: 1 });
+/** One town on its own, close up: the same plan and roofs as on the map. */
+export function townPlan(told, nations) {
+  const t = read(told);
+  const band = age(t.tech);
+  const u = Math.min(2, Math.max(1, Math.round(devicePixelRatio || 1)));
+  const s = townSprite({ ...t, size: Math.min(4, Math.floor(t.size)) }, band, t.lit < 0.6 ? 1 : 0, 58 * u, u, nations[t.nation % 12]);
+  // The map keeps its copy, so the card gets one of its own.
+  const c = document.createElement('canvas');
+  c.width = s.width; c.height = s.height;
+  c.getContext('2d').drawImage(s, 0, 0);
+  return c;
+}
 export class Atlas {
   towns = [];
   roads = [];
@@ -84,7 +97,7 @@ export class Atlas {
 
   clear() { this.set({ towns: [], roads: [] }); }
   set({ towns, roads }) {
-    this.towns = towns.map(([lon, lat, clade, size, nation, capital, tech, lit]) => ({ lon, lat, clade, size, nation, capital: !!capital, tech, lit, twist: Math.abs(Math.round(lon * 7 + lat * 13)) % 3, room: 1 }));
+    this.towns = towns.map(read);
     // How far away the next town is, in radians, so that none is drawn over its neighbour.
     const at = this.towns.map((t) => [Math.cos(t.lat * RAD) * Math.cos(t.lon * RAD), Math.cos(t.lat * RAD) * Math.sin(t.lon * RAD), Math.sin(t.lat * RAD)]);
     at.forEach((p, i) => { let c = -1; at.forEach((q, j) => { if (j !== i) c = Math.max(c, p[0] * q[0] + p[1] * q[1] + p[2] * q[2]); }); this.towns[i].room = Math.acos(Math.min(1, c)); });

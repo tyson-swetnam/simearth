@@ -433,6 +433,12 @@ impl Sim {
             let p = &w.polities[w.polity[c] as usize - 1];
             o = o.str("nation", &p.name).num("tech", p.tech).str("age", civ::AGES[(p.tech as usize).min(8)]).num("people", w.civ[c]);
         }
+        if let Some(s) = self.atlas.scene(w, c) {
+            o = o.str("scene", &s.name).str("sceneCue", &s.cue);
+            if let Some(i) = s.town {
+                o = o.raw("town", self.atlas.town(w, i));
+            }
+        }
         o.end()
     }
 }
