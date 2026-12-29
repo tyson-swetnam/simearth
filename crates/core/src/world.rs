@@ -199,6 +199,8 @@ pub struct World {
     // Derived
     /// Yearly mean sunlight at the top of the air for each row, W/m².
     pub insol: Vec<f32>,
+    /// Distance from the sea's influence, 0..1; see `koppen`. Read only to describe the world.
+    pub inland: Vec<f32>,
     pub canopy_npp: f32,
     pub canopy_height: f32,
     pub stats: Stats,
@@ -282,6 +284,7 @@ impl World {
             canopy_npp: 0.0,
             canopy_height: 0.0,
             insol: vec![340.0; h],
+            inland: vec![],
             chem: Chem::modern(),
             rock: vec![0; n],
             weath: vec![0.0; n],
@@ -436,6 +439,9 @@ impl World {
     }
 
     pub fn measure(&mut self) {
+        if self.inland.is_empty() || self.tick % 6 == 0 {
+            self.inland = crate::koppen::inland(self);
+        }
         let mut s = Stats::default();
         let (mut wet, mut warmth, mut green) = (0f32, 0f32, 0f32);
         let g = &self.grid;

@@ -277,7 +277,7 @@ impl Sim {
     /// The share of the globe in each biome.
     pub fn biomes(&self) -> String {
         let w = &self.w;
-        let mut a = [0f32; 16];
+        let mut a = [0f32; life::NBIOMES];
         for c in 0..w.grid.n() {
             a[life::biome(w, c) as usize] += w.grid.area[c / w.grid.w];
         }

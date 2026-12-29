@@ -8,6 +8,7 @@ pub mod climate;
 pub mod fuel;
 pub mod geo;
 pub mod grid;
+pub mod koppen;
 pub mod life;
 pub mod mirror;
 pub mod moon;

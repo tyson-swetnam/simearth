@@ -19,7 +19,7 @@ const cues = new Set(rust.match(/"(?:life|civ|sea|event|play)\.[a-z-]+"/g).map((
 for (const c of [
   ...span(0, 7, (i) => `life.guild.${i}`), ...span(1, 4, (i) => `life.flora.${i}`), ...span(1, 24, (i) => `clade.${i}`),
   ...['civ', 'sea'].flatMap((r) => [...span(2, 8, (i) => `${r}.age.${i}`), ...span(1, 13, (i) => `${r}.mark.${i}`)]),
-  ...span(0, 15, (i) => `biome.${i}`),
+  ...span(0, 21, (i) => `biome.${i}`),
   ...[...rust.matchAll(/^    t\("([a-z0-9]+)"/gm)].map((m) => `tool.${m[1]}`).filter((c) => c !== 'tool.inspect'),
 ]) cues.add(c);
 

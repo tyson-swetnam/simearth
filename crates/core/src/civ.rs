@@ -461,6 +461,11 @@ fn progress(w: &mut World) {
                     w.event(Kind::Civ, 2, Some(home), format!("{root}.mark.{}", n + 1), msg);
                 }
             }
+            for (at, cue) in STRIDES {
+                if lead < at && new >= at {
+                    stride(w, k, voice, cue);
+                }
+            }
             let p_ = k;
             for (at, k) in [(4.3, 0), (5.6, 1)] {
                 if (!sea || k == 1) && lead < at && new >= at {
@@ -473,6 +478,33 @@ fn progress(w: &mut World) {
         lead = lead.max(new);
     }
 }
+/// Steps that change what a people looks like from above: the first town, wheels, roads, cities, and the way off the planet.
+const STRIDES: [(f32, &str); 6] =
+    [(2.3, "civ.town"), (2.65, "civ.wheel"), (3.15, "civ.roads"), (3.85, "civ.city"), (6.2, "civ.liftoff"), (7.6, "civ.moonbase")];
+fn stride(w: &mut World, k: usize, voice: Voice, cue: &'static str) {
+    let what = match (cue, voice) {
+        ("civ.town", Voice::Sea) => "have built their first town, in the lee of a reef.",
+        ("civ.town", Voice::Green) => "have woven a hall that a thousand small lives call home: the first town.",
+        ("civ.town", _) => "have built a wall round their houses. It is the first town.",
+        ("civ.wheel", Voice::Sea) => "have set a wheel in the current, and it turns by itself.",
+        ("civ.wheel", Voice::Green) => "are rolling their seed downhill in round husks. It is the first wheel.",
+        ("civ.wheel", _) => "have made a wheel. What ten could carry, one now pulls.",
+        ("civ.roads", Voice::Sea) => "have marked lanes across the sea floor with lamps, from town to town.",
+        ("civ.roads", Voice::Green) => "have grown one long root from grove to grove, broad enough to walk on. It is the first road.",
+        ("civ.roads", _) => "are laying roads of fitted stone from town to town.",
+        ("civ.city", _) => "have a city so large that nobody in it knows everybody.",
+        ("civ.liftoff", _) => "have thrown a machine clear of the sky. It is falling round the world and will not come down.",
+        _ => {
+            let Some(big) = w.moons.iter().max_by(|a, b| a.mass.total_cmp(&b.mass)) else { return };
+            &format!("have lit a lamp on {}. Look up at its dark side.", big.name)
+        }
+    };
+    let msg = format!("The {} {what}", w.polities[k].name);
+    let home = w.polities[k].home as usize;
+    let level = if matches!(cue, "civ.wheel" | "civ.liftoff" | "civ.moonbase") { 3 } else { 2 };
+    w.event(Kind::Civ, level, Some(home), cue, msg);
+}
+
 /// Turning points inside the ages.
 const SEA_MILESTONES: [(f32, &str); 13] = [
     (1.12, "are cooking over hot vents. The same catch feeds more mouths."),
@@ -685,7 +717,12 @@ fn launch(w: &mut World) {
     if !ready {
         return;
     }
-    w.ark = (w.ark + 0.008 * w.econ.met).min(1.0);
+    let before = w.ark;
+    w.ark = (w.ark + 0.004 * w.econ.met).min(1.0);
+    if before < 0.85 && w.ark >= 0.85 {
+        let home = w.polities.iter().filter(|p| p.alive).max_by(|a, b| a.tech.total_cmp(&b.tech)).map(|p| p.home as usize);
+        w.event(Kind::Civ, 3, home, "civ.boarding", "The arks are lit from end to end. Boats are going up from every city, and few of them come back.".into());
+    }
     if w.ark >= 1.0 && w.departed {
         // The caretakers' turn.
         w.event(Kind::Civ, 3, None, "civ.departure", "The Wrights have lifted after their makers. Nobody is left to sweep the leaves.".into());

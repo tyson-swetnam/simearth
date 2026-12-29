@@ -147,23 +147,17 @@ export function history(store) {
   const range = h('button.chip', { onclick: () => { recent = !recent; draw(); } });
   const mode = h('button.chip', { onclick: () => { asTable = !asTable; draw(); } });
   let latest = 0;
-  let run = 0;
-  async function draw() {
-    const mine = ++run;
-    tabs.replaceChildren(...Object.keys(CHARTS).map((k) => h('button.chip', { 'aria-pressed': k === group, onclick: () => { group = k; draw(); } }, k)));
-    range.textContent = recent ? 'Last 300 steps' : 'All of time';
-    mode.textContent = asTable ? 'Table' : 'Charts';
+  let busy = false;
+  let again = false;
+  let shown = ''; // what the charts on screen were drawn from
+  const note = h('p.dim', { hidden: true });
+  const say = (text) => { note.textContent = text; note.hidden = !text; };
+  const wanted = () => {
     const defs = CHARTS[group];
-    const exprs = defs.flatMap((c) => c.series.map((s) => s[1]));
-    let rows;
-    try {
-      rows = await store.history(exprs, { from: recent ? Math.max(0, latest - 300) : 0 });
-    } catch (e) {
-      body.replaceChildren(h('p.empty', `The history could not be read. (${e.message ?? e})`));
-      return;
-    }
-    if (mine !== run) return;
-    if (!store.ready) { body.replaceChildren(h('p.empty', store.note || 'Opening the history…')); return; }
+    return { key: `${group} ${recent} ${asTable}`, defs, exprs: defs.flatMap((c) => c.series.map((s) => s[1])), from: recent ? Math.max(0, latest - 300) : 0 };
+  };
+  function show({ key, defs, exprs }, rows) {
+    shown = key;
     let n = 0;
     if (asTable) {
       const names = ['Date', ...defs.flatMap((c) => c.series.map((s) => (c.series.length > 1 ? `${c.title}: ${s[0]}` : c.title) + `, ${c.unit}`))];
@@ -173,6 +167,29 @@ export function history(store) {
     }
     body.replaceChildren(...defs.map((c) => lineChart({ ...c, rows, series: c.series.map(([name]) => ({ name, key: `v${n++}` })) })));
   }
+  async function draw() {
+    tabs.replaceChildren(...Object.keys(CHARTS).map((k) => h('button.chip', { 'aria-pressed': k === group, onclick: () => { group = k; draw(); } }, k)));
+    range.textContent = recent ? 'Last 300 steps' : 'All of time';
+    mode.textContent = asTable ? 'Table' : 'Charts';
+    // What this visit has seen can be drawn at once; the database, which knows older visits too, replaces it when it answers.
+    const w = wanted();
+    if (shown !== w.key || !store.ready) show(w, store.recent(w.exprs, w));
+    if (!store.ready) { say(store.note); return; }
+    if (store.mode === 'opening') say('Opening the saved history…');
+    // One question at a time: at speed they would otherwise pile up faster than they are answered.
+    if (busy) { again = true; return; }
+    busy = true;
+    try {
+      const rows = await store.history(w.exprs, w);
+      if (wanted().key === w.key && store.ready) { show(w, rows.length > 1 ? rows : store.recent(w.exprs, w)); say(''); }
+    } catch (e) {
+      show(wanted(), store.recent(wanted().exprs, wanted()));
+      say(`The saved history could not be read, so this is only what this visit has seen. (${e.message ?? e})`);
+    } finally {
+      busy = false;
+      if (again) { again = false; draw(); }
+    }
+  }
   const examples = {
     'Warmest and coldest': "SELECT any_value(name) AS world, round(min(temp), 1) AS coldest, round(max(temp), 1) AS warmest\nFROM telemetry JOIN worlds ON id = world GROUP BY world",
     'Great extinctions': 'SELECT tick, round(year / 1e6) AS myr, round(fauna, 3) AS animals,\n  round(fauna - lag(fauna, 5) OVER (PARTITION BY world ORDER BY tick), 3) AS change\nFROM telemetry ORDER BY change LIMIT 10',
@@ -181,6 +198,7 @@ export function history(store) {
   const box = h('textarea', { rows: 4, spellcheck: false, value: examples['Warmest and coldest'], 'aria-label': 'SQL' });
   const out = h('div');
   const ask = async () => {
+    out.replaceChildren(h('p.dim', store.mode === 'opening' ? 'Opening the database first. This can take a few seconds…' : 'Asking…'));
     try {
       const r = await store.sql(box.value);
       out.replaceChildren(r.names.length ? table(r.names, r.rows) : h('p.dim', 'Done.'), r.total > 500 ? h('p.dim', `First 500 of ${short(r.total)} rows.`) : '');
@@ -188,7 +206,7 @@ export function history(store) {
       out.replaceChildren(h('p.empty', String(e.message ?? e)));
     }
   };
-  const root = h('div', tabs, h('div.chips', range, mode), body,
+  const root = h('div', tabs, h('div.chips', range, mode), note, body,
     h('details.sql', h('summary', 'Ask the history in SQL'),
       h('p.dim', 'Tables: worlds, telemetry, events, levers, checkpoints. Telemetry columns: ', h('code', SERIES.map((x) => x[0]).join(', '))),
       h('div.chips', Object.entries(examples).map(([k, q]) => h('button.chip', { onclick: () => { box.value = q; ask(); } }, k))), box, h('button', { onclick: ask }, 'Run'), out));
@@ -205,7 +223,15 @@ export function log(store, go) {
     chips.replaceChildren(
       h('button.chip', { 'aria-pressed': level > 1, onclick: () => { level = level > 1 ? 1 : 2; draw(); } }, 'Only the notable'),
       ...KINDS.map((k, i) => h('button.chip', { 'aria-pressed': kind === i, onclick: () => { kind = kind === i ? null : i; draw(); } }, k)));
-    const rows = await store.log({ level, kind });
+    if (!list.children.length) list.replaceChildren(h('li.empty', store.mode === 'opening' ? 'Opening the saved log…' : 'Reading the log…'));
+    let rows;
+    try {
+      if (!store.ready) throw new Error(store.note);
+      rows = await store.log({ level, kind });
+    } catch (e) {
+      list.replaceChildren(h('li.empty', `The log could not be read. (${e.message ?? e})`));
+      return;
+    }
     list.replaceChildren(...(rows.length ? rows.map((e) => h('li', { className: `lv${e.level} k${e.kind}` }, h('time', date(e.year, e.phase)),
       art(e.cue) ?? h('i'), Number.isFinite(e.lon) ? h('button', { onclick: () => go(e.lon, e.lat) }, e.text) : h('span', e.text))) : [h('li.empty', 'Nothing yet.')]));
   }

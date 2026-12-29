@@ -61,6 +61,31 @@ export const STINGS = {
     k.note('glass', 86, 1.55, 0.3, 0.9); k.grains(1.56, 0.9, 22, (at) => k.note('glass', k.any(88, 106), at, 0.1, k.any(0.08, 0.3)), 2.2); k.noise({ at: 1.55, d: 0.05, f: 4200, type: 'highpass', a: 0.001, r: 0.12, v: 0.12 });
     k.play('pizz', 'D4/.25 A4/.25 D4/.25 A4/.25 E4/.25 B4/.25 F4/.25 C5/.25 | F#4/1', { at: 3, bpm: 96, v: 0.7 }); k.play('hum', 'D3+Ab3/4', { at: 3, bpm: 96, v: 0.45 });
     const t = k.t; k.t += 5.8; call(k, 22); k.t = t; } },
+  town: { d: 6, duck: 0.45, wet: 0.4, make(k) {
+    [0, 0.34, 0.68].forEach((x, i) => { knock(k, x, 43 + 3 * i, 0.7); thump(k, x, 80, 0.12, 0.14); });
+    k.play('pipe', 'D4/.5 F#4/.5 A4/1 B4/.5 A4/.5 | F#4/2', { at: 1.1, bpm: 92, v: 0.6 }); crackle(k, 1.4, 4, 40, 0.06); k.play('warm', 'D3+A3/5', { at: 1.1, bpm: 92, v: 0.35 }); } },
+  wheel: { d: 8, duck: 0.4, wet: 0.4, make(k) {
+    // Round and round, each turn quicker than the last, over an axle that wants grease.
+    let x = 0.2; for (const bpm of [84, 112, 150]) { k.play('pizz', 'D4/.33 F#4/.33 A4/.33 D5/.33 A4/.33 F#4/.33', { at: x, bpm, v: 0.7 }); k.tone({ at: x, d: 0.35, f: 310, via: [[0.5, 420], [1, 330]], type: 'square', low: 1000, a: 0.05, r: 0.1, v: 0.03 }); x += 120 / bpm; }
+    k.noise({ d: 4.4, f: 170, to: 420, type: 'lowpass', a: 2, r: 0.7, v: 0.13 }); k.note('stone', 45, x, 0.2, 0.6); k.play('fiddle', 'D5/3', { at: x, bpm: 84, v: 0.45 }); k.play('warm', 'D3+A3+F#4/3', { at: x, bpm: 84, v: 0.4 }); } },
+  roads: { d: 7, duck: 0.45, wet: 0.4, make(k) {
+    [0, 0.42, 0.84, 1.26, 1.68, 2.1, 2.52].forEach((x, i) => k.note('stone', 50 + (i * 5) % 7, x, 0.12, 0.6));
+    k.play('fiddle', 'A3/.5 B3/.5 D4/.5 E4/.5 F#4/.5 A4/.5 | B4/2', { at: 0.4, bpm: 92, v: 0.6 }); k.play('warm', 'D3+A3/2 G3+B3/3', { at: 0.4, bpm: 92, v: 0.4 }); } },
+  metropolis: { d: 8, duck: 0.4, wet: 0.6, make(k) {
+    k.grains(0, 5, 16, (at) => k.note('bell', k.any(62, 86), at, 0.4, k.any(0.08, 0.3)), 0.8); k.noise({ d: 5, f: 480, via: [[0.5, 700], [1, 500]], q: 1, a: 1.5, r: 1.5, v: 0.045 });
+    k.play('lowbrass', 'D3+A3/2 B3+F#4/2 | D4+A4/3', { at: 0.5, bpm: 88, v: 0.5 }); k.play('strings', 'F#4/2 F#4/2 | F#5/3', { at: 0.5, bpm: 88, v: 0.4 }); } },
+  liftoff: { d: 11, duck: 0.25, wet: 0.45, make(k) {
+    k.noise({ d: 5.4, f: 90, to: 520, type: 'lowpass', a: 1.4, r: 0.12, v: 0.34 }); k.tone({ d: 5.4, f: 38, to: 74, type: 'sawtooth', low: 260, a: 1.6, r: 0.1, v: 0.17 }); crackle(k, 0.5, 4.8, 90, 0.08);
+    k.play('strings', 'D4/1 A4/1 B4/1 F#5/2.4', { at: 0.9, bpm: 72, v: 0.6 });
+    // The engine stops. Then a small voice from up there.
+    for (const x of [6.5, 8]) { k.tone({ at: x, d: 0.09, f: 1480, a: 0.004, r: 0.04, v: 0.1 }); k.tone({ at: x + 0.17, d: 0.09, f: 1864, a: 0.004, r: 0.05, v: 0.08 }); }
+    k.play('glass', 'D5/1 A5/2', { at: 8.6, bpm: 72, v: 0.4 }); } },
+  moonbase: { d: 9, duck: 0.35, wet: 0.75, make(k) {
+    thump(k, 0, 46, 0.3, 0.6); k.play('glass', 'B4/1 F#5/1 E5/1 | A5/3', { at: 0.9, bpm: 60, v: 0.5 }); k.tone({ at: 0.8, d: 6, f: 146.8, a: 1.5, r: 1.6, v: 0.09 });
+    [1.2, 3.8].forEach((x) => { k.noise({ at: x, d: 0.9, f: 900, to: 1500, q: 1.2, a: 0.5, r: 0.3, v: 0.03 }); k.noise({ at: x + 1.3, d: 0.9, f: 1300, to: 700, q: 1.2, a: 0.3, r: 0.5, v: 0.03 }); }); } },
+  boarding: { d: 12, duck: 0.25, wet: 0.6, make(k) {
+    for (let i = 0; i < 14; i++) { k.noise({ at: i * 0.19, d: 0.004, f: 3400, q: 3, a: 0.001, r: 0.03, v: 0.09, pan: -0.9 + i * 0.13 }); k.tone({ at: i * 0.19, d: 0.25, f: 587 * (i % 3 ? 1 : 1.5), a: 0.005, r: 0.3, v: 0.018, pan: -0.9 + i * 0.13 }); }
+    k.play('choir', 'A3/1 D4/1 E4/1 F#4/1 | B4/2 A4/2', { at: 2, bpm: 72, v: 0.55 }); k.play('strings', 'D3+A3/4 G3+D4/4', { at: 2, bpm: 72, v: 0.4 }); k.tone({ at: 1, d: 8, f: 49, to: 98, type: 'sawtooth', low: 300, a: 4, r: 1.4, v: 0.11 }); } },
   heirs: { d: 14, duck: 0.15, wet: 0.6, make(k) {
     // The caretakers' music box finds the tune its makers used to sing, and the rest of the band is still in there.
     k.play('musicbox', 'D5/1 A5/1 B5/1 F#5/1 | E5/3', { bpm: 72, v: 0.7 }); k.tone({ at: 0.2, d: 9, f: 60, type: 'triangle', a: 1.5, r: 1.5, v: 0.05, wob: [2.2, 30] });

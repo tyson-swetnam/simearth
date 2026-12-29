@@ -3,9 +3,9 @@
 struct Uniforms {
     tau_g: f32, tau_w: f32, cloud_form: f32, cloud_alb: f32,
     rain: f32, sea_air: f32, heat: f32, lapse: f32,
-    w: u32, h: u32, wet: f32, pad: u32,
+    w: u32, h: u32, wet: f32, reach: u32,
 }
-struct Row { sun: f32, zonal: f32, u: f32, v: f32, lift: f32, span: f32, b: f32, c: f32 }
+struct Row { sun: f32, zonal: f32, u: f32, v: f32, lift: f32, span: f32, monsoon: f32, c: f32 }
 
 @group(0) @binding(0) var<uniform> k: Uniforms;
 @group(0) @binding(1) var<storage, read> rows: array<Row>;
@@ -14,6 +14,7 @@ struct Row { sun: f32, zonal: f32, u: f32, v: f32, lift: f32, span: f32, b: f32,
 @group(0) @binding(4) var<storage, read_write> dst: array<vec4f>;
 
 const SIGMA = 5.670374e-8;
+const STORM = 0.05;
 
 fn qsat(t0: f32) -> f32 {
     let t = clamp(t0, -80.0, 100.0);
@@ -70,7 +71,13 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let i1 = wrap(i + di + 1);
     let a = mix(src[j0 * k.w + i0].z, src[j0 * k.w + i1].z, fx);
     let b = mix(src[j1 * k.w + i0].z, src[j1 * k.w + i1].z, fx);
-    let q = mix(a, b, y - floor(y));
+    var q = mix(a, b, y - floor(y));
+    let r = i32(k.reach); let rx = r * span; let jj = i32(j); let hh = i32(k.h);
+    let sn = u32(max(jj - r, 0)) * k.w + id.x; let ss = u32(min(jj + r, hh - 1)) * k.w + id.x;
+    q += STORM * (0.25 * (src[sn].z + src[ss].z + src[j * k.w + wrap(i + rx)].z + src[j * k.w + wrap(i - rx)].z) - q);
+    let jm = select(max(jj - 2 * r, hh / 2), min(jj + 2 * r, hh / 2), jj < hh / 2);
+    let sea_air = u32(jm) * k.w + wrap(i + 2 * r);
+    q += row.monsoon * (1.0 - ocean) * inp[sea_air].z * max(src[sea_air].z - q, 0.0);
     let ts = t1 - k.lapse * max(h, 0.0);
     let sat = qsat(ts);
     let wetness = select((0.02 + 0.10 * veg) * min(r0 / 800.0, 1.3), 0.30, ocean > 0.5);

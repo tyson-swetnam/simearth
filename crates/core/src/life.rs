@@ -152,14 +152,18 @@ pub const FLORA_STAGES: [&str; 5] =
 pub enum Biome {
     Magma, DeepSea, Shelf, SeaIce, IceSheet, Rock, PolarBarrens, Desert, Tundra,
     BorealForest, Woodland, Grassland, Scrub, Savanna, Rainforest, Wetland,
+    ColdDesert, Steppe, DrySummer, Monsoon, MistForest, Alpine,
 }
-pub const BIOMES: [(&str, [u8; 3]); 16] = [
+pub const NBIOMES: usize = 22;
+pub const BIOMES: [(&str, [u8; 3]); NBIOMES] = [
     ("Magma", [226, 82, 30]), ("Deep sea", [22, 50, 92]), ("Shelf sea", [48, 112, 140]),
     ("Sea ice", [196, 220, 230]), ("Ice sheet", [240, 245, 250]), ("Bare rock", [128, 112, 100]),
     ("Polar barrens", [160, 164, 160]), ("Desert", [218, 186, 122]), ("Tundra", [150, 158, 120]),
     ("Boreal forest", [54, 96, 80]), ("Woodland", [84, 134, 66]), ("Grassland", [164, 182, 88]),
     ("Scrub", [180, 158, 96]), ("Savanna", [196, 176, 74]), ("Rainforest", [24, 96, 48]),
-    ("Wetland", [72, 124, 104]),
+    ("Wetland", [72, 124, 104]), ("Cold desert", [196, 172, 156]), ("Steppe", [200, 190, 120]),
+    ("Dry-summer woodland", [142, 148, 70]), ("Monsoon forest", [52, 124, 60]), ("Mist forest", [40, 104, 92]),
+    ("Alpine meadow", [140, 176, 140]),
 ];
 
 pub fn biome(w: &World, c: usize) -> Biome {
@@ -176,19 +180,11 @@ pub fn biome(w: &World, c: usize) -> Biome {
     if w.ice[c] > 40.0 {
         return Biome::IceSheet;
     }
+    let class = crate::koppen::at(w, c);
     if v < 0.06 {
-        return if t < -8.0 { Biome::PolarBarrens } else if r < 250.0 { Biome::Desert } else { Biome::Rock };
+        return if class == 29 || t < -8.0 { Biome::PolarBarrens } else if class == 4 { Biome::ColdDesert } else if r < 250.0 { Biome::Desert } else { Biome::Rock };
     }
-    match () {
-        _ if t < -2.0 => Biome::Tundra,
-        _ if h < 60.0 && r > 1100.0 => Biome::Wetland,
-        _ if t < 6.0 => if r > 280.0 { Biome::BorealForest } else { Biome::Tundra },
-        _ if r < 220.0 => Biome::Desert,
-        _ if t < 19.0 => if r > 700.0 { Biome::Woodland } else if r > 380.0 { Biome::Grassland } else { Biome::Scrub },
-        _ if r > 1500.0 => Biome::Rainforest,
-        _ if r > 550.0 => Biome::Savanna,
-        _ => Biome::Scrub,
-    }
+    crate::koppen::zone(class, h, r)
 }
 
 /// Whether a cell is at the water's edge.
