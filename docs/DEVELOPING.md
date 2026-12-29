@@ -1,0 +1,173 @@
+# Developing Tellurion
+
+How the pieces fit, how to work on them, and the rules that keep them honest. For rules of play see
+[PLAYING.md](PLAYING.md). Pictures have their own guide in [`www/art/ART.md`](../www/art/ART.md), sound in
+[`www/audio/AUDIO.md`](../www/audio/AUDIO.md).
+
+## Setting up
+
+You need Rust with the wasm target, Node 20 or newer, and a browser with WebGPU.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131   # must match crates/web/Cargo.toml exactly
+cd www && npm install
+npm run dev
+```
+
+`npm run dev` runs `scripts/build-wasm.sh` (Rust to `www/pkg`), `scripts/fetch-duckdb.sh` (the DuckLake extension to
+`www/public/duckdb`) and then Vite. Neither output is in git. After changing Rust, run `npm run wasm` again; Vite reloads the page.
+`npm run build` writes a static site to `www/dist`. It uses relative paths, so it can be served from any folder. Nothing on
+the server side is needed.
+
+## The shape of it
+
+```
+ crates/core            crates/web                         www/src
+ the planet             bridge and drawing                 the page
+┌───────────┐   ┌──────────────────────────┐   ┌────────────────────────────────┐
+│ World     │──▶│ sim.rs   Sim ────────────┼──▶│ sim.worker.js  (a web worker)  │
+│ tick()    │   │ climate_gpu.rs           │   │      │ frames, events, stats   │
+│ save/load │   │ layers.rs, flow.rs       │   │      ▼                         │
+└───────────┘   │ view.rs, proj.rs, *.wgsl ┼──▶│ main.js ─ panels, art, sound   │
+                └──────────────────────────┘   │      └── store.js ─▶ DuckLake  │
+                                               └────────────────────────────────┘
+```
+
+The same wasm module is loaded twice: in the worker as `Sim`, and on the page as `View`. The simulation never waits for drawing.
+
+### `crates/core`: the planet
+
+Plain Rust, no dependencies, no browser. **The same seed and the same actions give the same history**, so
+use only `World::rng` for chance, never the clock, and never let results depend on the order of threads or hashing. That promise
+holds for the CPU climate; a graphics card may round differently and send a long history down another path.
+
+| File | Owns |
+|---|---|
+| `world.rs` | `World`, all its fields, and the order of a tick |
+| `grid.rs` | Equirectangular cells on the sphere, neighbours, discs, area weights |
+| `geo.rs` | Plates, isostasy, erosion, volcanoes, impacts, sea level |
+| `climate.rs` | Energy balance, vapour, rain; the per-cell step also exists as `crates/web/src/climate.wgsl` |
+| `chem.rs` | Carbon, ocean chemistry, oxygen, microbe guilds |
+| `bio.rs`, `life.rs` | Plant physics and metabolic scaling; clades, dispersal, evolution, biomes |
+| `fuel.rs` | Peat, coal and oil; fire and what people do to land |
+| `civ.rs` | Peoples, energy, progress, war, plague, arks |
+| `moon.rs`, `petal.rs` | Orbits and tides; Petalworld |
+| `params.rs`, `tools.rs` | The 32 levers; the 26 tools and their costs |
+| `scenario.rs`, `save.rs` | Starting worlds; exact binary snapshots |
+
+A tick is `begin()` (clock, starlight, moons, geology, sea level), one climate step on the CPU or GPU, then `finish()`
+(reservoirs, chemistry, life, fuel, peoples, works, statistics, income, goal). `World::pace()` sets how many years it covers:
+
+| Phase | Years a tick |
+|---|---|
+| Forge, Broth | 2,000,000 |
+| Bloom | 500,000 |
+| Dawn | 10,000, then 2,000 once sapient |
+| Hearth, Engine | 1,000 falling to 200 before the first harvest, 50 for Furrow and Bronze, 4 for Sail, 2 for Steam, 0.5 after |
+
+Every rate must therefore be **per year, multiplied by `dt`** (which is in millions of years), and must stay stable at both ends.
+
+### `crates/web`: the bridge
+
+`sim.rs` packs textures and JSON for the page. `view.rs` draws one mesh through any projection; `proj.rs` holds the
+projections for picking and labels, and **the shader has the same formulas**, so change both. `layers.rs` lists map overlays.
+`climate_gpu.rs` runs the climate as a compute shader. `climate.wgsl` is a hand-kept copy of the cell step in `climate.rs`, and **no
+test compares the two yet**, so change both together. By default the graphics card is used for grids of 512 and up.
+
+### `www/src`: the page
+
+No framework. `dom.js` has `h()` for making elements.
+
+| File | Owns |
+|---|---|
+| `main.js` | Start-up, input, tools, dialogs, the frame loop |
+| `sim.worker.js` | Runs ticks and answers messages, strictly one at a time |
+| `panels.js`, `charts.js` | Levers, report, history, log |
+| `store.js` | DuckDB, DuckLake, saves, branches, export |
+| `art.js` | Finds a picture for a cue |
+| `audio/` | Everything heard (below) |
+
+Messages to the worker are `{ t: name, … }`, handled by the function of that name in `handlers`: `new`, `load`, `ack`, `rate`,
+`step`, `apply`, `relocate`, `lever`, `layer`, `flow`, `inspect`, `listen`, `save` and others. Replies are handled by `on` in
+`main.js`. A `frame` is sent only after the last was acknowledged, so a slow page slows drawing and not the simulation.
+
+### History
+
+Five tables: `worlds`, `telemetry`, `events`, `levers`, `checkpoints`. Inserts name their columns, and on opening, columns missing from
+an older file are added. If DuckLake cannot load, the same tables go into a plain DuckDB file, then into memory. Each commit
+is a DuckLake snapshot with a message. Loading a save makes a new world whose `parent` and `fork_tick` point to where it left.
+
+### Cues
+
+Every event, tool, animal, biome and climate state has a stable key such as `civ.age.3` or `tool.comet`. Rust sends it with the
+event; `www/art/manifest.json` and `www/audio/manifest.json` say what to show and play. Do not rename one: saved
+histories hold them.
+
+### Sound
+
+Nothing is recorded; it is all made in the browser with Web Audio.
+
+| File in `www/src/audio` | Owns |
+|---|---|
+| `sound.js` | Buses, what plays when, what gives way to what |
+| `voices.js` | Instruments |
+| `score.js` | Reads written music and performs it a little ahead of time |
+| `themes.js`, `ages.js` | The scores |
+| `kit.js`, `effects.js`, `calls.js` | Parts for making effects; landmarks, tools and buttons; animals |
+| `nature.js` | Weather and landscapes around the view |
+| `levels.js` | Measured trims |
+
+## Checking your work
+
+```sh
+cargo test --release                       # planet and bridge, a few minutes with the build
+node www/audio/check.mjs                   # every cue has a picture and a sound, and every score adds up
+node www/art/check.mjs                     # every picture is there and follows the style rules
+cd www && npm test                         # the game in a real browser; use xvfb-run without a screen
+```
+
+The browser test needs Playwright with Chromium, and is slow on a machine with no graphics card. In development builds
+`window.game` exposes `view`, `store`, `sound`, `stats` and `send`; setting `window.calm` to milliseconds limits how often it draws.
+
+To look at the planet without a browser, from the top folder:
+
+| `cargo run --release --example …` | Shows |
+|---|---|
+| `ages -- <world> <ticks> [seed]` | Each turning point with its year |
+| `run -- <world> <ticks> [seed] [width]` | A full run |
+| `sum -- <world> <ticks> <seed> <samples>` | One line per sample |
+| `deep`, `drift`, `fuel -- <world> <ticks> <every> [seed]` | Ocean chemistry, climate drift, buried fuel |
+| `calib`, `bench -- [width]` | Calibration against modern Earth, milliseconds per subsystem |
+
+Worlds are numbered 0 to 6 in the order of the opening screen.
+
+To hear or measure sound: `node www/audio/render.mjs age-sail out.wav 60`, or `node www/audio/render.mjs stings some-folder` for a
+whole group (`stings`, `actions`, `touches`, `calls`, `places`).
+
+## Recipes
+
+**A new lever.** Add it to `P` and the list in `params.rs`, in the same position, and use `w.p[P::Yours]`. The panel builds itself.
+Saves hold the list, so raise `save::VERSION`.
+
+**A new tool.** Add a line to the tools in `tools.rs` and a branch in its `match`; return `Err("why")` when it cannot be used. Append it at
+the end, as tools are addressed by number. It needs a picture, a manifest entry in both lists, and an entry in `ACTIONS`.
+
+**A new event.** Call `w.event(kind, level, cell, "group.key", text)`. Every level goes to the log; 2 also shows a notice (except
+for kind `Ground`) and 3 a large one. Louder levels win when landmark sounds compete. Then add the cue to both manifests; the checks fail until you do.
+
+**A new field on every cell.** Add it to `World`, size it in the constructor, and write and read it in `save.rs` **in the same order**. Raise `VERSION`.
+
+**A new statistic.** Compute it in `World::measure`, name it in `Sim::stats`, and add it to `SERIES` in `store.js` to keep its history.
+
+**A new map layer.** Add it to the end of the list in `layers.rs` with its range, colours and help.
+
+**A new theme or effect.** See `AUDIO.md`. Render it, measure it, and add its level. Do not guess at loudness.
+
+## House rules
+
+- Prefer a mechanism to a script. If something should happen, find what would cause it.
+- Numbers with a real-world value use it, and say where it is from. Tuned ones say they are tuned.
+- All names, art, music and text are original. Nothing from *SimEarth* or from films and books goes in.
+- Write for the player in plain words: what happened, and what they can do.
+- Nothing may carry meaning by colour or by sound alone.

@@ -10,6 +10,10 @@ The simulation is Rust compiled to WebAssembly. WebGPU draws the planet and, whe
 capable GPU, solves its climate. History and saves live in a [DuckLake](https://ducklake.select)
 inside the browser, so you can ask your planet's past questions in SQL.
 
+**[How to play](docs/PLAYING.md)** · **[Developing Tellurion](docs/DEVELOPING.md)**
+
+![Earth in the Hearth age](docs/img/earth.jpg)
+
 ## Run it
 
 You need Rust with the `wasm32-unknown-unknown` target, Node 20 or newer, and a browser with WebGPU.
@@ -30,6 +34,7 @@ npm run build      # a static site in www/dist
 | `P` | Next projection: globe, flat maps, polar views |
 | `Space`, `1` to `4`, `.` | Pause, speed, one step |
 | `S` | Saves, export, import |
+| `M` | Sound on or off |
 | `Esc` | Put the tool down |
 
 ## Starting worlds
@@ -71,8 +76,9 @@ It is a game with honest mechanisms, not a research model. Rates are tuned so a 
 | `crates/web` | The bridge to the browser, map layers, WebGPU drawing and the GPU climate |
 | `www/src` | Interface, history store and charts |
 | `www/art` | Picture manifest, drawing guide and checker; the pictures are in `www/public/art` |
-| `www/src/audio` | The music, played live with Web Audio: instruments (`voices.js`), player (`score.js`), the written themes (`themes.js`) |
-| `www/audio` | Music and sound manifest and guide. The seven planet themes are built; ages, landmarks and effects are still to come |
+| `www/src/audio` | All music and sound, made live with Web Audio. Nothing is a recording |
+| `docs` | The player's guide and the developer's guide |
+| `www/audio` | Music and sound manifest, guide and checker |
 | `tools` | Bakes real topography into the game's format |
 
 ```sh

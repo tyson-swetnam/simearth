@@ -360,7 +360,7 @@ mod tests {
                 let v = s.flow(f);
                 assert!(v.len() == flow::FW * flow::FH * 2 && v.iter().all(|x| x.is_finite()));
             }
-            for t in [s.stats(), s.events(), s.biomes(), s.inspect(9000), catalogue()] {
+            for t in [s.stats(), s.events(), s.biomes(), s.inspect(9000), s.surroundings(9000), catalogue()] {
                 let (o, c) = (t.matches(['{', '[']).count(), t.matches(['}', ']']).count());
                 assert!(o == c && !t.contains("NaN") && !t.contains("inf,"), "{t}");
             }
