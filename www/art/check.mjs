@@ -34,9 +34,11 @@ for (const s of sets) {
     cards.push({ name: `${s.key}/${x.key}`, w: s.size[0], h: s.size[1], src: `data:image/svg+xml;base64,${Buffer.from(t).toString('base64')}` });
   }
 }
-if (cards.length) {
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+if (!chromium) console.log('Playwright is not here, so no contact sheet, and nobody has checked that every file parses.');
+if (chromium && cards.length) {
   const out = sheet ?? `${tmpdir()}/art-${only ?? 'all'}.png`;
-  const { chromium } = createRequire(import.meta.url)('playwright');
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1300, height: 600 } });
   await p.setContent(`<body style="margin:8px;background:#17191d;color:#ece7db;font:12px sans-serif;display:flex;flex-wrap:wrap;gap:10px">${cards.map((c) => {
