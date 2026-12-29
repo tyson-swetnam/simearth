@@ -41,7 +41,7 @@ pub fn catalogue() -> String {
         .raw("ages", list(civ::AGES.iter().map(|g| string(g))))
         .raw("floraStages", list(life::FLORA_STAGES.iter().map(|g| string(g))))
         .raw("phases", list(Phase::NAMES.iter().map(|g| string(g))))
-        .raw("layers", layers::legends()).raw("nations", list(twelve)).num("maxFlux", MAX_FLUX).end()
+        .raw("layers", layers::legends()).raw("builds", list(civ::BUILDS.iter().map(|b| string(b)))).raw("nations", list(twelve)).num("maxFlux", MAX_FLUX).end()
 }
 
 /// Where a clade comes from, in a few words.
@@ -144,6 +144,8 @@ impl Sim {
     pub fn ticks(&self) -> f64 { self.w.tick as f64 }
 
     pub fn set_lever(&mut self, i: usize, v: f32) { self.w.p.set(i, v) }
+    /// What people at the last age should build: 0 for whatever they like, then as in `civ::BUILDS`.
+    pub fn set_wish(&mut self, i: u8) { self.w.wish = i.min(3) }
     pub fn set_name(&mut self, name: &str) { self.w.name = name.chars().take(60).collect() }
     pub fn apply(&mut self, tool: usize, cell: usize, radius: f32, arg: u8) -> Result<(), String> {
         self.w.apply(tool, cell, radius, arg).map_err(String::from)?;
@@ -288,12 +290,13 @@ impl Sim {
             .raw("moons", list(w.moons.iter().map(|m| Obj::new().str("name", &m.name).num("mass", m.mass).num("dist", m.dist)
                 .num("period", m.period()).num("tide", m.tide()).num("radius", m.radius()).end())))
             .num("darkShare", if w.preset == tellurion_core::petal::PRESET { tellurion_core::petal::dark_share(w) } else { 0.5 })
-            .num("tech", w.lead_tech()).num("civClade", w.civ_clade).bool("civSea", w.civ_clade != 0 && life::CLADES[w.civ_clade as usize].realm == life::Realm::Sea).num("nations", nations as u32).num("ark", w.ark).bool("departed", w.departed)
+            .num("tech", w.lead_tech()).num("civClade", w.civ_clade).bool("civSea", w.civ_clade != 0 && life::CLADES[w.civ_clade as usize].realm == life::Realm::Sea).num("nations", nations as u32).num("ark", w.ark).num("wish", w.wish).num("build", w.build)
+                .raw("hoops", list(w.hoops.iter().map(|h| list([num(h.done), num(h.clade), num(h.nation)])))).bool("departed", w.departed)
             .num("demand", w.econ.demand).num("met", w.econ.met).num("emissions", w.econ.emissions_ppm)
             .raw("supply", list(w.econ.supply.iter().map(|x| num(*x))))
             .raw("polities", list(w.polities.iter().enumerate().filter(|p| p.1.alive).map(|(i, p)| {
                 let (lon, lat) = w.grid.lonlat(p.home as usize);
-                Obj::new().num("id", i as u32).num("style", towns::style(p.clade, i)).str("name", &p.name).num("tech", p.tech).num("pop", p.pop).num("cells", p.cells)
+                Obj::new().num("id", i as u32).str("name", &p.name).num("tech", p.tech).num("pop", p.pop).num("cells", p.cells)
                     .num("unrest", p.unrest).num("war", p.war).num("clade", p.clade).num("want", p.want).str("lack", civ::WANTS[p.lack as usize]).num("pact", p.pact).bool("purge", p.purge)
                     .num("trade", w.trade[i].iter().sum::<f32>()).num("lon", lon).num("lat", lat).end()
             })))

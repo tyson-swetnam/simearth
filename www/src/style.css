@@ -59,6 +59,7 @@ input[type=range] { width: 100%; margin: 0; height: 20px; }
 .world div { display: flex; gap: 10px; align-items: baseline; font-variant-numeric: tabular-nums; }
 .world .date { min-width: 106px; }
 .goal { margin-left: auto; padding: 6px 14px; display: grid; gap: 2px; max-width: 300px; align-content: center; }
+.goal .wish { font-size: 12px; padding: 1px 4px; margin-top: 3px; }
 .goal .meter { height: 5px; border-radius: 3px; background: #4a3f24; overflow: hidden; }
 .goal .meter div { height: 100%; background: var(--brass); border-radius: 3px; }
 .flux { display: grid; padding: 0 10px; min-width: 96px; font-variant-numeric: tabular-nums; }

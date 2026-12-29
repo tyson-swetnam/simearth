@@ -237,6 +237,46 @@ fn makers_leave_machines_behind() {
     assert!(w.clade.contains(&life::MACHINES));
 }
 
+/// Those who build a ring instead of arks stay, reach the goal, and it is all kept in a save.
+#[test]
+fn a_ring_is_a_way_to_stay() {
+    for (wish, k) in [(civ::RING, 0), (civ::MOON_RING, 1)] {
+        let mut w = create(1, 2, 256);
+        run(&mut w, 30);
+        w.wish = wish;
+        w.hoops[k].done = 0.99;
+        for _ in 0..60 {
+            if let Some(p) = w.polities.iter_mut().find(|p| p.alive) {
+                p.tech = 8.0;
+            }
+            run(&mut w, 1);
+            if w.hoops[k].done >= 1.0 {
+                break;
+            }
+        }
+        let h = w.hoops[k];
+        assert!(h.done >= 1.0 && h.clade != 0, "{h:?}");
+        assert!(!w.departed && w.ark == 0.0 && w.civ_clade != 0, "they left all the same");
+        assert_eq!(w.goal().unwrap().1, 1.0);
+        let r = tellurion_core::World::load(&w.save()).unwrap();
+        assert_eq!((r.hoops, r.wish, r.build), (w.hoops, w.wish, w.build));
+    }
+}
+/// Left to themselves, some peoples leave and some stay.
+#[test]
+fn peoples_choose_for_themselves() {
+    let mut seen = [0; 4];
+    let base = { let mut w = create(1, 2, 256); run(&mut w, 30); w.save() };
+    for s in 0..24 {
+        let mut w = tellurion_core::World::load(&base).unwrap();
+        w.rng = tellurion_core::rng::Rng::new(s);
+        w.polities.iter_mut().find(|p| p.alive).unwrap().tech = 8.0;
+        run(&mut w, 1);
+        seen[w.build as usize] += 1;
+    }
+    assert!(seen[0] == 0 && seen[1] > 2 && seen[2] + seen[3] > 2, "{seen:?}");
+}
+
 /// Hundreds of millions of years of weathering, burial and brightening sun must leave a
 /// living ocean near neutral, not a bath of soda or acid.
 #[test]
@@ -331,7 +371,9 @@ fn older_saves_still_open() {
     let new = w.save();
     let n = w.grid.n();
     // The mirror block sits just before the byte-wide fields at the end.
-    let tail = new.len() - 1;
+    // Two bytes for what is being built, and two rings of six, came with version 6.
+    let rings = new.len() - 14;
+    let tail = rings - 1;
     let bytes = tail - 5 * n;
     let mirror = bytes - 4 * n - 1;
     let grades = new.windows(25).position(|x| x[..14] == known && x[14..].iter().all(|&b| b == 0)).unwrap();
@@ -345,10 +387,13 @@ fn older_saves_still_open() {
     let end = last + name.len() + 22 + 11 + 4 * (w.minds.len() + 2 * w.apart.as_flattened().len());
     let mut cut = vec![false; new.len()];
     // One byte says whether the rivers were surveyed.
-    cut[tail] = true;
+    cut[tail..].fill(true);
+    let mut fifth = new[..rings].to_vec();
+    fifth[4..8].copy_from_slice(&5u32.to_le_bytes());
+    assert!(World::load(&fifth).unwrap().save() == new, "a game from version 5 saved again is a new save");
     let mut fourth = new[..tail].to_vec();
     fourth[4..8].copy_from_slice(&4u32.to_le_bytes());
-    assert_eq!(World::load(&fourth).unwrap().save(), new, "a game from version 4 saved again is a new save");
+    assert!(World::load(&fourth).unwrap().save() == new, "a game from version 4 saved again is a new save");
     each.iter().for_each(|&e| cut[e..e + 11].fill(true));
     cut[each[each.len() - 1]..end].fill(true);
     let keep = |cut: &[bool]| new.iter().zip(cut).filter(|x| !x.1).map(|x| *x.0).collect::<Vec<u8>>();
@@ -356,7 +401,7 @@ fn older_saves_still_open() {
     third[4..8].copy_from_slice(&3u32.to_le_bytes());
     let mut back = World::load(&third).unwrap();
     assert!(back.polities.iter().all(|p| p.clade == w.civ_clade));
-    assert_eq!(back.save(), new, "a game from version 3 saved again is a new save");
+    assert!(back.save() == new, "a game from version 3 saved again is a new save");
     cut[grades + 14..grades + 25].fill(true);
     cut[mirror..bytes].fill(true);
     let mut old = keep(&cut);

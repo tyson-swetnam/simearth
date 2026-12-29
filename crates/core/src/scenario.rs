@@ -25,7 +25,7 @@ pub const PRESETS: [Preset; 7] = [
         goal: "Raise a people who can leave" },
     Preset { key: "earth", name: "Earth", tag: "Real terrain", real: true,
         blurb: "Today's continents, twelve thousand years ago. The first fields are being planted.",
-        goal: "Reach the Starward age and launch the arks" },
+        goal: "Reach the Starward age, then launch arks or build a ring" },
     Preset { key: "mars", name: "Mars", tag: "Real terrain", real: true,
         blurb: "Thin air, buried ice, a dead core. Phobos is slowly falling.",
         goal: "Open water, mean above 5 °C, plants on a tenth of the land" },
@@ -443,7 +443,10 @@ impl World {
         let s = &self.stats;
         let ocean = 1.0 - s.land;
         let done = match self.preset {
-            0 | 1 => if self.departed { 1.0 } else { (self.lead_tech() / 8.0 * 0.9 + self.ark * 0.1).min(0.99) },
+            0 | 1 => {
+                let built = self.hoops.iter().fold(self.ark, |a, h| a.max(h.done));
+                if self.departed || self.hoops.iter().any(|h| h.done >= 1.0) { 1.0 } else { (self.lead_tech() / 8.0 * 0.9 + built * 0.1).min(0.99) }
+            }
             2 => ((ocean / 0.05).min(1.0) + ((s.temp + 60.0) / 65.0).clamp(0.0, 1.0) + (s.flora_land / 0.1).min(1.0)) / 3.0,
             3 => (((460.0 - s.temp) / 420.0).clamp(0.0, 1.0) + (if self.steam < 0.5 { ocean / 0.1 } else { 0.0 }).min(1.0)) / 2.0,
             4 => (s.flora_land / 0.333).min(1.0),

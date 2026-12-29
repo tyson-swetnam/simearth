@@ -93,7 +93,9 @@ pub fn capacity_for(w: &World, id: u8, c: usize, tech: f32) -> f32 {
     let j = c / w.grid.w;
     let size = w.grid.area[j] * 32768.0;
     let site = w.site.get(c).copied().unwrap_or(1.0);
-    comfort * land * yield_ * farm * size * site * (1.0 - 0.5 * w.haze[c].min(1.0))
+    // With a ring overhead there is room above and power below.
+    let above = 1.0 + 0.25 * (w.hoops[0].done >= 1.0) as u8 as f32 + 0.1 * (w.hoops[1].done >= 1.0) as u8 as f32;
+    comfort * land * yield_ * farm * size * site * above * (1.0 - 0.5 * w.haze[c].min(1.0))
 }
 
 /// Awaken a people at a sapient population.
@@ -646,7 +648,7 @@ fn economy(w: &mut World) {
     let own_light = if matches!(CLADES[w.civ_clade as usize].way, Way::Green | Way::Machine) { 0.6 } else { 0.0 };
     let eff = [
         0.9 * fuel[0] * (1.0 - 0.75 * ramp(4.5, 7.0)),
-        own_light + 0.10 + 0.15 * ramp(3.5, 5.0) + 0.95 * ramp(6.2, 7.6),
+        own_light + 0.10 + 0.15 * ramp(3.5, 5.0) + 0.95 * ramp(6.2, 7.6) + 0.5 * (w.hoops[0].done >= 1.0) as u8 as f32,
         0.15 * ramp(2.0, 4.0) + 0.65 * ramp(5.0, 6.5) + if sea { 0.5 } else { 0.0 },
         1.7 * dug.iter().sum::<f32>().min(1.0),
         1.7 * ramp(6.0, 6.8),
@@ -1127,10 +1129,58 @@ fn plague(w: &mut World) {
     }
 }
 
-fn launch(w: &mut World) {
-    let ready = w.polities.iter().any(|p| p.alive && p.tech >= 8.0);
-    if !ready {
+/// What a people at the last age may put its hands to.
+pub const BUILDS: [&str; 4] = ["Whatever they choose", "Arks, and leave", "A ring round the planet", "A ring round each moon"];
+pub const ARKS: u8 = 1;
+pub const RING: u8 = 2;
+pub const MOON_RING: u8 = 3;
+/// Peaceful, well-fed peoples like to stay. Crowded and quarrelsome ones want to be gone.
+fn decide(w: &mut World, lead: usize) -> u8 {
+    let stay = w.p.effort(P::EfEthics) * (1.0 - w.polities[lead].want) * (1.0 - 0.6 * w.polities[lead].unrest);
+    let moon = w.moons.iter().any(|m| m.mass > 0.05);
+    let odds = [1.0, 0.75 * stay, if moon { 0.5 * stay } else { 0.0 }];
+    let mut x = w.rng.f() * odds.iter().sum::<f32>();
+    for (i, o) in odds.iter().enumerate() {
+        x -= o;
+        if x < 0.0 {
+            return i as u8 + 1;
+        }
+    }
+    ARKS
+}
+/// A ring takes about as long as the arks do. Those who finish one stay, and live better for it.
+fn ring(w: &mut World, lead: usize, k: usize) {
+    if w.hoops[k].done >= 1.0 {
         return;
+    }
+    let (clade, home, name) = (w.polities[lead].clade, w.polities[lead].home as usize, w.polities[lead].name.clone());
+    let done = (w.hoops[k].done + 0.0035 * w.econ.met).min(1.0);
+    w.hoops[k] = crate::world::Hoop { done, clade, nation: lead as u8 };
+    if done < 1.0 {
+        return;
+    }
+    let (cue, msg) = if k == 0 {
+        ("civ.ring", format!("The {name} have closed the ring. It stands round the whole planet, and there are streets on the inside of it."))
+    } else {
+        let far = w.moons.iter().max_by(|a, b| a.mass.total_cmp(&b.mass)).map_or("the moon".into(), |m| m.name.clone());
+        ("civ.moon-ring", format!("The {name} have closed a ring round {far}. From the ground it is a bright line with a moon in the middle."))
+    };
+    w.event(Kind::Civ, 3, Some(home), cue, msg);
+    w.flux += 2000.0;
+}
+
+fn launch(w: &mut World) {
+    let lead = (0..w.polities.len()).filter(|&i| w.polities[i].alive && w.polities[i].tech >= 8.0).max_by(|&a, &b| w.polities[a].pop.total_cmp(&w.polities[b].pop));
+    let Some(lead) = lead else { return };
+    // Machines left behind have only one place to go, and that is after their makers.
+    let wish = if w.departed { ARKS } else if w.wish == MOON_RING && w.moons.is_empty() { RING } else { w.wish };
+    if wish != 0 {
+        w.build = wish;
+    } else if w.build == 0 {
+        w.build = if w.ark > 0.0 { ARKS } else { decide(w, lead) };
+    }
+    if w.build != ARKS {
+        return ring(w, lead, (w.build == MOON_RING) as usize);
     }
     let before = w.ark;
     w.ark = (w.ark + 0.004 * w.econ.met).min(1.0);
@@ -1151,6 +1201,7 @@ fn launch(w: &mut World) {
         w.flux += 2000.0;
     } else if w.ark >= 1.0 {
         w.ark = 0.0;
+        w.build = 0;
         w.departed = true;
         w.event(Kind::Civ, 3, None, "civ.departure", "The arks have lifted. They leave the planet as a garden, and take its memory with them.".into());
         // The caretaker machines are left running, and nobody told them to stop.

@@ -107,6 +107,14 @@ pub struct Fire {
     pub left: u8,
 }
 
+/// A ring built round a world to live on: how much of it stands, and the kind and nation that built it.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Hoop {
+    pub done: f32,
+    pub clade: u8,
+    pub nation: u8,
+}
+
 #[derive(Clone)]
 pub struct World {
     pub name: String,
@@ -205,6 +213,11 @@ pub struct World {
     pub haze: Vec<f32>,
     pub ark: f32,
     pub departed: bool,
+    /// What the player would have people at the last age build, and what they are building: see `civ::BUILDS`.
+    pub wish: u8,
+    pub build: u8,
+    /// The ring round the planet, and the rings round its moons.
+    pub hoops: [Hoop; 2],
     // Player
     pub flux: f32,
     pub works: Vec<Work>,
@@ -328,6 +341,9 @@ impl World {
             haze: vec![0.0; n],
             ark: 0.0,
             departed: false,
+            wish: 0,
+            build: 0,
+            hoops: [Hoop::default(); 2],
             flux: 400.0,
             works: vec![],
             won: false,

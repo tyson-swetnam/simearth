@@ -94,7 +94,7 @@ export function reports(cat, s, biomes, go) {
       s.coal > 1e-4 && ['Coal', `${fuel(s.coal)}, ${ago(s.year - s.coalYear)} old`],
       s.oil > 1e-4 && ['Oil and gas', `${fuel(s.oil)}, ${ago(s.year - s.oilYear)} old`],
     ]), h('p.dim', 'Swamp forests make coal; plankton in stagnant shallow seas make oil.')),
-    s.polities.length > 0 && sect('Peoples', facts([['Population', people(s.people)], ['Leading age', cat.ages[Math.min(8, Math.floor(s.tech))]], s.worked > 0.001 && ['Land they work', pct(s.worked, 1)], s.ark > 0 && ['Arks built', pct(s.ark)]]),
+    s.polities.length > 0 && sect('Peoples', facts([['Population', people(s.people)], ['Leading age', cat.ages[Math.min(8, Math.floor(s.tech))]], s.worked > 0.001 && ['Land they work', pct(s.worked, 1)], s.ark > 0 && ['Arks built', pct(s.ark)], s.hoops[0][0] > 0 && ['Ring round the planet', pct(s.hoops[0][0])], s.hoops[1][0] > 0 && ['Rings round the moons', pct(s.hoops[1][0])]]),
       h('ul.polities', [...s.polities].sort((a, b) => b.pop - a.pop).map((p) => h('li', h('button', { onclick: () => go(p.lon, p.lat) },
         portrait(p.clade, 6, p.tech), h('i', { style: { background: cat.nations[p.id % 12] } }), h('b', p.name), h('span', cat.ages[Math.min(8, Math.floor(p.tech))]), h('small', people(p.pop)),
         h('small.kin', [cat.clades[p.clade].name, p.trade > 0.05 && 'trading', p.pact > 0 && 'sworn to peace'].filter(Boolean).join(', ')),

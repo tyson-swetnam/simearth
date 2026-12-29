@@ -542,6 +542,33 @@ impl View {
             self.cam.aloft(dir(p[0].to_radians(), p[1].to_radians()), p[2]).map_or([f32::NAN; 2], |s| [s.0, s.1])
         }).collect()
     }
+    /// A band round the planet, `high` radii up and `wide` across, on a tilted orbit. For each of `n` steps from
+    /// `from` radians on: the pixels of its two edges and how near they are, 0 to 1. Behind the planet is NaN.
+    pub fn hoop(&self, n: usize, from: f32, step: f32, lean: f32, node: f32, high: f32, wide: f32) -> Vec<f32> {
+        let (sl, cl) = lean.sin_cos();
+        let (sn, cn) = node.sin_cos();
+        let turn = |p: V3| {
+            let q = [p[0], p[1] * cl - p[2] * sl, p[1] * sl + p[2] * cl];
+            [q[0] * cn - q[1] * sn, q[0] * sn + q[1] * cn, q[2]]
+        };
+        (0..n).flat_map(|i| {
+            let (s, c) = (from + step * i as f32).sin_cos();
+            let r = 1.0 + high;
+            let mut near = 0.0;
+            let mut out = [f32::NAN; 5];
+            for (k, e) in [-0.5, 0.5].into_iter().enumerate() {
+                let p = turn([c * r, s * r, e * wide]);
+                let long = p.iter().map(|x| x * x).sum::<f32>().sqrt();
+                let d = p.map(|x| x / long);
+                if let Some((x, y)) = self.cam.aloft(d, long - 1.0) {
+                    (out[k * 2], out[k * 2 + 1]) = (x, y);
+                }
+                near += if self.cam.to == GLOBE { 0.25 + 0.25 * to_view(d, self.cam.lon, self.cam.lat)[2] } else { 0.5 };
+            }
+            out[4] = near;
+            out
+        }).collect()
+    }
     /// Pixel and radius in pixels of each moon, then 1 if the planet is in front of it. Only the globe has a sky.
     pub fn moons(&self) -> Vec<f32> {
         if self.cam.to != GLOBE || self.cam.t < 1.0 {

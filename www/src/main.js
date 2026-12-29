@@ -163,6 +163,14 @@ function departure() {
   hush = performance.now() + 20000;
   send({ t: 'rate', rate: 0 });
 }
+/** Arks or a ring: the choice of what to build at the last age. */
+function wishes(label) {
+  const s = select(cat.builds.map((b, i) => [i, i ? b : 'Let them choose']), stats?.wish ?? 0, (v) => { send({ t: 'wish', i: +v }); s.blur(); });
+  s.setAttribute('aria-label', label);
+  s.title = label;
+  s.classList.add('wish');
+  return s;
+}
 function toast(text, cls = '', ms = cls === 'big' ? 7000 : 4500, cue = null, where = null) {
   const box = $('toasts');
   if ([...box.children].some((c) => c.textContent === text)) return;
@@ -349,11 +357,12 @@ function build() {
   ui.income = h('small');
   ui.goal = h('small');
   ui.goalBar = h('div');
+  ui.wish = wishes('What peoples of the last age should build');
   $('top').append(
     h('div.pod.world', ui.name, h('div', ui.date, ui.phase)),
     h('div.pod.clock', ui.play, h('button.icon', { 'aria-label': 'One step', onclick: () => { setPlaying(false); send({ t: 'step', n: 1 }); } }, icon('step')), ui.speed),
     h('div.pod', h('div.flux', { title: 'Energy for tools' }, h('small', 'Flux'), h('span', ui.flux, ' ', ui.income))),
-    h('div.pod.goal', { title: 'The goal of this world' }, ui.goal, h('div.meter', ui.goalBar)),
+    h('div.pod.goal', { title: 'The goal of this world' }, ui.goal, h('div.meter', ui.goalBar), ui.wish),
     h('div.pod', h('button.icon', { 'aria-label': 'New world', title: 'New world', onclick: newWorld }, icon('planet')), h('button.icon', { 'aria-label': 'Saves', title: 'Saves', onclick: saves }, icon('save')), ui.sound, h('button.icon', { 'aria-label': 'Help and settings', title: 'Help and settings', onclick: help }, icon('help'))));
   drawSpeed();
   setPlaying(false);
@@ -547,6 +556,9 @@ setInterval(() => {
   ui.income.textContent = `+${short(stats.income, 2)}`;
   ui.goal.textContent = stats.won ? `Done: ${stats.goal}` : stats.goal;
   ui.goalBar.style.width = `${Math.min(1, stats.won ? 1 : stats.done) * 100}%`;
+  // From the Current age on, a world can be told what to build when it is able to.
+  ui.wish.hidden = !(stats.tech >= 7 && !stats.departed);
+  if (document.activeElement !== ui.wish) ui.wish.value = stats.wish;
   drawCosts();
   ribbon();
   if (panel === 'levers') ui.levers.update(stats);
@@ -598,7 +610,7 @@ function overlay(now) {
   if (prefs.wild) wild.draw(g, view, now, { u, still });
   if (prefs.towns) {
     atlas.draw(g, view, now, { u, playing, still, nations: cat.nations });
-    sky.draw(g, view, now, { u, stats, playing });
+    sky.draw(g, view, now, { u, stats, playing, nations: cat.nations });
   }
   pins.draw(view, ratio, { life: prefs.pinLife, folk: prefs.pinFolk });
   g.lineJoin = 'round';

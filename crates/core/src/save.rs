@@ -7,10 +7,10 @@ use crate::geo::Plate;
 use crate::life::NCLADES;
 use crate::moon::Moon;
 use crate::params::COUNT;
-use crate::world::{Air, Work, World};
+use crate::world::{Hoop, Air, Work, World};
 
 const MAGIC: &[u8; 4] = b"TLRN";
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 /// Version 2 knew fourteen clades and nothing of mirror life. It can still be read.
 const CLADES_V2: usize = 14;
 
@@ -175,6 +175,13 @@ impl World {
         o.u8(!self.site.is_empty() as u8);
         o.fs(&self.fresh);
         o.fs(&self.site);
+        o.u8(self.wish);
+        o.u8(self.build);
+        for h in self.hoops {
+            o.f(h.done);
+            o.u8(h.clade);
+            o.u8(h.nation);
+        }
         o.0
     }
 
@@ -282,6 +289,12 @@ impl World {
             (w.fresh, w.site) = (vec![0.0; n], vec![0.0; n]);
             r.fs(&mut w.fresh)?;
             r.fs(&mut w.site)?;
+        }
+        if v > 5 {
+            (w.wish, w.build) = (r.u8()?.min(3), r.u8()?.min(3));
+            for h in &mut w.hoops {
+                *h = Hoop { done: r.f()?.clamp(0.0, 1.0), clade: r.u8()?.min(NCLADES as u8 - 1), nation: r.u8()? };
+            }
         }
         // Indices are used unchecked by the simulation, so vet them here.
         let (np, nq) = (w.plates.len() as u8, w.polities.len() as u8);
