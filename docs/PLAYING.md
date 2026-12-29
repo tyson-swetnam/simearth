@@ -23,7 +23,7 @@ is two million years while the crust cools and a month once there are computers.
 
 | World | What it is | Goal | How to begin |
 |---|---|---|---|
-| **First Light** | A ball of magma. Every seed is different | Raise a people who can leave | Let it cool. Ice comets bring water if it is short. Life starts by itself in warm shallow sea |
+| **First Light** | A ball of magma. Every seed is different | Launch arks or close a ring | Let it cool. Ice comets bring water if it is short. Life starts by itself in warm shallow sea |
 | **Earth** | Real terrain, 12,000 years ago, first fields | Reach the Starward age and launch the arks | Set energy and effort early, then keep the peace and the climate |
 | **Mars** | Real terrain, thin air, buried ice | Open water, mean above 5 °C, plants on a tenth of the land | Thicken the air (carbon stack, nitrogen kiln), warm it, then spores |
 | **Venus** | Real terrain under ninety bars of CO₂ | Mean below 40 °C, with seas | Carbon sinks, less sunlight, then ice comets for water |
@@ -31,7 +31,13 @@ is two million years while the crust cools and a month once there are computers.
 | **Rime** | An ocean under ice with a heavy moon | Ice on less than a quarter of the globe, animals alive | More greenhouse and starlight; mind the animals as it warms |
 | **Petalworld** | Two flowers and a brightening star | Keep them alive until the star is a third brighter | Mostly watch. Seeding tools do not work here |
 
-You can go on playing after a goal is reached.
+Nobody has to do all that at once. The bar at the top right shows the **next step** and how far along it is, and every world has steps of its
+own. Earth begins with *Invent agriculture* and goes on through bronze, sail, engines and the atom. Mars begins with thickening the air. Click the bar for
+the whole road, with a hint for the step you are on. Each finished step pays 75 Flux.
+
+Mars, Venus, Sirocco and Rime are the hard ones. **[The terraforming guides](TERRAFORMING.md)** take you through them step by step, and Wick knows them too.
+
+You can go on playing after a goal is reached. The road then leads on to peoples, engines, arks and rings.
 
 ## Controls
 
@@ -65,7 +71,9 @@ Buttons along the bottom switch these on and off:
 - **Species pins** and **People pins.** A pin stands where each kind, or each nation, is strongest. Click one to go there and
   read about it.
 
-When something happens somewhere, its notice is a button: click it to go to the place. The Log does the same for older events.
+**Notices** stand in a column on the right. When something happens somewhere, its notice is a button: click it to go to the place. The Log does
+the same for older events. **Shrink** folds them down to one emoji each, troubles too: point at one to read it, and click it to go there. The bell opens them up again.
+The game remembers which you like.
 
 ## Flux and tools
 
@@ -85,7 +93,7 @@ everything, so keep some back for the next trouble.
 | Capture moon | 700 | Tides follow. Four moons at most |
 | Sling moon away | 300 | Moves the nearest moon a quarter farther out |
 | Mirror stone | 400 | Drops life of the opposite hand into the sea. See below |
-| Seed life | 80 | Plants the chosen kind of creature, where it can live |
+| Seed life | 80 | Plants the kind of creature you choose from the pictures under it, where it can live. Each says the warmth and oxygen it needs |
 | Spread spores | 40 | Brush: microbes and hardy plants |
 | Spark | 220 | Life here advances thirty times faster for 150 steps |
 | Cull | 15 | Brush: clears animals and settlements. Stops a blight |
@@ -103,7 +111,7 @@ If a tool is refused, the notice says why.
 
 ## Troubles
 
-A living planet does not look after itself. Every few minutes something goes wrong, and a card at the top shows how far off things are,
+A living planet does not look after itself. Every few minutes something goes wrong, and a card on the right shows how far off things are,
 the green band to bring them back into, and how long there is. Time drops to *Steady* when one begins.
 
 | What happens | What helps |
@@ -124,19 +132,30 @@ failure after another is worse. While a trouble lasts, peoples learn at a third 
 
 Two others can take a hand in your world. Open **Voices** to ask them in, talk to them, or send them away.
 
-- **Wick** is on your side. It has a small purse of Flux of its own, puts right what it can afford, and gives you some when you are short.
-  It cannot do your work for you: one carbon stack takes it a few minutes to save up for. *What should I do?* gets advice, *Help me now* gets help.
+- **Wick** is on your side. It has a purse of Flux of its own, puts right what it can afford, and gives you some when you are short. Type what you
+  want in plain words, such as *plant some trees* or *cool the planet*, and it does that, or saves up for it. *What should I do?* gets advice, *Help me now* gets help.
+  On a world that is being made over it answers with the next step from the terraforming guide, and buttons that do it.
 - **Cinder** is not. It has a purse too, and spends it on storms, quakes and sickness, on bringing the next trouble sooner, and on
-  taking away some of the time you have for the present one. A nation it picks on loses heart and a little of what it knew. A hundred
+  taking away some of the time you have for the present one. Dare it to do something and it may. A nation it picks on loses heart and a little of what it knew. A hundred
   Flux buys about fifty seconds of peace at *Steady*, if it is in the mood.
+
+Whatever either of them does is written under what they said, with the place, and a click takes you there. If they cannot do something, they say why.
 
 **Giving them minds.** Chrome 148 and later can run a small language model, Gemini Nano, inside the browser on many desktop computers
 (Windows, macOS, Linux and Chromebook Plus; it wants 22 GB of free disk space, and either a graphics card with more than 4 GB of memory or
-16 GB of main memory). With it, Wick and Cinder choose their own moves and you can type to them. Ask Wick to do something, or talk Cinder into a truce.
+16 GB of main memory). With it, Wick and Cinder choose their own moves and answer in their own words. You can talk Cinder into a truce.
 Chrome downloads the model once. The game asks before starting that; if you already have it, it is used at once. What you write is not sent anywhere.
 
 A model can only choose among moves the game offers, with Flux it really has. It can still say things that are wrong, so trust the
 Report for facts. In any other browser the two follow simple rules and speak from a short script.
+
+**Is Gemini Nano really running?** You do not have to take the game's word for it:
+
+- Each line they say is marked **script** or **Gemini Nano**, with the seconds it took.
+- The lamp under the conversation says whether the browser offers a model, is fetching it, or has it running, and how many answers it has given.
+- *The last question and its answer, word for word* shows exactly what went to the model and what came back.
+- If the lamp says there is no model, Chrome has turned this computer down. Open `chrome://on-device-internals` to see what it is missing, and press
+  *Look again* when you have changed something.
 
 ## Levers
 
@@ -232,12 +251,13 @@ strangers from growing apart, and stops when they go to war.
 ### Living beside others
 
 One world can hold several clever kinds. If another is ready when the first people is already settled, it can light its own
-fire, and **Found a people** sets one down if you have that kind selected under *Seed life*.
+fire, and **Found a people** sets one down of the kind you pick under it.
 
 Peoples who meet may trade, swear to share the world, or fight. What decides it:
 
 - **Want.** Each nation needs food, water, fuel or power for its numbers. The shorter it is, the likelier it is to fight. The
-  place card and the report say who is short of what.
+  place card and the report say who is short of what. Full fields at home are not enough: a people looks to its neighbours' land only when most of
+  the ground on the planet that could feed its kind is already farmed. While there is room, nations spread instead, and war is rare.
 - **Distance.** Kin parted by mountains, water or a long way grow into strangers, and strangers are easier to hate. Contact and
   trade undo it slowly.
 - **Philosophy** effort makes war less likely, and most of all the worst kind.
@@ -289,7 +309,7 @@ along the equator as a string of impacts, ends whatever stood there, and throws 
 
 The last thing there is to build. A people with a finished ring of its own takes the asteroid belt apart, then the outer
 planets, and lays a ring round the sun itself. **Ring round the sun** appears among the view buttons as soon as it is begun. There you can turn the
-whole system by dragging, watch the planets go, and, when the ring has closed, stand on it. It has music that is heard nowhere else.
+whole system by dragging, watch the planets go, visit your home world with its rings and every moon it has caught (**See the home world**), and, when the ring has closed, stand on it. It has music that is heard nowhere else.
 
 The report gives a **civilization type** from the first ships on. It creeps towards one while a people learns to use its planet. On the
 day the ring round the sun closes it is **Type II**, a stellar civilization, and there is nothing further to reach.

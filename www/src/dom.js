@@ -44,6 +44,7 @@ const PATHS = {
   save: 'M5 4h11l3 3v13H5ZM8 4v5h7V4M8 20v-6h8v6',
   planet: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16',
   close: 'M6 6l12 12M18 6 6 18',
+  fold: 'M5 5l6 6M11 6v5H6M19 19l-6-6M13 18v-5h5',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   levers: 'M7 4v16M12 4v16M17 4v16M5 9h4M10 15h4M15 7h4',

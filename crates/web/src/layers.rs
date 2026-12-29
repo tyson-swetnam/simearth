@@ -160,3 +160,31 @@ pub fn legends() -> String {
         }.end()
     }))
 }
+
+/// The colour of a place from space, near enough to what the shader makes of it (see `shader.wgsl`), without the grain.
+pub fn face(w: &World, c: usize) -> [f32; 3] {
+    let mix = |a: [f32; 3], b: [f32; 3], t: f32| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t.clamp(0.0, 1.0));
+    let step = |a: f32, b: f32, x: f32| { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
+    let (h, t, rain) = (w.elev[c] - w.sea, w.temp(c), w.cl[c][3]);
+    let icy = step(0.12, 0.45, w.ice[c] / 400.0);
+    let mut col = if h < 0.0 {
+        let x = -h / 5500.0;
+        let sea = mix(mix([0.10, 0.36, 0.44], [0.035, 0.15, 0.30], x * 10.0), [0.012, 0.05, 0.13], step(0.08, 1.0, x));
+        let iron = (w.chem.fe / 4.0e18).min(1.0) as f32;
+        mix(mix(sea, [0.07, 0.23, 0.17], iron * 0.6), [0.80, 0.87, 0.91], step(-2.5, -6.5, t))
+    } else if w.preset == tellurion_core::petal::PRESET {
+        let pale = w.pale[c] / w.flora[c].max(0.01);
+        mix([0.42, 0.42, 0.43], mix([0.20, 0.05, 0.22], [0.95, 0.88, 0.80], pale), step(0.1, 0.5, w.flora[c]))
+    } else {
+        let dry = 1.0 - step(120.0, 700.0, rain);
+        let rust = 1.0 - step(0.0, 0.02, w.air.o2.max(w.air.pressure() * 0.05));
+        let bare = mix(mix([0.38, 0.32, 0.27], [0.67, 0.43, 0.22], dry * step(-4.0, 14.0, t)), [0.47, 0.21, 0.11], rust * dry * 0.85);
+        let forest = mix([0.20, 0.36, 0.14], [0.06, 0.24, 0.10], step(16.0, 25.0, t));
+        let leaf = mix(mix([0.50, 0.53, 0.24], forest, step(350.0, 1700.0, rain)), [0.20, 0.31, 0.22], step(9.0, -4.0, t));
+        let leaf = mix(leaf, [leaf[1] * 0.55, leaf[0] * 0.40, leaf[2] * 0.85], w.mirror[c]);
+        let snow = step(-3.0, -9.0, t) * step(5.0, 60.0, rain);
+        mix(mix(bare, leaf, step(0.02, 0.75, w.flora[c])), [0.90, 0.93, 0.96], snow.max(icy))
+    };
+    col = mix(col, [0.94, 0.95, 0.97], cloud(w, c) * 0.55);
+    mix(col, [1.0, 0.32, 0.06], w.lava[c].max(w.magma))
+}

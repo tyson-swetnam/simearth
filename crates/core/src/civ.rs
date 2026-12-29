@@ -374,6 +374,14 @@ pub fn step(w: &mut World) {
 
     // Forest turned to smoke: kg/m² over the globe to ppm, less the half that sea and regrowth take back.
     w.air.co2 += cleared * 5.1e14 * 1e-12 * 0.47 * 0.5 * 1e-6;
+    let mut crowd = [0f32; MAX_POLITIES];
+    for k in 0..kinds.len() {
+        // The same for all of a kind, so it is worked out once.
+        crowd[k] = match (0..k).find(|&j| kinds[j].0 == kinds[k].0) {
+            Some(j) => crowd[j],
+            None => crowding(w, kinds[k].0, (0..kinds.len()).filter(|&j| kinds[j].0 == kinds[k].0).map(|j| fed[j]).sum()),
+        };
+    }
     for k in 0..w.polities.len() {
         w.polities[k].pop = pop[k];
         w.polities[k].cells = cells[k];
@@ -384,7 +392,7 @@ pub fn step(w: &mut World) {
             silence(w, k);
         }
         if k < kinds.len() {
-            need(w, k, pop[k], fed[k], own[k], aid[k]);
+            need(w, k, pop[k], fed[k], own[k], aid[k], crowd[k]);
         }
     }
     if w.polities.iter().all(|p| !p.alive) {
@@ -452,19 +460,29 @@ fn trade(w: &mut World) -> [f32; MAX_POLITIES] {
     aid.map(|x| 1.0 - (-0.8 * x).exp())
 }
 
+/// How much of the food that this planet could grow with the tools of the day is already spoken for, 0 to 1. Every
+/// people fills its own fields sooner or later. That is no reason to fight for somebody else's while there is good
+/// ground that nobody farms.
+fn crowding(w: &World, kind: u8, fed: f32) -> f32 {
+    const EVERY: usize = 11;
+    let tech = w.polities.iter().filter(|p| p.alive && p.clade == kind).fold(1.0, |m: f32, p| m.max(p.tech));
+    let free: f32 = (w.tick as usize % EVERY..w.grid.n()).step_by(EVERY).filter(|&c| w.polity[c] == 0 && w.ice[c] < 20.0).map(|c| capacity_for(w, kind, c, tech)).sum();
+    fed / (fed + free * EVERY as f32).max(1e-6)
+}
+
 /// How hard it is for a people to get what it needs: food when the land feeds fewer than there
-/// are, land when every field is taken, and fuel once engines depend on it.
-fn need(w: &mut World, k: usize, pop: f32, fed: f32, own: f32, aid: f32) {
+/// are, land when every field is taken here and most of them are elsewhere, and fuel once engines depend on it.
+fn need(w: &mut World, k: usize, pop: f32, fed: f32, own: f32, aid: f32, crowd: f32) {
     let ramp = |x: f32, a: f32, b: f32| ((x - a) / (b - a)).clamp(0.0, 1.0);
     let full = pop / fed.max(1e-6);
     let tech = w.polities[k].tech;
     let thirst = ramp(tech, 4.2, 5.2) * (1.0 - ramp(tech, 6.8, 7.6));
     // A field a tenth as rich as Earth's best over every part of what they hold is plenty.
     let bare = 1.0 - ramp(own / (w.polities[k].cells as f32 / w.grid.n() as f32).max(1e-6), 0.0, 0.03);
-    let lacks = [0.0, ramp(full, 1.0, 1.25), 0.55 * ramp(full, 0.72, 0.98), (0.55 * thirst * bare).max(ramp(1.0 - w.econ.met, 0.1, 0.7) * ramp(tech, 2.0, 5.0))];
+    let lacks = [0.0, ramp(full, 1.0, 1.25), 0.55 * ramp(full, 0.72, 0.98) * ramp(crowd, 0.55, 0.95), (0.55 * thirst * bare).max(ramp(1.0 - w.econ.met, 0.1, 0.7) * ramp(tech, 2.0, 5.0))];
     let p = &mut w.polities[k];
     // What is short here can come from where there is plenty.
-    let want = (1.0 - lacks.iter().map(|x| 1.0 - x).product::<f32>()) * (1.0 - 0.6 * aid) + if p.war != 0 { 0.2 } else { 0.0 };
+    let want = (1.0 - lacks.iter().map(|x| 1.0 - x).product::<f32>()) * (1.0 - 0.6 * aid) + if p.war != 0 { 0.1 } else { 0.0 };
     let want = want.min(1.0);
     p.want += (want - p.want) * 0.15;
     p.lack = (1..4).max_by(|&a, &b| lacks[a].total_cmp(&lacks[b])).filter(|&i| lacks[i] > 0.05).unwrap_or(0) as u8;
@@ -934,7 +952,7 @@ fn politics(w: &mut World) {
             } else if w.hoops[0].done > 0.3 && w.polities[k].tech >= 7.0 && w.rng.chance(pace * 0.012 * (1.7 - ethics) * (1.0 + want) * if purge { 3.0 } else { 1.0 }) {
                 hoops::fall(w, k, f);
             }
-        } else if w.rng.chance(0.08 * pace * (0.12 + 1.6 * unrest + hunger + 6.0 * w.polities[k].want.powi(2)) * (1.7 - 0.7 * ethics).max(0.05)) {
+        } else if w.rng.chance(0.08 * pace * (0.03 + 1.6 * unrest + hunger + 6.0 * w.polities[k].want.powi(2)) * (1.7 - 0.7 * ethics).max(0.05)) {
             // Pick a quarrel with somebody they have met.
             let met: Vec<usize> = (0..w.polities.len())
                 .filter(|&o| o != k && w.polities[k].known >> o & 1 == 1 && w.polities[o].alive && w.polities[o].war == 0).collect();
@@ -969,7 +987,7 @@ pub fn temper(w: &World, k: usize, o: usize) -> f32 {
         return 0.04;
     }
     let same_ground = if rivals(me.clade, them.clade) { 1.0 } else { 0.4 };
-    (0.12 + 1.5 * w.apart[k][o] * (0.15 + me.want)).min(1.0) * same_ground * (1.0 - 0.6 * w.trade[k][o])
+    (0.06 + 1.5 * w.apart[k][o] * (0.15 + me.want)).min(1.0) * same_ground * (1.0 - 0.6 * w.trade[k][o])
 }
 /// The chance, each step of a war, that it turns into an attempt to leave nobody.
 pub fn hatred(want: f32, apart: f32, ethics: f32) -> f32 {

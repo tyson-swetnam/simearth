@@ -59,6 +59,7 @@ holds for the CPU climate; a graphics card may round differently and send a long
 | `civ.rs` | Peoples, energy, progress, trade, war, pacts, plague, arks |
 | `hoops.rs` | Quantum computing; rings round planet, moon and sun; who builds them, how they fail and fall |
 | `trials.rs` | Troubles: what goes wrong, how it is measured, what failing costs, what levers cost |
+| `aims.rs`, `guide.rs` | The road of goals for each world; the next thing to do on a world that is being terraformed |
 | `others.rs` | Wick and Cinder: their purses, which tools each may use, stirring, gifts and peace |
 | `moon.rs`, `petal.rs` | Orbits and tides; Petalworld |
 | `params.rs`, `tools.rs` | The 32 levers; the 27 tools and their costs |
@@ -100,7 +101,8 @@ No framework. `dom.js` has `h()` for making elements.
 | `cities.js`, `hulls.js` | Towns from above; arks, stations and rockets |
 | `rings.js` | Rings by stage and by kind, whole and ruined |
 | `space.js` | What is in orbit: satellites, rockets, arks, rings, and the fall of one |
-| `sunview.js` | The ring round the sun, with a camera and canvas of its own |
+| `sunview.js`, `homeworld.js` | The ring round the sun, with a camera and canvas of its own; the home planet in it, with rings and moons |
+| `notices.js`, `guides.js` | The column of notices and their emojis; the road and the terraforming guide as dialogs |
 | `pins.js` | Pins for kinds and nations |
 | `store.js`, `file.worker.js` | DuckDB, DuckLake, saves, branches, export; writing the files of saved worlds |
 | `art.js` | Finds a picture for a cue |
@@ -124,6 +126,19 @@ A `Polity` has its own `clade`, a `want` from 0 to 1 and what it lacks. `w.apart
 exchange. The chances are in three places in `civ.rs`: `temper` (whom to fight), `hatred` (whether a war becomes a purge) and `accord`
 (pacts). After touching them run `cargo run --release --example strangers`, which plays many Earths and prints wars, pacts and purges by
 want, kinship and ethics. Wars should rise with want on every row, pacts should fall, and purges should be rare and need low ethics.
+
+How much war there is over a whole history is a separate question: `cargo run --release --example wars` counts it age by age. `crowding` holds it down. It is the
+share of all the food a kind could grow on this planet that is already spoken for, and full fields count as a lack of land only as that nears one. With
+it an Earth sees a handful of wars before the arks, most of them when bronze-age peoples first run out of room.
+
+### Roads and guides
+
+`aims::ROADS` lists the steps of each world. A step is a text, a hint and a function from the world to how far along it is, 0 to 1; `crown` is the step that
+wins. `World::aim` is the present step. It moves on by itself, and back again if what was won is lost and the step is marked `keep`.
+
+`guide::next` looks at a world that is being made over and returns one `Clue`: what to say, which levers to set and which tool to use. Wick's help card, Wick's own
+moves and the tests all use it. `cargo run --release --example road -- <world> <seed>` plays by it alone, on an ordinary purse, and has to win. When you change it,
+change `docs/TERRAFORMING.md` as well: the game shows that file as its guide.
 
 ### Troubles
 
@@ -218,6 +233,8 @@ To look at the planet without a browser, from the top folder:
 | `sum -- <world> <ticks> <seed> <samples>` | One line per sample |
 | `deep`, `drift`, `fuel -- <world> <ticks> <every> [seed]` | Ocean chemistry, climate drift, buried fuel |
 | `trials -- <world> <ticks> <seed> <care> <idle\|busy>` | Troubles, and how a player fares who ignores or answers them |
+| `wars -- [steps] [seeds]` | How much war there is in each age of an Earth left alone |
+| `road -- <world> <seed>` | A world played by the terraforming guide alone (`SAY=1` for detail) |
 | `strangers -- [clade]` | How want, distance and ethics bear on war and peace between two kinds |
 | `kinds -- <world> <ticks> <seeds> [mirror tick]` | Which kinds arise and who gets to think, over many seeds; can drop a mirror stone |
 | `calib`, `bench -- [width]` | Calibration against modern Earth, milliseconds per subsystem |

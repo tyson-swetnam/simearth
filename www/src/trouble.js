@@ -2,6 +2,7 @@
 // there is left, and which tools would help.
 import { art } from './art.js';
 import { h, icon, pct, short, step } from './dom.js';
+import { emoji } from './notices.js';
 
 export const TROUBLES = ['event.cooling', 'event.warming', 'event.drought', 'event.choking', 'event.blight'];
 /** Which engine each of the tools below leaves running. */
@@ -16,7 +17,7 @@ const KINDS = [
   ['A blight is spreading', 'Burn or clear the ground around it', (v) => `${short(Math.round(v * 6371))} km across`, () => 0.6, [], ['fire', 'cull'], '', 'Everything green inside it is dying, and it grows while you wait.'],
 ];
 
-export function trouble(box, cat, { use, go }) {
+export function trouble(box, cat, { use, go, open }) {
   let shown = '';
   let live = {};
   const index = (key) => cat.tools.findIndex((t) => t.key === key);
@@ -30,7 +31,9 @@ export function trouble(box, cat, { use, go }) {
       return b;
     });
     if (t.lon !== undefined) tools.unshift(h('button', { onclick: () => go(live.at[0], live.at[1]) }, icon('look'), h('span', 'Go there')));
-    box.replaceChildren(art(TROUBLES[t.kind - 1]), h('div.what', h('h3', title), live.says,
+    // Folded, it is an emoji with the time left draining out of the ring round it.
+    live.bead = h('button.bead', { onclick: open }, h('i.emoji', { 'aria-hidden': true }, emoji(TROUBLES[t.kind - 1])), h('span', title, live.beadLeft = h('small')));
+    box.replaceChildren(live.bead, art(TROUBLES[t.kind - 1]), h('div.what', h('h3', title), live.says,
       h('div.gauge', { 'aria-hidden': true }, live.band, live.mark), h('div.reads', live.now, live.want),
       h('div.time', live.time), h('small', live.left)), h('div.remedies', h('small', aim), tools));
   };
@@ -57,6 +60,8 @@ export function trouble(box, cat, { use, go }) {
     box.classList.toggle('well', well);
     live.says.textContent = t.held > 0 ? `Holding. ${pct(t.held)} of the way to settled.` : well ? 'Not far off yet, but it is moving.' : t.now < t.lo ? faint : much;
     live.time.style.width = `${(t.left / (t.left + t.age)) * 100}%`;
+    live.bead.style.setProperty('--left', `${(t.left / (t.left + t.age)) * 100}%`);
+    live.beadLeft.textContent = `${step(t.left * s.dt)} left. Click to answer it.`;
     live.left.textContent = `${step(t.left * s.dt)} left`;
     for (const [k, out] of Object.entries(live.runs)) {
       const n = s.works.filter((w) => w.kind === WORKS[k]).length;

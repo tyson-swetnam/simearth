@@ -7,14 +7,15 @@ use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::{PRESETS, family, taken};
 use tellurion_core::tools::TOOLS;
 use tellurion_core::world::{MAX_FLUX, Phase};
-use tellurion_core::{World, bio, chem, civ, climate, create, crops, hoops, koppen, life, others, petal, trials};
+use tellurion_core::{World, aims, bio, chem, civ, climate, create, crops, guide, hoops, koppen, life, others, petal, trials};
 use wasm_bindgen::prelude::*;
 
 /// Everything about the game that never changes, for building the interface.
 #[wasm_bindgen]
 pub fn catalogue() -> String {
-    let presets = PRESETS.iter().map(|p| Obj::new().str("key", p.key).str("name", p.name).str("tag", p.tag)
-        .str("blurb", p.blurb).str("goal", p.goal).bool("real", p.real).end());
+    let presets = PRESETS.iter().enumerate().map(|(i, p)| Obj::new().str("key", p.key).str("name", p.name).str("tag", p.tag)
+        .str("blurb", p.blurb).str("goal", p.goal).bool("real", p.real)
+        .num("crown", aims::crown(i as u8) as u32).raw("road", list(aims::road(i as u8).map(|a| Obj::new().str("text", a.text).str("how", a.how).end()))).end());
     let levers = DEFS.iter().enumerate().map(|(i, d)| Obj::new().str("key", d.key).str("label", d.label).str("group", d.group)
         .num("min", d.min).num("max", d.max).num("def", d.default).num("each", trials::lever_each(i)).str("unit", d.unit).str("help", d.help).end());
     let tools = TOOLS.iter().map(|t| Obj::new().str("key", t.key).str("label", t.label).str("group", t.group)
@@ -172,6 +173,15 @@ impl Sim {
         self.w.flux -= cost;
         Ok(())
     }
+    /// What to do next about a world that has to be made fit to live on, or null.
+    fn clue(&self) -> String {
+        let w = &self.w;
+        let Some(c) = guide::next(w) else { return "null".into() };
+        let cost: f32 = c.levers.iter().map(|&(k, v)| trials::lever_cost(w, k as usize, w.p[k], v)).sum();
+        let (lon, lat) = self.w.grid.lonlat(guide::place(w, &c));
+        Obj::new().str("say", c.say).num("cost", cost).str("tool", c.tool).num("lon", lon).num("lat", lat)
+            .raw("levers", list(c.levers.iter().map(|&(k, v)| Obj::new().num("i", k as u32).num("v", v).end()))).end()
+    }
     pub fn set_name(&mut self, name: &str) { self.w.name = name.chars().take(60).collect() }
     pub fn apply(&mut self, tool: usize, cell: usize, radius: f32, arg: u8) -> Result<(), String> {
         self.w.apply(tool, cell, radius, arg).map_err(String::from)?;
@@ -231,6 +241,24 @@ impl Sim {
         layers::paint(&self.w, layer, &mut out);
         out
     }
+    /// A small picture of the planet by daylight, for views that draw it without the renderer: red, green and blue
+    /// for each cell of a map `face_width` across, and how brightly it is lit at night.
+    pub fn face(&self) -> Vec<u8> {
+        let w = &self.w;
+        let k = (w.grid.w / 512).max(1);
+        let skin = self.pack_skin();
+        let mut out = Vec::with_capacity(w.grid.n() / (k * k) * 4);
+        for j in (0..w.grid.h).step_by(k) {
+            for i in (0..w.grid.w).step_by(k) {
+                let c = j * w.grid.w + i;
+                let rgb = layers::face(w, c);
+                out.extend(rgb.map(|v| (v.clamp(0.0, 1.0).sqrt() * 255.0) as u8));
+                out.push(skin[c * 4 + 2]);
+            }
+        }
+        out
+    }
+    pub fn face_width(&self) -> usize { self.w.grid.w / (self.w.grid.w / 512).max(1) }
     pub fn flow(&mut self, kind: u8) -> Vec<f32> {
         flow::field(&self.w, kind, &mut self.psi)
     }
@@ -315,7 +343,7 @@ impl Sim {
         let w = &self.w;
         let s = &w.stats;
         let phase = w.phase();
-        let (goal, done) = w.goal().unwrap_or(("", 0.0));
+        let (aim, done) = aims::now(w);
         let a = &w.air;
         let c = &w.chem;
         let kg = ((w.water - w.ice_gel).max(0.0) as f64 * 5.1e14 * 1027.0 * (1.0 - w.steam as f64)).max(1e15);
@@ -323,7 +351,7 @@ impl Sim {
         Obj::new()
             .str("name", &w.name).num("preset", w.preset).num("seed", w.seed as f64).num("tick", w.tick as f64).num("year", w.year).num("era", w.era).num("dawn", w.dawn)
             .num("phase", phase as u8).num("dt", w.dt * 1e6).num("flux", w.flux).num("income", w.income_rate())
-            .str("goal", goal).num("done", done).bool("won", w.won).num("width", w.grid.w as u32)
+            .str("goal", aim.text).str("how", aim.how).num("done", done).num("aim", w.aim).bool("over", aims::over(w)).bool("won", w.won).num("width", w.grid.w as u32)
             .num("temp", s.temp).num("rain", s.rain).num("cloud", s.cloud).num("land", s.land).num("ice", s.ice)
             .num("micro", s.micro).num("flora", s.flora_land).num("fauna", s.fauna).num("fungi", s.fungi).num("fossil", s.fossil).num("peat", s.peat).num("coal", s.coal).num("oil", s.oil).num("worked", s.worked)
             .num("coalYear", w.laid[0]).num("oilYear", w.laid[1]).raw("fuel", list(w.econ.fuel.iter().map(|x| num(*x))))
@@ -359,7 +387,7 @@ impl Sim {
                 let (lon, lat) = w.grid.lonlat(k.cell as usize);
                 Obj::new().num("kind", k.kind).num("left", k.left).num("lon", lon).num("lat", lat).end()
             })))
-            .raw("levers", list(w.p.0.iter().map(|x| num(*x)))).end()
+            .raw("clue", self.clue()).raw("levers", list(w.p.0.iter().map(|x| num(*x)))).end()
     }
 
     /// Events since the last call.

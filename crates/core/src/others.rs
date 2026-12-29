@@ -11,11 +11,11 @@ pub const CINDER: usize = 1;
 pub const NAMES: [&str; 2] = ["Wick", "Cinder"];
 /// The tools each may use, by key.
 pub const HANDS: [&[&str]; 2] = [
-    &["co2", "sink", "volcano", "mist", "storm", "o2", "fire", "cull", "spores", "grove"],
+    &["co2", "sink", "volcano", "mist", "storm", "o2", "n2", "comet", "fire", "cull", "spores", "grove", "spark"],
     &["co2", "sink", "volcano", "storm", "quake", "plague", "smog", "fire", "asteroid"],
 ];
 /// The most either can save up, and what the player pays for a while of peace and how long it lasts.
-pub const PURSE: f32 = 300.0;
+pub const PURSE: f32 = 500.0;
 pub const PEACE_COST: f32 = 100.0;
 pub const PEACE: f32 = 150.0;
 /// What it costs Cinder to bring the next trouble on at once, or to take time away from the present one, and how much.
@@ -23,7 +23,7 @@ pub const STIR_COST: f32 = 120.0;
 pub const HASTE_COST: f32 = 80.0;
 pub const HASTE: f32 = 40.0;
 /// Steps that have to pass between two moves by the same one, whatever is asked of it.
-pub const PAUSE: f32 = 30.0;
+pub const PAUSE: f32 = 12.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Other {
@@ -37,7 +37,7 @@ pub struct Other {
 }
 
 pub fn step(w: &mut World) {
-    let quick = [0.45, [0.5, 0.7, 0.95][w.trials.care.min(2) as usize]];
+    let quick = [1.0, [0.5, 0.7, 0.95][w.trials.care.min(2) as usize]];
     for (o, q) in w.others.iter_mut().zip(quick).filter(|x| x.0.here) {
         o.flux = (o.flux + q).min(PURSE);
         o.peace = (o.peace - 1.0).max(0.0);
@@ -45,12 +45,12 @@ pub fn step(w: &mut World) {
     }
 }
 
-/// Who is here, one bit each. Someone who has only just come starts with little and looks round first.
+/// Who is here, one bit each. Someone who has only just come starts with enough for one real thing, and looks round first.
 pub fn invite(w: &mut World, who: u8) {
     for (i, o) in w.others.iter_mut().enumerate() {
         let here = who >> i & 1 == 1 && w.preset != crate::petal::PRESET;
         if here && !o.here {
-            *o = Other { flux: 40.0, wait: 60.0, ..*o };
+            *o = Other { flux: [200.0, 120.0][i], wait: [6.0, 40.0][i], ..*o };
         }
         o.here = here;
     }

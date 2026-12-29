@@ -124,17 +124,19 @@ const handlers = {
     dirty = true;
   },
   invite(m) { sim.invite(m.who); dirty = true; },
-  // Wick or Cinder does something. If it cannot be done, nobody need hear of it.
+  // Wick or Cinder does something, and is told whether it could be done.
   other(m) {
+    const { lon, lat, tool, who, say, label } = m;
     try {
       if (m.stir) sim.other_stir(m.say);
       else sim.other_act(m.who, m.tool, sim.cell_at(m.lon, m.lat), 0.08, m.say);
-      post({ t: 'acted', who: m.who, say: m.say });
+      post({ t: 'acted', who, say, label, tool: m.stir ? null : tool, lon, lat });
       dirty = true;
-    } catch { /* the moment has passed */ }
+    } catch (e) { post({ t: 'balked', who, label, why: String(e) }); }
   },
-  share() { try { post({ t: 'toast', text: `Wick has given you ${sim.other_share()} Flux.` }); dirty = true; } catch { /* spent already */ } },
+  share() { try { const n = Math.round(sim.other_share()); post({ t: 'acted', who: 0, gift: n }); dirty = true; } catch (e) { post({ t: 'balked', who: 0, label: 'give you Flux', why: String(e) }); } },
   peace() { try { sim.make_peace(); dirty = true; } catch (e) { post({ t: 'refused', text: String(e) }); } },
+  face() { const data = sim.face(); post({ t: 'face', data, width: sim.face_width() }, [data.buffer]); },
   care(m) { sim.set_care(m.care); dirty = true; },
   wish(m) { sim.set_wish(m.i); dirty = true; },
   name(m) { sim.set_name(m.name); dirty = true; },

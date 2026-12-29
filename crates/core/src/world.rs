@@ -71,6 +71,8 @@ pub struct Stats {
     pub cloud: f32,
     pub land: f32,
     pub ice: f32,
+    /// Water with no ice on it.
+    pub open: f32,
     pub micro: f32,
     /// Mean plant cover over the whole planet, and over land alone.
     pub flora: f32,
@@ -241,6 +243,8 @@ pub struct World {
     pub others: [crate::others::Other; 2],
     pub works: Vec<Work>,
     pub won: bool,
+    /// How many steps of this world's road are behind it: see `aims`.
+    pub aim: u8,
     // Derived
     /// Yearly mean sunlight at the top of the air for each row, W/m².
     pub insol: Vec<f32>,
@@ -370,6 +374,7 @@ impl World {
             others: Default::default(),
             works: vec![],
             won: false,
+            aim: 0,
             stats: Stats::default(),
             events: vec![],
             moves: vec![],
@@ -465,8 +470,12 @@ impl World {
         climate::reservoirs(self);
         if self.preset == crate::petal::PRESET {
             crate::petal::step(self);
+            self.works_step();
         } else {
             chem::step(self, dt);
+            // Before life has its turn. On a dead world the rocks can take in all the carbon dioxide there is within one
+            // geological step, and the plants beside a burning stack would never see any of it.
+            self.works_step();
             life::step(self);
             crate::fuel::bury(self);
             crate::wildfire::step(self);
@@ -475,7 +484,6 @@ impl World {
             }
             civ::step(self);
         }
-        self.works_step();
         self.measure();
         crate::trials::step(self);
         crate::others::step(self);
@@ -488,6 +496,7 @@ impl World {
                 }
             }
         }
+        crate::aims::step(self);
     }
 
     fn works_step(&mut self) {
@@ -530,6 +539,8 @@ impl World {
                 let land = self.elev[c] >= self.sea;
                 if land {
                     s.land += a;
+                } else if self.temp(c) >= -5.0 {
+                    s.open += a;
                 }
                 if (land && self.ice[c] > 40.0) || (!land && self.temp(c) < -5.0) {
                     s.ice += a;
@@ -567,10 +578,17 @@ impl World {
         self.stats = s;
     }
 
+    /// A world that has still to be made fit to live on.
+    pub fn makeover(&self) -> bool {
+        matches!(self.preset, 2..=5) && !self.won
+    }
     /// Flux gained per tick: the planet's own restlessness and its living mass.
     pub fn income_rate(&self) -> f32 {
         let s = &self.stats;
-        1.0 + 0.06 * (0.5 * self.volcanic.min(3.0) + 2.0 * s.micro + 6.0 * s.flora + 4.0 * s.fauna + 0.5 * self.lead_tech())
+        // A world that has to be made over gets twice the means until it has peoples of its own: works are dear, and
+        // several have to run at once.
+        let charter = if matches!(self.preset, 2..=5) && self.stats.people == 0.0 { 1.0 } else { 0.0 };
+        1.0 + charter + 0.06 * (0.5 * self.volcanic.min(3.0) + 2.0 * s.micro + 6.0 * s.flora + 4.0 * s.fauna + 0.5 * self.lead_tech())
     }
     fn income(&mut self) {
         self.flux = (self.flux + self.income_rate()).min(MAX_FLUX.max(self.flux));

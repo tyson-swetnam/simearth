@@ -17,6 +17,12 @@ pub struct Moon {
 
 /// Inside this many planet radii a moon is torn apart.
 pub const ROCHE: f32 = 2.9;
+/// A captured rock is held together by more than its own weight, and lasts until it is closer than that.
+const ROCK: f32 = 1e-3;
+const ROCK_ROCHE: f32 = 2.0;
+/// Phobos really has some fifty million years left, which is twenty-five steps of the slowest clock. Tides work on
+/// moons as small as that more slowly here, so that there is a game's worth of time to do something about it.
+const ROCK_TIDE: f32 = 0.022;
 const LUNA: f32 = 60.3;
 
 impl Moon {
@@ -26,6 +32,9 @@ impl Moon {
     /// Radius in units of the planet's, from mass at lunar density.
     pub fn radius(&self) -> f32 {
         0.273 * self.mass.max(1e-6).cbrt()
+    }
+    pub fn roche(&self) -> f32 {
+        if self.mass < ROCK { ROCK_ROCHE } else { ROCHE }
     }
     pub fn tide(&self) -> f32 {
         self.mass * (LUNA / self.dist).powi(3)
@@ -60,19 +69,28 @@ pub fn step(w: &mut World, dt: f32) {
         let kick = w.rng.range(-1.0, 1.0) * reach * (dt / 12.0).sqrt().min(0.5);
         w.wander = (w.wander * (1.0 - (0.04 * dt).min(0.5)) + kick).clamp(-reach, reach);
     }
-    let mut lost = None;
+    let (mut lost, mut low) = (None, None);
     for k in 0..w.moons.len() {
         let m = &mut w.moons[k];
         m.phase = (m.phase + 0.012 * (LUNA / m.dist).powf(1.5).min(12.0)) % std::f32::consts::TAU;
         // Beyond the synchronous orbit a moon steals spin and climbs; inside, it falls.
         let push = if m.period() > w.day_len { 1.0 } else { -1.0 };
         let raise = m.mass.powf(0.5) * (LUNA / m.dist).powf(5.5).min(3.0e4) * pull * dt;
-        m.dist += push * (0.0019 * raise).min(0.02 * m.dist);
+        let slow = if m.mass < ROCK { ROCK_TIDE } else { 1.0 };
+        let was = m.dist;
+        m.dist += push * (0.0019 * raise * slow).min(0.02 * m.dist);
+        let near = m.roche() * 1.12;
+        if was >= near && m.dist < near {
+            low = Some(m.name.clone());
+        }
         w.day_len = (w.day_len + push * 0.0009 * m.mass * (LUNA / m.dist).powi(4).min(2000.0) * pull * dt)
             .clamp(3.0, 2000.0);
-        if m.dist < ROCHE {
+        if m.dist < m.roche() {
             lost = Some(k);
         }
+    }
+    if let Some(name) = low {
+        w.event(Kind::Geology, 2, None, "event.moonlow", format!("{name} is getting low, and the ground is pulling at it. Unless it is moved outward it will break up."));
     }
     if let Some(k) = lost {
         let m = w.moons.remove(k);

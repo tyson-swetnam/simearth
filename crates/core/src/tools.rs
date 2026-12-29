@@ -32,7 +32,7 @@ pub const TOOLS: [Tool; 28] = [
     t("comet", "Ice comet", "sky", 90.0, false, false, "An impact that delivers water."),
     t("moon", "Capture moon", "sky", 700.0, false, true, "Bring a wandering body into orbit. Tides follow."),
     t("seed", "Seed life", "life", 80.0, false, false, "Plant the chosen clade where it can survive."),
-    t("spores", "Spread spores", "life", 40.0, true, false, "Scatter microbes and hardy plants."),
+    t("spores", "Spread spores", "life", 40.0, true, false, "Scatter microbes and hardy plants. New stock helps plants learn to stand, seed and flower."),
     t("spark", "Spark", "life", 220.0, false, false, "Life here advances thirty times faster for 150 ticks. Set it among people, again and again, and they begin to think of rings."),
     t("cull", "Cull", "life", 15.0, true, false, "Clear animals and settlements under the brush. Stops a blight."),
     t("fire", "Wildfire", "life", 25.0, false, false, "Runs through dry vegetation as far as it can. Stops a blight."),
@@ -114,8 +114,16 @@ impl World {
                 self.event(Kind::Player, 1, Some(c), "play.seed", format!("{} set loose.", CLADES[id as usize].name));
             }
             "spores" => {
+                // What is brought to a dead world knows its trades already: living without oxygen, and making it.
+                // On a young one it is only a beginning, and the rest has to be learned.
+                use crate::chem::guild::*;
+                self.guilds |= if matches!(self.preset, 2..=5) { 1 | 1 << PHOTOFERRO | 1 << CYANO | 1 << NFIX } else { 1 };
                 if self.flora_stage == 0 && self.air.o2 > 0.02 {
                     self.flora_stage = 1;
+                }
+                // New stock hurries plants along to the next thing they learn.
+                if (1..4).contains(&self.flora_stage) && self.air.o2 > 0.03 {
+                    self.flora_progress += 0.06;
                 }
                 for (k, _) in self.grid.disc(c, radius) {
                     self.micro[k] = self.micro[k].max(0.12);
