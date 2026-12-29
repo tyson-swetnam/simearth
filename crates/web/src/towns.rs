@@ -55,6 +55,8 @@ pub struct Atlas {
     ways: HashMap<Key, Option<Way>>,
     next: u32,
     last: String,
+    /// How built-up each cell is, 0 to 1, where great cities have run together. Empty before there are any.
+    sprawl: Vec<f32>,
 }
 
 pub fn style(clade: u8, polity: usize) -> u8 {
@@ -76,11 +78,45 @@ impl Atlas {
     pub fn update(&mut self, w: &World) -> Option<String> {
         self.settle(w);
         let roads = self.link(w);
+        self.spread(w, &roads);
         let out = self.write(w, &roads);
         (out != self.last).then(|| {
             self.last = out.clone();
             out
         })
+    }
+
+    pub fn sprawl(&self, c: usize) -> f32 {
+        self.sprawl.get(c).copied().unwrap_or(0.0)
+    }
+    /// Suburbs: round every large town once there are engines, and along the road to the next one
+    /// when both are large and near, until a whole coast is one city.
+    fn spread(&mut self, w: &World, roads: &[Road]) {
+        self.sprawl.clear();
+        let bulk = |t: &Town| {
+            let grown = ((t.tech - 5.3) / 1.9).clamp(0.0, 1.0);
+            grown * ((t.size - 0.25) / 1.1 + 0.3 * t.capital as u8 as f32).clamp(0.0, 1.0)
+        };
+        if self.towns.iter().all(|t| bulk(t) <= 0.0) {
+            return;
+        }
+        let mut map = vec![0f32; w.grid.n()];
+        for t in &self.towns {
+            let b = bulk(t);
+            if b > 0.0 {
+                daub(w, &mut map, spot(w, t.cell), 0.013 + 0.022 * b, 0.45 + 0.55 * b);
+            }
+        }
+        for r in roads.iter().filter(|r| r.by == BY_LAND) {
+            let (a, b) = (&self.towns[r.a], &self.towns[r.b]);
+            let both = bulk(a).min(bulk(b)) * (1.0 - (angle(w, a.cell, b.cell) - 0.05) / 0.07).clamp(0.0, 1.0);
+            if both > 0.25 {
+                for p in self.ways[&r.key].iter().flat_map(|w| &w.line) {
+                    daub(w, &mut map, unit(p[0], p[1]), 0.009 + 0.010 * both, 0.3 + 0.55 * both);
+                }
+            }
+        }
+        self.sprawl = map;
     }
 
     fn settle(&mut self, w: &World) {
@@ -264,6 +300,24 @@ impl Atlas {
     }
 }
 
+/// Raise the map to `most` at a point, falling to nothing `reach` radians away. Land only.
+fn daub(w: &World, map: &mut [f32], at: [f32; 3], reach: f32, most: f32) {
+    let g = &w.grid;
+    let c = g.cell_of(at);
+    let grain = std::f32::consts::PI / g.h as f32;
+    let up = (reach / grain).ceil() as isize + 1;
+    let across = ((reach / grain / g.cos[c / g.w].max(0.1)).ceil() as isize + 1).min(g.w as isize / 4);
+    for dj in -up..=up {
+        for di in -across..=across {
+            let k = g.off(c, di, dj);
+            let far = dot(at, g.dir[k]).clamp(-1.0, 1.0).acos();
+            if w.elev[k] >= w.sea {
+                // On a coarse map even a small place marks the cell it stands in.
+                map[k] = map[k].max(most * (1.25 - far / reach.max(0.8 * grain)).clamp(0.0, 1.0));
+            }
+        }
+    }
+}
 /// Whether `b` can already be reached from `a` within `limit`.
 fn round(joined: &[Vec<(usize, f32)>], a: usize, b: usize, limit: f32) -> bool {
     let mut best: HashMap<usize, f32> = HashMap::from([(a, 0.0)]);
@@ -431,7 +485,7 @@ fn tunnels(w: &World, line: &[[f32; 2]]) -> Vec<[usize; 2]> {
     let at: Vec<[f32; 3]> = line.iter().map(|p| unit(p[0], p[1])).collect();
     let mut bed: Vec<f32> = at.iter().map(|p| w.elev[w.grid.cell_of(*p)]).collect();
     let top = bed.clone();
-    let rise = |i: usize| 0.55 * grade_limit(w) * 6.371e6 * dot(at[i - 1], at[i]).clamp(-1.0, 1.0).acos();
+    let rise = |i: usize| 1.3 * grade_limit(w) * 6.371e6 * dot(at[i - 1], at[i]).clamp(-1.0, 1.0).acos();
     for i in 1..bed.len() {
         bed[i] = bed[i].min(bed[i - 1] + rise(i));
     }
@@ -440,7 +494,7 @@ fn tunnels(w: &World, line: &[[f32; 2]]) -> Vec<[usize; 2]> {
     }
     let mut out: Vec<[usize; 2]> = vec![];
     for i in 1..bed.len().saturating_sub(1) {
-        if top[i] - bed[i] > 420.0 {
+        if top[i] - bed[i] > 550.0 && top[i] - w.sea > 900.0 {
             match out.last_mut().filter(|x| x[1] == i) {
                 Some(x) => x[1] = i + 1,
                 None => out.push([i - 1, i + 1]),

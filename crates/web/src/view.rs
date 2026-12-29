@@ -23,6 +23,7 @@ struct Planet {
     dh: u32,
     ground: wgpu::Texture,
     skin: wgpu::Texture,
+    works: wgpu::Texture,
     overlay: wgpu::Texture,
     map: wgpu::Texture,
     detail: [wgpu::Texture; 2],
@@ -149,7 +150,7 @@ impl View {
                 wgpu::BindGroupLayoutEntry { binding: 0, visibility: both, count: None,
                     ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None } },
                 wgpu::BindGroupLayoutEntry { binding: 1, visibility: both, count: None, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering) },
-                tex(2, true), tex(3, true), tex(4, true), tex(5, false),
+                tex(2, true), tex(3, true), tex(4, true), tex(5, false), tex(6, true),
             ],
         });
         let trail_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -257,11 +258,12 @@ impl View {
         let use_ = T::TEXTURE_BINDING | T::COPY_DST;
         let ground = px_texture(d, w, h, wgpu::TextureFormat::Rgba16Float, 1, 1, use_);
         let skin = px_texture(d, w, h, wgpu::TextureFormat::Rgba8Unorm, 1, 1, use_);
+        let works = px_texture(d, w, h, wgpu::TextureFormat::Rgba8Unorm, 1, 1, use_);
         let overlay = px_texture(d, w, h, wgpu::TextureFormat::Rgba8Unorm, 1, 1, use_);
         let map = px_texture(d, w, h, wgpu::TextureFormat::R8Uint, 1, 1, use_);
         let detail = [0, 1].map(|_| px_texture(d, dw, dh, wgpu::TextureFormat::R32Float, mips, 1, use_ | T::STORAGE_BINDING));
         let groups = [0, 1].map(|i| {
-            let views = [whole(&ground), whole(&skin), whole(&overlay), whole(&detail[i])];
+            let views = [whole(&ground), whole(&skin), whole(&overlay), whole(&detail[i]), whole(&works)];
             let mut e = vec![
                 wgpu::BindGroupEntry { binding: 0, resource: self.uniform.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
@@ -270,7 +272,7 @@ impl View {
             d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.layout, entries: &e })
         });
         self.planet = Some(Planet {
-            w, h, dw, dh, ground, skin, overlay, map, detail, groups, cur: 0, mips, seed, petal,
+            w, h, dw, dh, ground, skin, works, overlay, map, detail, groups, cur: 0, mips, seed, petal,
             measured: false, nearest: false, moves: 0, elev: vec![0.0; (w * h) as usize],
         });
         self.compute_detail(None);
@@ -290,11 +292,12 @@ impl View {
     pub fn upload(&mut self, ground: &[u16], skin: &[u8], env: Vec<f32>) -> Result<(), String> {
         let Some(p) = &self.planet else { return Ok(()) };
         let n = (p.w * p.h) as usize;
-        if ground.len() != n * 4 || skin.len() != n * 4 || env.len() < 13 {
+        if ground.len() != n * 4 || skin.len() != n * 8 || env.len() < 13 {
             return Err("Frame does not match the planet".into());
         }
         self.write(&p.ground, bytemuck::cast_slice(ground), p.w, p.h, 8);
-        self.write(&p.skin, skin, p.w, p.h, 4);
+        self.write(&p.skin, &skin[..n * 4], p.w, p.h, 4);
+        self.write(&p.works, &skin[n * 4..], p.w, p.h, 4);
         let p = self.planet.as_mut().unwrap();
         for (e, g) in p.elev.iter_mut().zip(ground.chunks_exact(4)) {
             *e = unhalf(g[0]);

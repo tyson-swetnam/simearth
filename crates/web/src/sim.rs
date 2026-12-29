@@ -168,7 +168,8 @@ impl Sim {
         }
         out
     }
-    /// Cloud, ice, city and lava, one byte each.
+    /// Cloud, ice, city and lava, one byte each; then, after all of those, what people have made of the
+    /// land: ploughed share, sprawl of great cities, river water led over it, and how mechanised its farmers are.
     pub fn pack_skin(&self) -> Vec<u8> {
         let w = &self.w;
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u8;
@@ -179,6 +180,11 @@ impl Sim {
         for c in 0..w.grid.n() {
             let lit = if w.polity[c] > 0 { (w.polities[w.polity[c] as usize - 1].tech - 4.5).clamp(0.3, 1.0) } else { 0.0 };
             out.extend([layers::cloud(w, c), w.ice[c] / 400.0, (dense(c).max(0.0) / most).powf(0.6) * lit, w.lava[c].max(w.magma)].map(byte));
+        }
+        for c in 0..w.grid.n() {
+            let tech = if w.polity[c] > 0 && w.elev[c] >= w.sea { w.polities[w.polity[c] as usize - 1].tech } else { 0.0 };
+            let ploughed = if tech >= 2.0 { w.worked[c] / 0.75 } else { 0.0 };
+            out.extend([ploughed, self.atlas.sprawl(c), w.fresh.get(c).copied().unwrap_or(0.0), (tech - 4.8) / 1.2].map(byte));
         }
         out
     }

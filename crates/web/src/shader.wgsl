@@ -25,6 +25,7 @@ struct U {
 @group(0) @binding(3) var skin: texture_2d<f32>;
 @group(0) @binding(4) var overlay: texture_2d<f32>;
 @group(0) @binding(5) var detail: texture_2d<f32>;
+@group(0) @binding(6) var works: texture_2d<f32>;
 @group(1) @binding(0) var<storage, read> trail: array<vec4f>;
 
 const PI = 3.14159265;
@@ -47,6 +48,46 @@ fn fbm(p0: vec3f, oct: i32) -> f32 {
     var p = p0; var a = 0.5; var s = 0.0;
     for (var i = 0; i < oct; i++) { s += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
     return s;
+}
+
+// ---------- farmland ----------
+// One lattice of fields. `z` is the size of a field in radians.
+fn fields(lat: f32, lon: f32, z: f32, wet: f32, seed: f32) -> vec4f {
+    // Survey lines run true north, so each belt of ten rows is squared to its own latitude.
+    let row = floor(lat / z);
+    let belt = (floor(row / 10.0) + 0.5) * 10.0 * z;
+    let q = vec2f(lon * cos(belt) / z, lat / z);
+    // Holdings are of different widths: two or three fields in some, one in others.
+    let big = floor(q / vec2f(2.0, 2.0));
+    let whole = step(0.62, hash3(vec3f(big, seed + 5.0)));
+    let wide = mix(vec2f(1.0), vec2f(2.0), whole);
+    let id = floor(q / wide); let f = fract(q / wide) - 0.5;
+    let h = hash3(vec3f(id, seed + whole * 17.0));
+    var col = mix(vec3f(0.13, 0.26, 0.06), vec3f(0.24, 0.36, 0.09), fract(h * 7.0));
+    col = select(col, vec3f(0.56, 0.45, 0.17), h > 0.45);   // ripe
+    col = select(col, vec3f(0.36, 0.25, 0.15), h > 0.70);   // turned
+    col = select(col, vec3f(0.62, 0.60, 0.16), h > 0.90);   // in flower
+    // In dry country the water comes round on an arm, and the fields are circles.
+    let ring = 1.0 - smoothstep(0.42, 0.46, length(f));
+    let round_ = mix(vec3f(0.50, 0.40, 0.26), mix(vec3f(0.10, 0.27, 0.07), vec3f(0.33, 0.37, 0.12), fract(h * 5.0)), ring * step(0.18, fract(h * 11.0)));
+    col = mix(round_, col, wet);
+    let edge = max(abs(f.x), abs(f.y));
+    return vec4f(mix(col, col * 0.55, smoothstep(0.455, 0.49, edge) * wet), 1.0);
+}
+// Hand-worked land is a warm bloom on the green. Machines square it off until it shows from orbit.
+fn farmland(base: vec3f, d: vec3f, lat: f32, rel: f32, lon: f32, foot: f32, made: vec4f, rain: f32, t: f32, grain: f32) -> vec3f {
+    if (made.x < 0.03) { return base; }
+    let share = smoothstep(0.16, 0.55, made.x + (fbm(d * 42.0, 4) - 0.47) * 0.75) * smoothstep(-4.0, 4.0, t);
+    if (share < 0.004) { return base; }
+    let wet = smoothstep(330.0, 620.0, rain + (grain - 0.45) * 260.0);
+    let hand = mix(base, mix(vec3f(0.46, 0.40, 0.22), vec3f(0.33, 0.38, 0.14), wet), 0.45);
+    // Never finer than a few pixels: from far off a patch stands for a county, from near by for a farm.
+    let want = log2(clamp(foot * 7.0, 0.0022, 0.03));
+    let lo = floor(want); let mixing = smoothstep(0.25, 0.75, want - lo);
+    let a = fields(lat, lon, exp2(lo), wet, 1.0).rgb;
+    let b = fields(lat, lon, exp2(lo + 1.0), wet, 1.0).rgb;
+    let plots = mix(a, b, mixing);
+    return mix(base, mix(hand, plots, made.w * 0.92), share * mix(0.55, 0.88, made.w));
 }
 
 // ---------- projections ----------
@@ -261,9 +302,27 @@ fn fs(v: V) -> @location(0) vec4f {
             c = mix(c, vec3f(0.90, 0.93, 0.96), max(snow, icy));
         }
     }
-    // Built-up ground shows grey by day, once there are cities.
-    let town = s.z * smoothstep(0.42, 0.75, fbm(d * 900.0, 3) + s.z * 0.12) * smoothstep(3.0, 6.0, k.misc.z);
-    c = mix(c, vec3f(0.55, 0.53, 0.52), select(town * 0.7, 0.0, sea));
+    // What people have made of the land. Fields first, then the city spreading over them.
+    let made = textureSampleLevel(works, smp, uv, 0.0);
+    var sprawl = 0.0;
+    var street = 0.0;
+    if (!sea && k.opts2.y < 0.5) {
+        c = farmland(c, d, lat, rel, uv.x * 2.0 * PI, foot, made, rain, t, grain);
+    }
+    if (!sea && made.y > 0.02) {
+        let ragged = made.y + (fbm(d * 260.0, 4) - 0.47) * 0.75;
+        sprawl = smoothstep(0.30, 0.62, ragged);
+        // Blocks and arteries, coarser from farther off, and parks between.
+        let z = exp2(floor(log2(max(foot * 5.0, 0.0006))));
+        let q = vec2f(uv.x * 2.0 * PI * cos(lat), lat) / z;
+        let e2 = abs(fract(q) - 0.5);
+        street = smoothstep(0.36, 0.47, max(e2.x, e2.y));
+        let block = hash3(vec3f(floor(q), 3.0));
+        var town = mix(vec3f(0.27, 0.26, 0.26), vec3f(0.46, 0.44, 0.42), block);
+        town = mix(town, vec3f(0.14, 0.20, 0.11), step(0.88, block));
+        town = mix(town, vec3f(0.17, 0.17, 0.18), street * 0.7);
+        c = mix(c, town, sprawl * (0.72 + 0.2 * made.y));
+    }
     let ground = c;
 
     // Light. Local axes: x east, y north, z up.
@@ -319,6 +378,11 @@ fn fs(v: V) -> @location(0) vec4f {
     let lamp = mix(vec3f(0.95, 0.40, 0.12) * 0.55, vec3f(1.0, 0.70, 0.36) * 1.5, electric);
     let speck = smoothstep(mix(0.64, 0.60, electric), 0.84, fbm(d * 760.0, 3) + s.z * 0.17);
     c += lamp * s.z * dark * speck * select(1.0, 0.45, sea) * smoothstep(0.9, 1.4, k.misc.z);
+    // A megalopolis is one sheet of light, brightest along its streets and toward its heart.
+    if (sprawl * electric * dark > 0.003) {
+        c += vec3f(1.0, 0.74, 0.40) * sprawl * electric * dark * (0.16 + 0.75 * made.y * made.y) * (0.45 + 0.9 * street + 0.7 * smoothstep(0.5, 0.72, fbm(d * 1500.0, 2)));
+    }
+    c += vec3f(1.0, 0.60, 0.25) * 0.30 * smoothstep(0.15, 1.0, made.y) * electric * dark;
 
     // Clouds and their shadows, drawn from the simulated cover.
     if (k.opts.w > 0.0 && over < 0.99) {

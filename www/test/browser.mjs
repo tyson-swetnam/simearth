@@ -68,7 +68,8 @@ try {
     check('pins can be put away', await page.waitForFunction(() => !document.querySelector('.pin.folk:not([hidden])')).then(() => true, () => false));
     await press('#view .chip', 'People pins');
     check('a message with a place is a button', await page.evaluate(() => window.told?.tagName) === 'BUTTON');
-    await page.evaluate(() => window.told?.click());
+    // The camera flies by the clock, a little each frame; frames are far apart here, so it is hurried along.
+    await page.evaluate(async () => { window.told?.click(); let t = performance.now(); for (let i = 0; i < 14; i++) { game.view.render((t += 500)); await new Promise((r) => setTimeout(r, 400)); } });
     check('and leads there, close up', await page.waitForFunction(() => game.view.zoom() > 5 && !document.getElementById('place').hidden).then(() => true, () => false), await page.evaluate(() => game.view.zoom()));
 
     // Charts and questions work while time runs.
