@@ -253,7 +253,7 @@ async function saves() {
   dialog(h('header', h('div', h('h2', 'Saves'), h('p.dim', MODES[store.mode] || store.note)), closer()),
     stats && h('div.row', label, h('button.primary', { onclick: async () => { await save('manual', label.value.trim()); label.value = ''; draw(); } }, 'Save now')),
     h('section', list),
-    h('p.dim', 'Opening a save starts a new branch. The history of the old one stays as it was.'),
+    h('p.dim', { style: { margin: '10px 0' } }, 'Opening a save starts a new branch. The history of the old one stays as it was.'),
     h('section.row', stats && h('button', { onclick: () => save('file') }, 'Export this planet'), h('button', { onclick: pickFile }, 'Import a planet'),
       h('button', { onclick: async () => { try { download(await store.export(), 'tellurion-history.duckdb'); } catch (e) { toast(`Export failed: ${e.message ?? e}`, 'bad'); } } }, 'Export history (DuckDB)')),
     h('details', h('summary', 'Latest DuckLake snapshots'), snaps));
@@ -290,7 +290,7 @@ function build() {
   ui.goalBar = h('div');
   $('top').append(
     h('div.pod.world', ui.name, h('div', ui.date, ui.phase)),
-    h('div.pod', ui.play, h('button.icon', { 'aria-label': 'One step', onclick: () => { setPlaying(false); send({ t: 'step', n: 1 }); } }, icon('step')), ui.speed),
+    h('div.pod.clock', ui.play, h('button.icon', { 'aria-label': 'One step', onclick: () => { setPlaying(false); send({ t: 'step', n: 1 }); } }, icon('step')), ui.speed),
     h('div.pod', h('div.flux', { title: 'Energy for tools' }, h('small', 'Flux'), h('span', ui.flux, ' ', ui.income))),
     h('div.pod.goal', { title: 'The goal of this world' }, ui.goal, h('div.meter', ui.goalBar)),
     h('div.pod', h('button.icon', { 'aria-label': 'New world', title: 'New world', onclick: newWorld }, icon('planet')), h('button.icon', { 'aria-label': 'Saves', title: 'Saves', onclick: saves }, icon('save')), h('button.icon', { 'aria-label': 'Help and settings', title: 'Help and settings', onclick: help }, icon('help'))));
@@ -301,7 +301,7 @@ function build() {
   $('rail').append(...ui.rail);
 
   const panels = [['levers', 'Levers'], ['report', 'Report'], ['history', 'History'], ['log', 'Log']];
-  ui.tabs = panels.map(([k, n]) => h('button', { onclick: () => { panel = panel === k ? null : k; drawPanel(); } }, icon(k), n));
+  ui.tabs = panels.map(([k, n]) => h('button', { onclick: () => { panel = panel === k ? null : k; if (panel && innerWidth < 760) flyout(null); drawPanel(); } }, icon(k), n));
   ui.panelKeys = panels.map((p) => p[0]);
   $('tabs').append(...ui.tabs);
 
@@ -349,14 +349,16 @@ function choose(i) {
   const t = cat.tools[i];
   canvas.classList.toggle('aim', i !== 0);
   if (!t.brush) view.set_brush(0, 0, 0);
-  ui.rail.forEach((b, k) => b.setAttribute('aria-pressed', TOOL_GROUPS[k][0] === (i ? t.group : 'look')));
-  if (i === 0) flyout(null);
+  flyout(i === 0 ? null : group);
 }
 function flyout(g) {
   group = g;
   const box = $('flyout');
   box.hidden = !g;
-  ui.rail.forEach((b, k) => b.setAttribute('aria-expanded', TOOL_GROUPS[k][0] === g));
+  ui.rail.forEach((b, k) => {
+    b.setAttribute('aria-expanded', TOOL_GROUPS[k][0] === g);
+    b.setAttribute('aria-pressed', !g && TOOL_GROUPS[k][0] === (tool ? cat.tools[tool].group : 'look'));
+  });
   if (!g) return;
   $('place').hidden = true;
   const list = cat.tools.map((t, i) => {
@@ -364,7 +366,7 @@ function flyout(g) {
     const b = h('button.tool', { 'aria-pressed': i === tool, title: t.help, onclick: () => {
       if (t.global) { send({ t: 'apply', tool: i, lon: 0, lat: 0, radius, arg: 0 }); return; }
       choose(tool === i ? 0 : i);
-      if (tool) flyout(g);
+      flyout(g);
     } }, h('b', t.label), h('span.cost', short(t.cost)), h('small', t.help));
     b.dataset.cost = t.cost;
     return b;
@@ -446,6 +448,7 @@ function drawPanel(keepScroll = false) {
   const box = $('drawer');
   ui.tabs.forEach((b, i) => b.setAttribute('aria-pressed', ui.panelKeys[i] === panel));
   box.hidden = !panel || !stats;
+  document.body.classList.toggle('open', !box.hidden);
   if (box.hidden) return;
   const top = keepScroll ? box.scrollTop : 0;
   if (panel === 'levers') { box.replaceChildren(ui.levers.root); ui.levers.update(stats); }

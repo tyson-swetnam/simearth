@@ -442,7 +442,7 @@ fn line_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let ca = k.vp * vec4f(pa.p + pa.n * lift, 1.0); let cb = k.vp * vec4f(pb.p + pb.n * lift, 1.0);
     var out = L(vec4f(2.0, 2.0, 2.0, 1.0), 0.0, 0.0, 0.0);
     let life = min(a.w, b.w);
-    let behind = min(dot(pa.n, k.eye.xyz - pa.p), dot(pb.n, k.eye.xyz - pb.p)) < 0.0;
+    let behind = min(dot(pa.n, normalize(k.eye.xyz - pa.p)), dot(pb.n, normalize(k.eye.xyz - pb.p))) < 0.13 * k.proj.w;
     if (life <= 0.0 || abs(xa - xb) > 2.0 || distance(pa.p, pb.p) > 0.4 || pa.clip < 0.0 || pb.clip < 0.0 || behind || ca.w <= 0.0 || cb.w <= 0.0) { return out; }
     let sa = ca.xy / ca.w * k.screen.xy; let sb = cb.xy / cb.w * k.screen.xy;
     var dir = sb - sa;
@@ -460,5 +460,5 @@ fn line_vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
 }
 @fragment
 fn line_fs(v: L) -> @location(0) vec4f {
-    return vec4f(mix(vec3f(0.80, 0.93, 1.0), vec3f(1.0, 0.98, 0.88), v.a), min(v.a * 1.3, 0.95) * (1.0 - v.side * v.side * 0.35));
+    return vec4f(mix(vec3f(0.80, 0.93, 1.0), vec3f(1.0, 0.98, 0.88), v.a), min(v.a * 1.1, 0.62) * (1.0 - v.side * v.side * 0.35));
 }

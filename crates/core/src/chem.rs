@@ -31,6 +31,8 @@ const F_LOCB: f64 = 4.5e18;
 const F_PHOS: f64 = 4.35e16;
 const F_PYR: f64 = 0.53e18;
 const F_GYP: f64 = 1.0e18;
+/// Stoichiometric solubility product of gypsum in sea water, (mol/kg)²; today's ocean sits near a fifth of it.
+const GYPSUM_KSP: f64 = 1.4e-3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
@@ -289,6 +291,8 @@ pub fn step(w: &mut World, dt: f32) {
         let ppm = mol / MOL_PER_BAR * 1e6;
         ((ppm - 50.0) / (ppm + 200.0)).max(0.0)
     };
+    // Ocean mass relative to today's.
+    let size = kg / 1.37e21;
     let mut left = dt as f64;
     let mut sum = [0f64; 8];
     let mut guard = 0;
@@ -339,11 +343,7 @@ pub fn step(w: &mut World, dt: f32) {
         // reduction gives it back. This keeps ALK = 2Ca - 2SO4 + const, charge balance.
         let volc_s = 0.15e18 * volc;
         let acid_s = pyrw + volc_s - pyrb;
-        // Reverse weathering: clays that form in alkaline mud take alkalinity and hand back CO₂.
-        let clay = if wet { 6.0e18 * (ph - 8.4).clamp(0.0, 3.0) } else { 0.0 };
-        // Sea water circulating through hot ridges swaps its magnesium for the basalt's calcium.
-        let ridge = 4.0e18 * volc * (1.0 - c.ca / CA_NOW).max(0.0);
-        let d_alk = 2.0 * (silw + carbw - carb_b - acid_s - clay);
+        let d_alk = 2.0 * (silw + carbw - carb_b - acid_s);
         let d_c = degas + org_degas + carbw + oxidw - carb_b - mocb - locb;
         let mut h = left
             .min(lim(c.alk, d_alk, 2e17))
@@ -361,8 +361,14 @@ pub fn step(w: &mut World, dt: f32) {
         atm += (degas + org_degas + oxidw - locb) * h;
         if wet {
             c.dic += (carbw - carb_b - mocb) * h;
-            c.alk = (c.alk + 2.0 * (silw + carbw - carb_b - acid_s - clay) * h).max(1e15);
-            c.ca = (c.ca + (silw + carbw - carb_b + ridge + (gypw - gypb)) * h).max(1e16);
+            c.alk = (c.alk + 2.0 * (silw + carbw - carb_b - acid_s) * h).max(1e15);
+            // Reverse weathering: clays that form in alkaline mud take alkalinity and hand back CO₂.
+            c.alk /= 1.0 + 3.0 * (ph - 8.4).clamp(0.0, 3.0) * h;
+            c.ca = (c.ca + (silw + carbw - carb_b + (gypw - gypb)) * h).max(1e14);
+            // Sea water circulating through hot ridges trades magnesium and sodium for the
+            // basalt's calcium, or gives calcium up when the sea has too much.
+            let k = 0.29 * volc.max(0.05) * h;
+            c.ca = (c.ca + k * CA_NOW * size) / (1.0 + k);
         } else {
             atm += (carbw - mocb) * h;
         }
@@ -386,11 +392,23 @@ pub fn step(w: &mut World, dt: f32) {
         let p_out = F_PHOS * (0.41 * mocb / F_MOCB + 0.35 * p.min(4.0) + 0.14 * o.min(1.5)
             + 0.10 * locb / F_LOCB + 0.6 * (fe_ox / 1e19).min(2.0));
         c.po4 = (c.po4 + phosw * h) / (1.0 + p_out / c.po4.max(1e10) * h);
+        // Apatite drops out of water too rich in phosphate.
+        if wet {
+            c.po4 = c.po4.min(1.8e-5 * kg);
+        }
         let n_out = 4.3e18 * 2.0 * n * (0.5 + 0.5 * anox + 0.25) + mocb / 37.5;
         c.no3 = (c.no3 + nfixf * h) / (1.0 + n_out / c.no3.max(1e10) * h);
         c.so4 = (c.so4 + (pyrw + gypw + volc_s) * h) / (1.0 + (pyrb + gypb) / c.so4.max(1e10) * h);
         c.pyr += (pyrb - pyrw) * h;
         c.gyp += (gypb - gypw) * h;
+        // Brine past gypsum saturation drops the excess as an evaporite bed.
+        if wet && c.ca * c.so4 > GYPSUM_KSP * kg * kg {
+            let (sum, over) = (c.ca + c.so4, c.ca * c.so4 - GYPSUM_KSP * kg * kg);
+            let x = 2.0 * over / (sum + (sum * sum - 4.0 * over).max(0.0).sqrt());
+            c.ca -= x;
+            c.so4 -= x;
+            c.gyp += x;
+        }
         c.ph = ph;
         c.omega = omega;
         c.anoxia = anox;
@@ -423,7 +441,7 @@ pub fn step(w: &mut World, dt: f32) {
     let make = if w.guilds & 1 != 0 { w.stats.micro.max(0.05) * w.p[P::Co2Release] } else { 0.0 };
     let gas = make * (if algae { 0.0016 } else { 0.0022 } * anoxic + 2.4e-6);
     w.air.ch4 += (gas - w.air.ch4) * 0.1;
-    w.air.dust *= if dt > 0.01 { 0.72 } else if dt > 5e-6 { 0.55 } else { 0.80 };
+    w.air.dust *= if dt > 0.01 { 0.40 } else if dt > 5e-6 { 0.55 } else { 0.80 };
     lithify(w, dt);
 }
 

@@ -1,4 +1,4 @@
-//! How far a world drifts from its opening climate: `drift <preset> <ticks> <every>`.
+//! How far a world drifts from its opening climate: `drift <preset> <ticks> <every> [seed]`.
 use tellurion_core::{scenario, world::World};
 
 fn line(w: &World) {
@@ -10,7 +10,7 @@ fn line(w: &World) {
 }
 fn main() {
     let a: Vec<usize> = std::env::args().skip(1).filter_map(|x| x.parse().ok()).collect();
-    let mut w = scenario::create(a[0] as u8, 7, 256);
+    let mut w = scenario::create(a[0] as u8, *a.get(3).unwrap_or(&7) as u64, 256);
     line(&w);
     for t in 1..=a[1] {
         w.tick();

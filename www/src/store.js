@@ -209,12 +209,13 @@ export class Store {
     await this.flush();
     const world = this.world;
     const data = await squeeze(bytes, CompressionStream, 'deflate-raw');
+    const size = data.length; // the buffer is handed over to the database below
     const id = uid();
     const summary = JSON.stringify({ name: s.name, preset: s.preset, phase: s.phase, temp: s.temp, people: s.people, tech: s.tech, flora: s.flora, land: s.land, width: s.width });
     await this.#do(async () => {
       await this.#db.registerFileBuffer('save.bin', data);
       try {
-        const st = [`INSERT INTO checkpoints SELECT ${[id, world, s.tick, s.year, kind, label].map(lit).join(',')}, now()::TIMESTAMP, ${lit(summary)}, ${data.length}, content FROM read_blob('save.bin')`];
+        const st = [`INSERT INTO checkpoints SELECT ${[id, world, s.tick, s.year, kind, label].map(lit).join(',')}, now()::TIMESTAMP, ${lit(summary)}, ${size}, content FROM read_blob('save.bin')`];
         if (kind === 'auto') {
           st.push(`DELETE FROM checkpoints WHERE kind = 'auto' AND world = ${lit(world)} AND id NOT IN (SELECT id FROM checkpoints WHERE kind = 'auto' AND world = ${lit(world)} ORDER BY created DESC, tick DESC LIMIT ${KEEP_AUTO})`);
         }

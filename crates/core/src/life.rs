@@ -387,6 +387,10 @@ fn fauna(w: &mut World, c: usize, repro: f32) {
         let step = (w.rng.f() + w.rng.f() + w.rng.f() - 1.5) * 0.13 * (w.dt / 0.25).sqrt().min(2.0);
         w.mass[c] = (w.mass[c] + step + 0.004).clamp(k.mass0 - 1.0, mass_ceiling(w, id, c));
     }
+    // A mind that plans needs a brain, and the brain a body of a few tens of kilograms.
+    if w.grade[c] == SAPIENT && id != MACHINES {
+        w.mass[c] = w.mass[c].max(1.45);
+    }
     if w.pop[c] > 0.3 && w.rng.chance((0.35 * repro * quick.sqrt()).min(0.9)) {
         invade(w, c, id, grade);
     }

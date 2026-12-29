@@ -16,7 +16,7 @@
   color: var(--ink);
   accent-color: var(--brass);
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #4a4f59 transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #101216; }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #planet { touch-action: none; cursor: grab; outline: none; }
@@ -47,6 +47,7 @@ button:disabled { opacity: .45; cursor: default; }
 input[type=range] { width: 100%; margin: 0; height: 20px; }
 
 #top, #rail, #view, #ribbon, #place, #flyout, #drawer, #tabs { position: fixed; }
+#place, #flyout { z-index: 2; }
 #rail, #place, #flyout, #drawer, #tabs, .pod { background: color-mix(in srgb, var(--panel) 94%, transparent); border-radius: 11px; }
 
 #top { top: 0; left: 0; right: 0; padding: var(--edge); display: flex; gap: 10px; align-items: flex-start; pointer-events: none; }
@@ -67,7 +68,7 @@ input[type=range] { width: 100%; margin: 0; height: 20px; }
 #rail button { display: grid; place-items: center; padding: 5px 0 4px; font-size: 11px; width: 40px; min-height: 46px; background: none; }
 #rail button:hover { background: var(--raised); }
 #rail button[aria-pressed=true], #rail button[aria-expanded=true] { background: var(--brass); color: var(--brass-ink); }
-#flyout { left: calc(var(--edge) + var(--rail) + 8px); top: 78px; width: 288px; padding: 12px; display: grid; gap: 8px; max-height: calc(100% - 210px); overflow: auto; }
+#flyout { left: calc(var(--edge) + var(--rail) + 8px); top: 78px; width: 288px; padding: 12px; display: grid; gap: 8px; max-height: calc(100% - 350px); min-height: 200px; overflow: auto; }
 .tool { display: grid; grid-template-columns: 1fr auto; text-align: left; gap: 0 8px; padding: 8px 10px; }
 .tool small { grid-column: 1 / -1; }
 .tool b { font-weight: 600; }
@@ -76,12 +77,13 @@ input[type=range] { width: 100%; margin: 0; height: 20px; }
 .tool .cost { font-variant-numeric: tabular-nums; }
 .field { display: grid; gap: 4px; }
 
-#place { left: calc(var(--edge) + var(--rail) + 8px); top: 78px; width: 288px; padding: 12px 14px; max-height: calc(100% - 210px); overflow: auto; }
+#place { left: calc(var(--edge) + var(--rail) + 8px); top: 78px; width: 288px; padding: 12px 14px; max-height: calc(100% - 350px); min-height: 200px; overflow: auto; }
 #place header { display: flex; justify-content: space-between; align-items: start; gap: 8px; margin-bottom: 6px; }
 #place section + section { margin-top: 12px; }
 
 #view { left: var(--edge); bottom: 62px; display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; right: 76px; pointer-events: none; }
 #view > * { pointer-events: auto; }
+body.open #view { right: calc(var(--edge) + var(--rail) + 400px); }
 .legend-pod { display: grid; padding: 10px 12px; width: 288px; gap: 7px; }
 .legend-pod select { width: 100%; }
 .ramp { height: 9px; border-radius: 5px; }
@@ -199,6 +201,7 @@ kbd { font: 12px ui-monospace, monospace; background: var(--raised); border-radi
   .world { min-width: 0; padding: 4px 10px; }
   .world input { width: 120px; font-size: 16px; }
   .world small { display: none; }
+  .clock { order: 5; }
   .pod { min-height: 44px; padding: 4px; }
   .flux { padding: 0 8px; min-width: 0; }
   #rail, #tabs { top: 122px; }
@@ -206,7 +209,7 @@ kbd { font: 12px ui-monospace, monospace; background: var(--raised); border-radi
   #drawer { left: 0; right: 0; bottom: 0; top: 42%; width: auto; border-radius: 14px 14px 0 0; z-index: 3; background: var(--panel); }
   .legend-pod { width: 190px; }
   .classes { display: none; }
-  #view { right: 8px; }
+  #view, body.open #view { right: 8px; }
   .worlds { grid-template-columns: repeat(2, 1fr); }
   .card p.aim { display: none; }
   dialog { padding: 16px; }

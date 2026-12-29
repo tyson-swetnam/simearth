@@ -118,7 +118,9 @@ pub fn sunlight(w: &mut World) {
     let p2 = |x: f32| 0.5 * (3.0 * x * x - 1.0);
     // Petalworld's star follows its lever alone.
     let star = if w.preset == crate::petal::PRESET { 1.0 } else { star(w.year) };
-    let s0 = 1361.0 * star * w.p[P::Solar] * (-w.air.dust).exp();
+    // Dust settles within years, so averaged over a geological step it can only dim the sun a little.
+    let veil = if w.dt > 0.01 { w.air.dust.min(0.25) } else { w.air.dust };
+    let s0 = 1361.0 * star * w.p[P::Solar] * (-veil).exp();
     let tilt = p2(w.tilt().to_radians().cos());
     for j in 0..w.grid.h {
         w.insol[j] = 0.25 * s0 * (1.0 - 0.625 * tilt * p2(w.grid.lat[j].sin()));

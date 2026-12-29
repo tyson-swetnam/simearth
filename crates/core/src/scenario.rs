@@ -208,6 +208,9 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
             w.water = 9.0;
             w.permafrost = 40.0;
             w.day_len = 31.0;
+            // A desert buries little shale, so little rots to spend the oxygen.
+            w.chem.corg = 1.5e20;
+            w.chem.pyr = 2.0e19;
             w.moons = vec![Moon::new("Khamsin", 0.3, 38.0, 12.0)];
         }
         5 => {
