@@ -124,6 +124,57 @@ export const STINGS = {
   'fast-rail': { d: 6, duck: 0.45, wet: 0.5, make(k) {
     k.noise({ d: 2.6, f: 300, via: [[0.55, 2600], [1, 380]], q: 0.9, curve: [[0, 0], [0.55, 1], [1, 0]], v: 0.05, r: 0.3 });
     k.play('glass', 'D5/.25 E5/.25 F#5/.25 A5/.25 | B5/2', { at: 1.2, bpm: 96, v: 0.55 }); k.play('warm', 'G3+D4/1 D3+A3/3', { at: 1.2, bpm: 96, v: 0.5 }); } },
+  quantum: { d: 9, duck: 0.35, wet: 0.7, make(k) {
+    // Every note at once, until it is asked; then one.
+    k.grains(0, 3.6, 60, (at) => k.note('glass', [62, 64, 66, 69, 71, 74, 76, 78, 81][(k.any(0, 9)) | 0] + 12, at, 0.12, k.any(0.04, 0.2)), 0.7);
+    for (const [f, p] of [[293, -0.8], [297, 0.8], [440, -0.5], [446, 0.5]]) k.tone({ d: 3.6, f, a: 1.2, r: 0.04, v: 0.03, pan: p });
+    k.note('bell', 86, 4.1, 3, 0.55); k.play('celesta', 'D5/1 A5/1 B5/1 F#5/1 | E5/3', { at: 4.7, bpm: 104, v: 0.55 }); k.play('warm', 'D3+A3+E4/7', { at: 4.1, bpm: 104, v: 0.45 }); } },
+  'ring-gather': { d: 10, duck: 0.3, wet: 0.6, make(k) {
+    // Engines from all sides, and a radio pip from each as it takes its place.
+    for (let i = 0; i < 9; i++) { const p = i % 2 ? 0.9 : -0.9; k.noise({ at: i * 0.7, d: 1.5, f: 260, via: [[0.6, 900], [1, 420]], q: 1, a: 0.8, r: 0.4, v: 0.05, pan: p * (1 - i / 10) }); k.tone({ at: i * 0.7 + 1.5, d: 0.08, f: 587 * [1, 1.5, 1.68, 1.26, 1.12][i % 5], a: 0.004, r: 0.12, v: 0.06, pan: p * (1 - i / 10) }); }
+    k.play('strings', 'D3+A3/4 | G3+D4/4 | A3+E4/3', { at: 0.4, bpm: 84, v: 0.45 }); k.play('horn', './2 D4/1 A4/1 | B4/1 F#4/1 E4/2 | E4/3', { at: 0.4, bpm: 84, v: 0.55 }); } },
+  'ring-closed': { d: 13, duck: 0.15, wet: 0.65, make(k) {
+    k.note('metal', 45, 0, 0.6, 0.6); thump(k, 0.05, 50, 0.4, 0.5); k.tone({ d: 2.2, f: 73, to: 110, type: 'sawtooth', low: 420, a: 1.6, r: 0.3, v: 0.1 });
+    // The tune goes round from one ear to the other and back to where it began.
+    'D4 A4 B4 F#4 E4 D4'.split(' ').forEach((n, i) => k.play('horn', `${n}/2`, { at: 1.4 + i * 0.62, bpm: 97, v: 0.6 }));
+    k.play('strings', 'D3+A3+F#4/4 | G3+B3+D4/2 A3+C#4+E4/2 | D3+A3+D4+F#4/5', { at: 1.4, bpm: 84, v: 0.6 }); k.play('choir', './8 | A4/1 B4/1 D5/4', { at: 1.4, bpm: 84, v: 0.5 }); k.grains(6.5, 3, 24, (at) => k.note('celesta', k.any(80, 100) | 0, at, 0.2, k.any(0.05, 0.2))); } },
+  'ring-garden': { d: 11, duck: 0.35, wet: 0.55, make(k) {
+    k.noise({ d: 3, f: 300, to: 2400, type: 'lowpass', a: 2, r: 1.2, v: 0.12 });
+    k.grains(2.4, 5, 90, (at) => k.noise({ at, d: 0.008, f: k.any(2200, 6000), q: 2, a: 0.001, r: 0.03, v: k.any(0.01, 0.05), pan: k.any(-0.9, 0.9) }));
+    k.play('flute', 'D5/1 F#5/1 A5/2 | B5/1 A5/1 F#5/2 | E5/3', { at: 2.6, bpm: 88, v: 0.55 }); k.play('harp', 'D3/.5 A3/.5 D4/.5 F#4/.5 A4/.5 F#4/.5 D4/.5 A3/.5 | G3/.5 B3/.5 D4/.5 G4/.5 B4/.5 G4/.5 D4/.5 B3/.5 | D3+A3+F#4/3', { at: 2.6, bpm: 88, v: 0.5 });
+    for (const at of [4.6, 6.9, 7.2]) k.tone({ at, d: 0.16, f: 2600, via: [[0.5, 3500], [1, 2900]], a: 0.02, r: 0.05, v: 0.03, pan: 0.6 }); } },
+  'ring-crown': { d: 12, duck: 0.2, wet: 0.65, make(k) {
+    k.play('lowbrass', 'D3+A3/2 G3+B3/2 | A3+E4/2 D3+F#4/4', { at: 0.2, bpm: 88, v: 0.6 }); k.play('strings', 'D4/1 A4/1 B4/1 F#5/1 | E5/1 A5/1 D6/4', { at: 0.2, bpm: 88, v: 0.6 }); k.play('aah', './4 | A3+C#4+E4/2 D4+F#4+A4/4', { at: 0.2, bpm: 88, v: 0.5 });
+    [0, 1.36, 2.73, 4.1].forEach((x) => k.note('deepdrum', 38, x + 0.2, 1, 0.6)); k.grains(4, 4, 20, (at) => k.note('bell', [74, 78, 81, 86, 90][k.any(0, 5) | 0], at, 1, k.any(0.05, 0.2))); } },
+  'moon-ring': { d: 10, duck: 0.35, wet: 0.8, make(k) {
+    k.play('glass', 'D5/1 A5/1 B5/1 F#5/1 | E5/1 D5/3', { at: 0.4, bpm: 72, v: 0.55 }); k.play('voice', './2 D4/2 | A4/1 F#4/3', { at: 0.4, bpm: 72, v: 0.4 }); k.play('warm', 'D3+A3/4 | G3+B3/1 D3+A3/4', { at: 0.4, bpm: 72, v: 0.45 }); k.note('bell', 74, 0, 3, 0.3); } },
+  'ring-dark': { d: 12, duck: 0, minor: true, wet: 0.9, make(k) {
+    // Lamps going out, one street at a time.
+    [74, 69, 71, 66, 64, 62].forEach((n, i) => { k.note('celesta', n, 0.4 + i * 1.15 + i * i * 0.05, 0.6, 0.5 - i * 0.07); k.noise({ at: 0.9 + i * 1.15 + i * i * 0.05, d: 0.01, f: 1800, q: 2, a: 0.001, r: 0.03, v: 0.1 }); });
+    k.tone({ d: 8.5, f: 110, to: 48, a: 0.6, r: 1.5, v: 0.09, type: 'triangle' }); wind(k, 3, 8, 0.05); } },
+  'ring-rubble': { d: 11, duck: 0.1, minor: true, wet: 0.9, make(k) {
+    k.grains(0, 9, 110, (at) => k.note('glass', k.any(78, 108), at, 0.08, k.any(0.02, 0.14)), 0.9); for (const at of [0.2, 1.3, 2.9]) k.note('metal', 38 + at * 2, at, 0.9, 0.35);
+    k.play('voice', 'D4/2 A4/2 | F4/2 E4/4', { at: 2, bpm: 58, v: 0.5 }); k.play('hum', 'D3+A3/8', { at: 2, bpm: 58, v: 0.4 }); } },
+  'ring-fall': { d: 18, duck: 0, minor: true, wet: 0.6, make(k) {
+    // It lets go; it burns; and it lands, all the way along.
+    for (const [f, t2] of [[180, 40], [260, 52], [95, 30]]) k.tone({ d: 4.5, f, to: t2, type: 'sawtooth', low: 700, a: 0.3, r: 0.5, v: 0.12 });
+    k.note('metal', 33, 0, 1.5, 0.8); k.note('metal', 40, 0.7, 1, 0.6); k.noise({ at: 1, d: 5, f: 300, to: 3800, q: 0.7, a: 4, r: 0.4, v: 0.16 });
+    for (let i = 0; i < 13; i++) { const at = 4.6 + i * 0.72 + k.any(-0.2, 0.2); const p = -0.95 + (i * 0.6) % 1.9; k.noise({ at, d: 0.5, f: k.any(120, 240), to: 40, type: 'lowpass', a: 0.004, r: 1.6, v: 0.32, pan: p }); k.tone({ at, d: 0.4, f: 62, to: 26, a: 0.004, r: 0.9, v: 0.24 }); }
+    k.play('choir', 'D4+F4/4 | C4+E4/4 | Bb3+D4/4 | A3+C#4/6', { at: 2, bpm: 62, v: 0.6 }); k.play('lowbrass', 'D2+A2/4 | C2+G2/4 | Bb1+F2/4 | A1+E2/6', { at: 2, bpm: 62, v: 0.6 }); } },
+  'sun-begin': { d: 12, duck: 0.2, wet: 0.7, make(k) {
+    k.tone({ d: 8, f: 37, to: 55, type: 'sawtooth', low: 240, a: 4, r: 1.5, v: 0.16 }); for (let i = 0; i < 8; i++) k.note('deepdrum', 35, 0.5 + i * 0.95, 0.8, 0.3 + i * 0.05);
+    k.play('horn', 'B3/1 F#4/1 G4/1 D4/1 | C#4/2 F#4/4', { at: 1.4, bpm: 63, v: 0.7 }); k.play('strings', 'B2+F#3/4 | G2+D3/2 F#2+C#3+A#3/4', { at: 1.4, bpm: 63, v: 0.55 }); } },
+  'sun-giants': { d: 13, duck: 0.15, minor: true, wet: 0.75, make(k) {
+    // Two old lights go out.
+    k.play('glass', 'F#6/3 D6/3', { at: 0.3, bpm: 60, v: 0.5 }); k.noise({ at: 2, d: 6, f: 60, to: 210, type: 'lowpass', a: 3, r: 2, v: 0.3 }); for (const at of [2.2, 4.4, 6.3]) k.note('iron', 38, at, 2.5, 0.6);
+    k.play('choir', 'B3+D4/3 | A3+C#4/3 | G3+B3/3 | F#3+A#3+C#4/4', { at: 2.2, bpm: 72, v: 0.6 }); k.play('lowbrass', 'B2/3 | A2/3 | G2/3 | F#2/4', { at: 2.2, bpm: 72, v: 0.6 }); } },
+  'sun-ring': { d: 24, duck: 0, wet: 0.7, make(k) {
+    // The last piece slides in. Silence. Then the tune that has never finished finishes.
+    k.tone({ d: 2.6, f: 55, to: 220, type: 'sawtooth', low: 900, a: 2.2, r: 0.05, v: 0.12 }); k.noise({ d: 2.6, f: 200, to: 5200, q: 0.8, a: 2.4, r: 0.05, v: 0.12 }); k.note('metal', 50, 2.65, 1.6, 0.8); thump(k, 2.65, 44, 0.6, 0.7);
+    k.play('voice', 'D4/1 A4/1 B4/1 F#4/1 | E4/2', { at: 5, bpm: 72, v: 0.6 });
+    const o = { at: 10.2, bpm: 72 };
+    k.play('strings', 'D5/1 A5/1 B5/1 F#5/1 | E5/2 A5/2 | D6/6', { ...o, v: 0.75 }); k.play('aah', 'D4+F#4+A4/4 | G4+B4/2 A4+C#5+E5/2 | D4+F#4+A4+D5/6', { ...o, v: 0.6 }); k.play('lowbrass', 'D3+A3/4 | G2+D3/2 A2+E3/2 | D2+A2+D3/6', { ...o, v: 0.7 }); k.play('horn', 'D4/1 A4/1 B4/1 F#4/1 | E4/2 C#4/2 | D4/6', { ...o, v: 0.65 });
+    [0, 4, 6, 8, 9, 10].forEach((b) => k.note('deepdrum', 38, 10.2 + (b * 60) / 72, 1.2, 0.65)); k.grains(16.8, 5, 46, (at) => k.note('bell', [74, 78, 81, 86, 90, 93][k.any(0, 6) | 0], at, 1.4, k.any(0.05, 0.22)), 1.3); } },
   heirs: { d: 14, duck: 0.15, wet: 0.6, make(k) {
     // The caretakers' music box finds the tune its makers used to sing, and the rest of the band is still in there.
     k.play('musicbox', 'D5/1 A5/1 B5/1 F#5/1 | E5/3', { bpm: 72, v: 0.7 }); k.tone({ at: 0.2, d: 9, f: 60, type: 'triangle', a: 1.5, r: 1.5, v: 0.05, wob: [2.2, 30] });

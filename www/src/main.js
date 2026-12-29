@@ -8,7 +8,8 @@ import { h, icon, short, pct, people, date, step, clock } from './dom.js';
 import { Store } from './store.js';
 import { Pins } from './pins.js';
 import { Wild } from './wild.js';
-import { Sky } from './space.js';
+import { FALL, Sky } from './space.js';
+import { SunView } from './sunview.js';
 import { levers, reports, history, log } from './panels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -40,6 +41,7 @@ let playing = false;
 const atlas = new Atlas();
 const wild = new Wild();
 const sky = new Sky();
+let sun = null; // the view of the ring round the sun, once there is one
 const pins = new Pins($('pins'), (lon, lat) => { go(lon, lat); choose(0); look(lon, lat); }, (e) => wheel(e));
 let hush = 0; // when the arks have gone and time may run again
 let grabbed = null; // first end of a relocation
@@ -94,6 +96,7 @@ const on = {
     } finally {
       send({ t: 'ack' });
     }
+    const rings = stats?.hoops;
     stats = m.stats;
     if (m.towns) atlas.set(m.towns);
     if (m.wild) wild.set(m.wild);
@@ -118,9 +121,12 @@ const on = {
     for (const e of m.events) {
       store.event(e, stats.phase);
       const where = Number.isFinite(e.lon) ? [e.lon, e.lat] : null;
-      if (e.level >= 3) toast(e.text, 'big', 9000, face(e), where);
+      const far = e.cue.startsWith('civ.sun-') ? () => sun.show(true) : null;
+      if (e.level >= 3 || far) toast(e.text, 'big', 9000, face(e), where, far);
       else if (e.kind !== 0 && e.level === 2) toast(e.text, '', 6000, face(e), where);
       if (e.cue === 'civ.departure') departure();
+      if (e.cue === 'civ.ring-fall') ringfall(rings?.[0]);
+      if (e.cue === 'civ.sun-ring') { still(26000); setTimeout(() => sun.show(true, true), 2500); }
       if (Number.isFinite(e.lon) && e.level >= 2) pings.push({ lon: e.lon, lat: e.lat, at: performance.now(), hue: ['#ff9b5e', '#8fd694', '#ffd76e', '#cfe6ff'][e.kind] });
     }
     sound.events(m.events, (e) => side(e.lon, e.lat));
@@ -160,8 +166,20 @@ const face = (e) => (e.cue === 'life.dawn' && e.clade ? `clade.${e.clade}.clever
 function departure() {
   sky.leave(performance.now());
   view.fly_to(view.center()[0], 12, 0.85);
-  hush = performance.now() + 20000;
+  still(20000);
+}
+/** Hold time for so long, so that something can be watched. */
+function still(ms) {
+  hush = performance.now() + ms;
   send({ t: 'rate', rate: 0 });
+}
+function ringfall(was) {
+  if (!was) return;
+  const [done, clade, nation] = was;
+  sun.show(false);
+  sky.fall(performance.now(), { done, clade, nation });
+  view.fly_to(view.center()[0], 14, 0.8);
+  still(FALL + 1500);
 }
 /** Arks or a ring: the choice of what to build at the last age. */
 function wishes(label) {
@@ -171,11 +189,11 @@ function wishes(label) {
   s.classList.add('wish');
   return s;
 }
-function toast(text, cls = '', ms = cls === 'big' ? 7000 : 4500, cue = null, where = null) {
+function toast(text, cls = '', ms = cls === 'big' ? 7000 : 4500, cue = null, where = null, act = null) {
   const box = $('toasts');
   if ([...box.children].some((c) => c.textContent === text)) return;
-  const t = where
-    ? h('button', { className: `toast ${cls} goes`, title: 'Go there', onclick: () => { go(...where); choose(0); look(...where); t.remove(); } }, art(cue), h('span', text), icon('look'))
+  const t = where || act
+    ? h('button', { className: `toast ${cls} goes`, title: 'Go there', onclick: () => { if (act) act(); else { go(...where); choose(0); look(...where); } t.remove(); } }, art(cue), h('span', text), icon('look'))
     : h('div', { className: `toast ${cls}` }, art(cue), h('span', text));
   box.append(t);
   while (box.children.length > 3) box.firstChild.remove();
@@ -357,6 +375,8 @@ function build() {
   ui.income = h('small');
   ui.goal = h('small');
   ui.goalBar = h('div');
+  sun = new SunView(cat, () => stats, () => ui.dirty = true);
+  ui.sun = h('button.chip.sunward', { hidden: true, onclick: () => sun.show(true) }, 'Ring round the sun');
   ui.wish = wishes('What peoples of the last age should build');
   $('top').append(
     h('div.pod.world', ui.name, h('div', ui.date, ui.phase)),
@@ -386,7 +406,7 @@ function build() {
   flow.setAttribute('aria-label', 'Flow lines');
   $('view').append(
     h('div.pod.legend-pod', ui.layer, ui.legend),
-    h('div.pod', { style: { 'flex-wrap': 'wrap' } }, ui.projection, flow, toggle('graticule', 'Meridians'), toggle('clouds', 'Clouds'), toggle('night', 'Night'), toggle('turning', 'Turning'), toggle('wild', 'Rivers and fires'), toggle('towns', 'Towns'), toggle('labels', 'Names'), toggle('pinLife', 'Species pins'), toggle('pinFolk', 'People pins')),
+    h('div.pod', { style: { 'flex-wrap': 'wrap' } }, ui.projection, flow, toggle('graticule', 'Meridians'), toggle('clouds', 'Clouds'), toggle('night', 'Night'), toggle('turning', 'Turning'), toggle('wild', 'Rivers and fires'), toggle('towns', 'Towns'), toggle('labels', 'Names'), toggle('pinLife', 'Species pins'), toggle('pinFolk', 'People pins'), ui.sun),
     h('div.pod', h('button.icon', { 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, icon('minus')), h('button.icon', { 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, icon('plus')), h('button.icon', { 'aria-label': 'Tilt', title: 'Tilt', onclick: () => view.tilt(view.tilt_now() > 0.9 ? -2 : 0.35) }, icon('tilt'))));
   ui.stripes = h('canvas');
   ui.span = h('div');
@@ -554,10 +574,13 @@ setInterval(() => {
   ui.phase.textContent = `${cat.phases[stats.phase]} age, ${step(stats.dt)} a step`;
   ui.flux.textContent = short(Math.floor(stats.flux));
   ui.income.textContent = `+${short(stats.income, 2)}`;
-  ui.goal.textContent = stats.won ? `Done: ${stats.goal}` : stats.goal;
+  ui.goal.textContent = stats.standing >= 2 ? 'Type II: a stellar civilization' : stats.won ? `Done: ${stats.goal}` : stats.goal;
   ui.goalBar.style.width = `${Math.min(1, stats.won ? 1 : stats.done) * 100}%`;
   // From the Current age on, a world can be told what to build when it is able to.
-  ui.wish.hidden = !(stats.tech >= 7 && !stats.departed);
+  ui.wish.hidden = !(stats.tech >= 7 && stats.polities.length);
+  // What a people cannot imagine it cannot be asked for. Sparks widen that.
+  [...ui.wish.options].forEach((o, i) => { const short = cat.asks[i] - stats.reach; o.disabled = short > 0; o.textContent = (i ? cat.builds[i] : 'Let them choose') + (short > 0 ? ` (${short} more ${short > 1 ? 'sparks' : 'spark'})` : ''); });
+  ui.sun.hidden = !(stats.hoops[2][0] > 0);
   if (document.activeElement !== ui.wish) ui.wish.value = stats.wish;
   drawCosts();
   ribbon();
@@ -776,6 +799,7 @@ function frame(now) {
   // Tests on a software renderer ask for fewer frames.
   if (import.meta.env.DEV && window.calm && now - drawn < window.calm) return;
   drawn = now;
+  if (sun?.open) { sun.draw(now, ratio); if (hush && now > hush) { hush = 0; if (playing) send({ t: 'rate', rate: SPEEDS[speed][1] }); } return; }
   const t = cat.tools[tool];
   const w = t.brush && pointer ? view.pick(...pointer) : null;
   view.set_brush(w?.[0] ?? 0, w?.[1] ?? 0, w ? radius : 0);
@@ -806,7 +830,7 @@ const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `No
   view.set_projection(prefs.projection);
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV) window.game = { cat, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get ui() { return ui; } };
+  if (import.meta.env.DEV) window.game = { cat, sun, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get ui() { return ui; } };
   newWorld();
   opened.then(() => { if (store.mode === 'memory' || store.mode === 'none') toast(store.note, '', 9000); });
 })();

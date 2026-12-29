@@ -105,7 +105,10 @@ export class Sound {
     if (this.preview !== null) return { world, home, age: null, sea: false };
     const people = s.nations > 0;
     const age = people ? themes.get(`civ.age.${Math.min(8, Math.max(1, Math.floor(s.tech)))}`) : world === 0 ? themes.get(`phase.${Math.min(3, s.phase)}`) : null;
-    return { world, home, age, sea: people && s.civSea };
+    // Rings have music of their own, and the one round the sun most of all.
+    const [ring, , sun] = (s.hoops ?? []).map(([done, , , ruin]) => (ruin ? 0 : done));
+    const lofty = !people ? null : sun >= 1 ? 'ring.sun' : sun > 0 ? 'ring.harvest' : ring >= 1 ? 'ring.folk' : null;
+    return { world, home, age: lofty ? themes.get(lofty) : age, sea: people && s.civSea, atOnce: lofty === 'ring.sun' };
   }
   #choose() {
     const r = this.#repertoire();
@@ -122,7 +125,7 @@ export class Sound {
     }
     if (r.age !== this.age) { this.age = r.age; this.turned = r.age ? now : 0; }
     // A new age waits for its fanfare to finish and for the piece now playing to have had its say.
-    if (this.turned && now > this.turned + 5 && (!sounding || now > this.began + SETTLED)) {
+    if (this.turned && now > this.turned + (r.atOnce ? 20 : 5) && (!sounding || r.atOnce || now > this.began + SETTLED)) {
       this.turned = 0;
       if (this.playing !== r.age) this.#start(r.age, sounding ? old.bar(now + 0.2) : now + 0.15, r.sea);
       return;
