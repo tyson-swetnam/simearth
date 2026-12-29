@@ -747,9 +747,9 @@ fn progress(w: &mut World) {
     }
 }
 /// Steps that change what a people looks like from above: the first town, wheels, roads, cities, and the way off the planet.
-const STRIDES: [(f32, &str); 11] = [
+const STRIDES: [(f32, &str); 13] = [
     (2.3, "civ.town"), (2.65, "civ.wheel"), (2.9, "civ.trade"), (3.15, "civ.roads"), (3.85, "civ.city"), (5.25, "civ.rails"),
-    (5.75, "civ.airships"), (6.2, "civ.liftoff"), (6.45, "civ.containers"), (7.15, "civ.fast-rail"), (7.6, "civ.moonbase"),
+    (5.4, "civ.harvesters"), (5.75, "civ.airships"), (6.2, "civ.liftoff"), (6.45, "civ.containers"), (6.75, "civ.megalopolis"), (7.15, "civ.fast-rail"), (7.6, "civ.moonbase"),
 ];
 fn stride(w: &mut World, k: usize, voice: Voice, cue: &'static str) {
     let what = match (cue, voice) {
@@ -769,6 +769,11 @@ fn stride(w: &mut World, k: usize, voice: Voice, cue: &'static str) {
         ("civ.rails", _) => "have laid iron rails. A town's whole harvest can be in the next town by morning.",
         ("civ.airships", Voice::Sea) => "have filled great bladders with vent gas and are hauling freight above the waves.",
         ("civ.airships", _) => "have launched airships. Freight now crosses mountains without climbing them.",
+        ("civ.harvesters", Voice::Sea) => "are cropping their kelp with engines. One of them does the work of a whole reef.",
+        ("civ.harvesters", Voice::Green) => "have grown tillers that crawl by themselves. The country is turning into squares.",
+        ("civ.harvesters", _) => "have built engines that plough and reap. The country is turning into squares, and the farmhands are leaving for the cities.",
+        ("civ.megalopolis", Voice::Sea) => "can no longer say where one town's lamps end and the next begin. The whole shelf is lit.",
+        ("civ.megalopolis", _) => "can no longer say where one city ends and the next begins. From orbit it is a single light.",
         ("civ.containers", _) => "have put everything they make into boxes of one size, and built ships to carry ten thousand at a time.",
         ("civ.fast-rail", Voice::Sea) => "have emptied tubes of water and are sending trains through them faster than sound carries in air.",
         ("civ.fast-rail", _) => "have trains that ride on nothing, and cross a country between two meals.",

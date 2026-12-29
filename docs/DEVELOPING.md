@@ -74,7 +74,9 @@ Every rate must therefore be **per year, multiplied by `dt`** (which is in milli
 
 ### `crates/web`: the bridge
 
-`sim.rs` packs textures and JSON for the page. `view.rs` draws one mesh through any projection; `proj.rs` holds the
+`sim.rs` packs textures and JSON for the page. `pack_skin` holds two maps end to end: cloud, ice, city and lava, then ploughed
+land, sprawl, river water and how mechanised the farmers are. `farmland` in `shader.wgsl` draws the second as fields sized to
+the zoom, so a patch is a county from orbit and a farm from near by. `view.rs` draws one mesh through any projection; `proj.rs` holds the
 projections for picking and labels, and **the shader has the same formulas**, so change both. `layers.rs` lists map overlays.
 `climate_gpu.rs` runs the climate as a compute shader. `climate.wgsl` is a hand-kept copy of the cell step in `climate.rs`, so
 change both together; `www/test/climate.mjs` runs the two side by side and fails if they part. By default the graphics card is used for grids of 512 and up.
@@ -100,7 +102,7 @@ Messages to the worker are `{ t: name, … }`, handled by the function of that n
 `step`, `apply`, `relocate`, `lever`, `layer`, `flow`, `inspect`, `listen`, `save` and others. Replies are handled by `on` in
 `main.js`. A `frame` is sent only after the last was acknowledged, so a slow page slows drawing and not the simulation.
 
-`towns.rs` in `crates/web` works out where the towns are and which roads, sea lanes and air routes join them. It is only for show: nothing
+`towns.rs` in `crates/web` works out where the towns are and which roads, sea lanes and air routes join them. Its `spread` marks where great towns have run together. It is only for show: nothing
 in the simulation reads it. The worker sends it at most about once a second, and `atlas.js` draws it on a canvas over the planet.
 Each road is a cheapest path over the grid, pulled taut into great-circle legs so that the grid does not show. `wild.rs` and `wild.js` do the same
 job for rivers, volcanoes and fires.

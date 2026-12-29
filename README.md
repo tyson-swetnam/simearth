@@ -64,7 +64,8 @@ after Watson and Lovelock.
   Volcanoes rise where plates sink, lava follows the slope, and dry forests burn.
 - **Climate zones.** All thirty Köppen classes, from each place's own months of warmth and rain.
 - **Peoples.** Most kinds can become clever, on land, under the sea or rooted in the ground, and pass through eight ages. Several kinds can
-  share a world. Towns, roads, rails, ships and airships spread as they learn. Shortage, distance and philosophy decide whether
+  share a world. Towns, roads, rails, ships and airships spread as they learn, fields
+  square off under machines, and neighbouring cities merge until they show from orbit. Shortage, distance and philosophy decide whether
   neighbours trade, make peace, fight, or try to wipe each other out.
 
 **Time slows down as things speed up.** A tick is two million years while the crust cools, half a million while bodies

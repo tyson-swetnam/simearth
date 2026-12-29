@@ -112,6 +112,15 @@ export const STINGS = {
     for (const f of [98, 147, 196]) k.tone({ at: 0.1, d: 1.9, f, type: 'sawtooth', low: 640, a: 0.12, r: 0.5, v: 0.09 });
     k.play('lowbrass', 'D2+A2/2 | D3+F#3/3', { at: 2.2, bpm: 74, v: 0.55 }); k.play('strings', 'F#4/2 A4/3', { at: 2.2, bpm: 74, v: 0.35 });
     [2.4, 3.3, 4.1, 4.8, 5.4].forEach((at, i) => k.note('metal', 40 + (i * 3) % 7, at, 0.2, 0.4)); } },
+  harvesters: { d: 8, duck: 0.35, wet: 0.35, make(k) {
+    let x = 0; for (let i = 0; i < 44; i++) { k.tone({ at: x, d: 0.04, f: 74, to: 52, type: 'triangle', a: 0.004, r: 0.07, v: 0.15, pan: -0.5 + i * 0.022 }); x += Math.max(0.14, 0.42 - i * 0.04); }
+    for (let i = 0; i < 15; i++) k.noise({ at: 1.2 + i * 0.36, d: 0.1, f: 2100, to: 3000, q: 1.1, a: 0.05, r: 0.12, v: 0.035, pan: -0.4 + i * 0.05 });
+    k.play('fiddle', 'D4/.5 F#4/.5 A4/1 | B4/.5 A4/.5 F#4/1 | D4/2', { at: 1.6, bpm: 100, v: 0.55 }); k.play('concertina', 'D3+A3/2 G3+B3/2 D3+A3/3', { at: 1.6, bpm: 100, v: 0.42 }); } },
+  megalopolis: { d: 10, duck: 0.3, wet: 0.6, make(k) {
+    k.noise({ d: 8, f: 340, via: [[0.5, 620], [1, 360]], q: 0.5, a: 2, r: 2, v: 0.05 });
+    [[1.4, -0.7, 370], [3.6, 0.6, 440], [5.7, -0.3, 330]].forEach(([at, pan, f]) => { for (const m of [1, 1.26]) k.tone({ at, d: 0.16, f: f * m, type: 'triangle', a: 0.02, r: 0.2, v: 0.018, pan }); });
+    k.play('epiano', 'A3/1 D4/1 F#4/1 B4/1 | A4/4', { at: 0.6, bpm: 80, v: 0.6 }); k.play('strings', 'D3+A3/4 | D3+A3+F#4/3 G3+D4+B4/2', { at: 0.6, bpm: 80, v: 0.5 });
+    k.grains(1, 6, 22, (at) => k.tone({ at, d: 0.02, f: k.any(1800, 3600), a: 0.001, r: 0.16, v: k.any(0.006, 0.02), pan: k.any(-0.9, 0.9) })); } },
   'fast-rail': { d: 6, duck: 0.45, wet: 0.5, make(k) {
     k.noise({ d: 2.6, f: 300, via: [[0.55, 2600], [1, 380]], q: 0.9, curve: [[0, 0], [0.55, 1], [1, 0]], v: 0.05, r: 0.3 });
     k.play('glass', 'D5/.25 E5/.25 F#5/.25 A5/.25 | B5/2', { at: 1.2, bpm: 96, v: 0.55 }); k.play('warm', 'G3+D4/1 D3+A3/3', { at: 1.2, bpm: 96, v: 0.5 }); } },

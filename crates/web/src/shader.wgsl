@@ -77,7 +77,7 @@ fn fields(lat: f32, lon: f32, z: f32, wet: f32, seed: f32) -> vec4f {
 // Hand-worked land is a warm bloom on the green. Machines square it off until it shows from orbit.
 fn farmland(base: vec3f, d: vec3f, lat: f32, rel: f32, lon: f32, foot: f32, made: vec4f, rain: f32, t: f32, grain: f32) -> vec3f {
     if (made.x < 0.03) { return base; }
-    let share = smoothstep(0.16, 0.55, made.x + (fbm(d * 42.0, 4) - 0.47) * 0.75) * smoothstep(-4.0, 4.0, t);
+    let share = smoothstep(0.32, 0.72, made.x + (fbm(d * 42.0, 4) - 0.47) * 0.75) * smoothstep(-4.0, 4.0, t);
     if (share < 0.004) { return base; }
     let wet = smoothstep(330.0, 620.0, rain + (grain - 0.45) * 260.0);
     let hand = mix(base, mix(vec3f(0.46, 0.40, 0.22), vec3f(0.33, 0.38, 0.14), wet), 0.45);
@@ -314,7 +314,8 @@ fn fs(v: V) -> @location(0) vec4f {
         sprawl = smoothstep(0.30, 0.62, ragged);
         // Blocks and arteries, coarser from farther off, and parks between.
         let z = exp2(floor(log2(max(foot * 5.0, 0.0006))));
-        let q = vec2f(uv.x * 2.0 * PI * cos(lat), lat) / z;
+        // Squared to the latitude of its own belt, or the avenues would lean.
+        let q = vec2f(uv.x * 2.0 * PI * cos((floor(lat / z / 8.0) + 0.5) * 8.0 * z), lat) / z;
         let e2 = abs(fract(q) - 0.5);
         street = smoothstep(0.36, 0.47, max(e2.x, e2.y));
         let block = hash3(vec3f(floor(q), 3.0));

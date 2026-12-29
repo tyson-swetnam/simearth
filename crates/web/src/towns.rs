@@ -107,12 +107,20 @@ impl Atlas {
                 daub(w, &mut map, spot(w, t.cell), 0.013 + 0.022 * b, 0.45 + 0.55 * b);
             }
         }
-        for r in roads.iter().filter(|r| r.by == BY_LAND) {
+        // The fullest neighbours run together, few at first and more as the ages pass.
+        let mut near: Vec<(f32, f32, &Road)> = roads.iter().filter(|r| r.by == BY_LAND).filter_map(|r| {
             let (a, b) = (&self.towns[r.a], &self.towns[r.b]);
-            let both = bulk(a).min(bulk(b)) * (1.0 - (angle(w, a.cell, b.cell) - 0.05) / 0.07).clamp(0.0, 1.0);
-            if both > 0.25 {
+            let grown = ((a.tech.min(b.tech) - 5.6) / 1.6).clamp(0.0, 1.0);
+            let far = angle(w, a.cell, b.cell);
+            (grown > 0.0 && far < 0.11).then(|| ((a.size * b.size).sqrt() * (1.0 + a.capital as u8 as f32 * 0.15) / (0.04 + far), grown, r))
+        }).collect();
+        near.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let all = near.len() as f32;
+        for (i, (_, grown, r)) in near.iter().enumerate() {
+            let pull = grown.sqrt() * ((0.08 + 0.16 * grown - i as f32 / all) / 0.08).clamp(0.0, 1.0);
+            if pull > 0.0 {
                 for p in self.ways[&r.key].iter().flat_map(|w| &w.line) {
-                    daub(w, &mut map, unit(p[0], p[1]), 0.009 + 0.010 * both, 0.3 + 0.55 * both);
+                    daub(w, &mut map, unit(p[0], p[1]), 0.016 + 0.016 * pull, 0.35 + 0.6 * pull);
                 }
             }
         }
@@ -623,5 +631,27 @@ mod tests {
         w.elev.fill(-3000.0);
         let (a, b) = (at(-60.0, 40.0), at(10.0, 45.0));
         assert!(long(&way(&w, Realm::Sea, a, b, false).unwrap()) < 1.01 * angle(&w, a, b) + 0.02);
+    }
+
+    #[test]
+    fn great_cities_run_together_once_there_are_engines() {
+        let mut w = peopled(4.0);
+        let mut a = Atlas::default();
+        for c in 0..w.grid.n() {
+            w.civ[c] *= 4.0;
+        }
+        let mut built = |tech: f32| {
+            w.polities[0].tech = tech;
+            for _ in 0..60 {
+                a.update(&w);
+            }
+            assert!((0..w.grid.n()).all(|c| a.sprawl(c) == 0.0 || w.elev[c] >= w.sea), "suburbs in the sea");
+            (0..w.grid.n()).filter(|&c| a.sprawl(c) > 0.6).count()
+        };
+        let (sail, atom, star) = (built(4.0), built(6.4), built(7.8));
+        assert_eq!(sail, 0);
+        assert!(atom > 0 && star > atom, "{atom} then {star}");
+        let land = (0..w.grid.n()).filter(|&c| w.elev[c] >= w.sea).count();
+        assert!(star * 6 < land, "{star} of {land} cells are city");
     }
 }

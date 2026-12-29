@@ -53,6 +53,9 @@ show winds, ocean currents or plate motion.
 Buttons along the bottom switch these on and off:
 
 - **Night.** After dark, towns show firelight, then lamps, then electric light along their streets and roads.
+- **Fields and great cities.** Farmland shows from orbit. Worked by hand it is a warm bloom on the green; once there are
+  engines it squares off into a patchwork, with round fields where the country is dry and the water has to be brought.
+  Cities sprawl over it, and from the Atom age the fullest neighbours run together into a megalopolis: grey by day, one band of light by night.
 - **Rivers and fires.** Rivers, volcanoes with their lava, and forest fires.
 - **Towns.** What peoples have built, the roads, sea lanes and air routes between, and what moves on them.
 - **Names**, for nations.
