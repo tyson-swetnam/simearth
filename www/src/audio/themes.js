@@ -1,9 +1,10 @@
-// The music, written down. Notes are pitch/beats; see score.js for how parts are spelled.
+// The music of the planets, written down; ages.js has the music of peoples. Notes are pitch/beats; see score.js for how
+// parts are spelled. `key` is how far the home note lies from D, so that landmarks can join in the same key.
 // `level` listens to the planet, so a theme changes with the world it belongs to.
 // All of it grows from one tune, D A B F# E: see audio/AUDIO.md.
 
-const n = (v, other = 0) => (Number.isFinite(v) ? v : other);
-const ramp = (v, a, b) => Math.min(1, Math.max(0, (n(v, a) - a) / (b - a)));
+import { AGES } from './ages.js';
+import { n, ramp } from './sense.js';
 
 const EARTH_TUNE = `D4/1 A4/1 B4/1 F#4/1 | E4/3 D4/1 | G#4/1 A4/3 | ./1 F#4/1 E4/1 C#4/1 |
   D4/1 A4/1 D5/1 B4/1 | C#5/2 A4/1 F#4/1 | E4/2 G#4/1 B4/1 | A4/4`;
@@ -16,6 +17,8 @@ const PALE_TUNE = `F5/1 Bb4/1 A4/1 | D5/2 Eb5/1 | F5/1 D5/1 Bb4/1 | C5/3 | E5/1 
 const PALE_CHORDS = `Bb2+F3+D4/3 | F2+A3+Eb4/3 | Bb2+F3+D4/3 | F2+A3+C4/3 | C3+G3+Bb3/3 | C3+E3+Bb3/3 | C3+G3+Bb3/3 | F2+A3+C4/3`;
 
 export const THEMES = {
+  ...AGES,
+
   'first-light': {
     bpm: 54, bar: 4, gain: 0.72, hall: [6, 0.6],
     parts: {
@@ -81,7 +84,7 @@ export const THEMES = {
   },
 
   mars: {
-    bpm: 60, bar: 4, gain: 0.86, hall: [6, 0.5],
+    key: 2, bpm: 60, bar: 4, gain: 0.86, hall: [6, 0.5],
     parts: {
       glass: { voice: 'glass', gain: 0.5, wet: 0.9, pan: 0.25 },
       air: { voice: 'shimmer', gain: 0.9, wet: 0.8 },
@@ -113,7 +116,7 @@ export const THEMES = {
   },
 
   venus: {
-    bpm: 46, bar: 6, gain: 0.76, hall: [6, 0.8],
+    key: -1, bpm: 46, bar: 6, gain: 0.76, hall: [6, 0.8],
     parts: {
       pedal: { voice: 'sub', gain: 0.8, wet: 0.1 },
       brass: { voice: 'lowbrass', gain: 0.7, wet: 0.6 },
@@ -143,7 +146,7 @@ export const THEMES = {
   },
 
   sirocco: {
-    bpm: 84, bar: 3.5, gain: 1.2, hall: [3, 0.6],
+    key: -5, bpm: 84, bar: 3.5, gain: 1.2, hall: [3, 0.6],
     parts: {
       drone: { voice: 'reed', gain: 0.3, wet: 0.3 },
       low: { voice: 'sub', gain: 0.55, wet: 0.05 },
@@ -178,7 +181,7 @@ export const THEMES = {
   },
 
   rime: {
-    bpm: 50, bar: 6, gain: 0.98, hall: [6, 0.35],
+    key: -3, bpm: 50, bar: 6, gain: 0.98, hall: [6, 0.35],
     parts: {
       glass: { voice: 'glass', gain: 1.1, wet: 0.9, pan: 0.2 },
       hum: { voice: 'hum', gain: 0.55, wet: 0.7 },
@@ -206,7 +209,7 @@ export const THEMES = {
   },
 
   petalworld: {
-    bpm: 96, bar: 3, gain: 0.91, hall: [2.4, 0.5],
+    key: 3, bpm: 96, bar: 3, gain: 0.91, hall: [2.4, 0.5],
     parts: {
       // Whichever flower covers more ground leads the dance.
       dark: { voice: 'reed', gain: 0.85, wet: 0.35, pan: -0.25, level: (s) => 0.35 + 0.65 * ramp(share(s), 0.05, 0.45) },

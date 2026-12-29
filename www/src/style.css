@@ -78,6 +78,7 @@ input[type=range] { width: 100%; margin: 0; height: 20px; }
 .tool.poor .cost { color: var(--bad); }
 .tool .cost { font-variant-numeric: tabular-nums; }
 .field { display: grid; gap: 4px; }
+.volumes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 18px; margin: 8px 0 6px; }
 
 #place { left: calc(var(--edge) + var(--rail) + 8px); top: 78px; width: 288px; padding: 12px 14px; max-height: calc(100% - 350px); min-height: 200px; overflow: auto; }
 #place .banner { width: calc(100% + 28px); height: 96px; margin: -12px -14px 10px; border-radius: 11px 11px 0 0; }

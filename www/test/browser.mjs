@@ -67,20 +67,20 @@ try {
 
   // Sound: the click that began the world lets it play, and it is really sounding.
   const loud = () => page.evaluate(async () => {
-    const { ctx, master } = game.music;
+    const { ctx, master } = game.sound;
     const ear = ctx.createAnalyser();
     master.connect(ear);
     const d = new Float32Array(ear.fftSize);
     let top = 0;
     for (let i = 0; i < 40 && top < 0.001; i++) { await new Promise((r) => setTimeout(r, 250)); ear.getFloatTimeDomainData(d); top = Math.max(top, ...d.map(Math.abs)); }
     master.disconnect(ear);
-    return [game.music.playing, ctx.state, top];
+    return [game.sound.playing, ctx.state, top];
   });
   const [theme, state, top] = await loud();
   check('the world has its theme', theme === 'earth' && state === 'running' && top > 0.001, [theme, state, top]);
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('m');
-  check('M silences it', await page.waitForFunction(() => game.music.ctx.state === 'suspended').then(() => true, () => false));
+  check('M silences it', await page.waitForFunction(() => game.sound.ctx.state === 'suspended').then(() => true, () => false));
   await page.keyboard.press('m');
 
   await step(10);
@@ -90,6 +90,12 @@ try {
   await step(1);
   const wet = await page.evaluate(() => game.stats.water);
   check('an ice comet brings water', wet > water + 5, [water, wet]);
+  const heard = () => page.evaluate(() => ({ last: Object.keys(game.sound.last), layers: Object.keys(game.sound.nature.layers), facts: game.sound.nature.facts }));
+  check('and is heard to fall', (await heard()).last.includes('actions/comet'), await heard());
+  await page.evaluate(() => game.view.fly_to(-60, -4, 14));
+  check('zoomed in, the land can be heard', await page.waitForFunction(() => game.sound.nature.facts?.close > 0.6 && Object.keys(game.sound.nature.layers).length > 0).then(() => true, () => false), await heard());
+  await page.evaluate(() => { game.sound.sting.until = 0; game.sound.last = {}; game.sound.events([{ cue: 'civ.age.4', level: 3 }, { cue: 'clade.10', level: 2 }]); });
+  check('a landmark takes the stage', (await heard()).last.join() === 'stings/age-turn', await heard());
 
   await page.keyboard.press('s');
   await page.fill('dialog input[type=text]', 'After the comet');

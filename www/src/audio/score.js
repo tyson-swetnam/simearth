@@ -9,7 +9,7 @@ export function pitch(s) {
   if (!m) throw new Error(`"${s}" is not a note`);
   return NAMES[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12 * (+m[3] + 1);
 }
-const hertz = (midi) => 440 * 2 ** ((midi - 69) / 12);
+export const hertz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 /** "D4/1 A3+D4/2 ./1 |": pitch/beats, + for together, a dot for a rest, bars for the eye. */
 export function parse(line) {
   const out = [];
@@ -79,9 +79,15 @@ export function compile(theme) {
   return { ...theme, sections };
 }
 
+/** How a theme sounds under water: glass for strings, long glides for pipes, shells for drums. */
+const SUNKEN = {
+  strings: 'rim', warm: 'rim', cello: 'whale', muted: 'whale', fiddle: 'whale', flute: 'whale', bone: 'whale', pipe: 'whale', reed: 'whale', horn: 'whale', concertina: 'rim', voice: 'whale',
+  harp: 'glass', lute: 'glass', pizz: 'glass', hammered: 'glass', psaltery: 'glass', epiano: 'glass', bell: 'glass', drum: 'log', frame: 'shell', clap: 'shell', seeds: 'shell', stone: 'shell', steam: 'shell', tick: 'shell', piston: 'log',
+};
+
 /** Performs one theme into `out` from time `start`. Call pump() now and then to write notes ahead. */
 export class Player {
-  constructor(ctx, out, theme, state, start, { fade = 0.05, seed = 5, rest = 0 } = {}) {
+  constructor(ctx, out, theme, state, start, { fade = 0.05, seed = 5, laps = Infinity, sea = false } = {}) {
     this.theme = compile(theme);
     this.ctx = ctx;
     this.state = state;
@@ -90,16 +96,23 @@ export class Player {
     this.at = start; // when the present section began
     this.beat = 60 / (theme.tempo?.(state()) ?? theme.bpm);
     this.lap = 0;
-    this.rest = rest; // seconds of quiet after every second time through
+    this.laps = laps; // times through before it ends by itself
+    this.sea = sea;
     this.fade = fade;
     this.last = Infinity; // when it stops
     this.queue = [];
     this.out = ctx.createGain();
     this.out.gain.setValueAtTime(0, start);
     this.out.gain.linearRampToValueAtTime(theme.gain ?? 1, start + fade);
-    this.out.connect(out);
+    if (sea) {
+      const deep = ctx.createBiquadFilter();
+      deep.type = 'lowpass';
+      deep.frequency.value = 4000;
+      this.out.connect(deep).connect(out);
+      this.tail = deep;
+    } else this.out.connect(out);
     this.wet = ctx.createConvolver();
-    this.wet.buffer = hall(ctx, theme.hall?.[0], theme.hall?.[1]);
+    this.wet.buffer = sea ? hall(ctx, 6, 0.75) : hall(ctx, theme.hall?.[0], theme.hall?.[1]);
     this.wet.connect(this.out);
     this.strips = {};
     for (const [key, p] of Object.entries(this.theme.parts)) {
@@ -108,7 +121,7 @@ export class Player {
       const pan = ctx.createStereoPanner();
       pan.pan.value = p.pan ?? 0;
       const send = ctx.createGain();
-      send.gain.value = p.wet ?? 0.4;
+      send.gain.value = (p.wet ?? 0.4) * (sea ? 1.6 : 1);
       g.connect(pan);
       pan.connect(this.out);
       pan.connect(send).connect(this.wet);
@@ -119,7 +132,7 @@ export class Player {
   #level(p) { return (p.gain ?? 1) * (p.level ? Math.min(1, Math.max(0, p.level(this.state()) || 0)) : 1); }
   #enter() {
     if (!this.queue.length) {
-      if (this.lap && this.lap % 2 === 0) this.at += this.rest;
+      if (this.lap >= this.laps) { this.last = this.at + 6; this.section = null; return; }
       this.queue = [...this.theme.order(this.state(), this.lap++)];
     }
     this.section = this.theme.sections[this.queue.shift()];
@@ -127,6 +140,7 @@ export class Player {
   }
   /** Write every note that starts before `until`. */
   pump(until) {
+    if (!this.section) return;
     until = Math.min(until, this.last);
     const now = this.ctx.currentTime;
     for (const [key, p] of Object.entries(this.theme.parts)) {
@@ -143,7 +157,7 @@ export class Player {
           if (t >= until) break;
           this.done[k]++;
           if (!heard || t < now) continue;
-          VOICES[part.voice]({ ctx: this.ctx, out: this.strips[part.key], t: Math.max(t, 0.001), f: hertz(n.key), d: n.beats * this.beat, v: n.v * part.v * (0.92 + 0.16 * this.rnd()) * 0.8, rnd: this.rnd });
+          VOICES[(this.sea && SUNKEN[part.voice]) || part.voice]({ ctx: this.ctx, out: this.strips[part.key], t: Math.max(t, 0.001), f: hertz(n.key), d: n.beats * this.beat, v: n.v * part.v * (0.92 + 0.16 * this.rnd()) * 0.8, rnd: this.rnd });
         }
       });
       const end = this.at + this.section.length * this.beat;
@@ -151,6 +165,7 @@ export class Player {
       this.at = end;
       this.beat = 60 / (this.theme.tempo?.(this.state()) ?? this.theme.bpm);
       this.#enter();
+      if (!this.section) return;
     }
   }
   /** Fade away from time `at`. */
@@ -161,5 +176,8 @@ export class Player {
     g.linearRampToValueAtTime(0, at + fade);
     this.last = at + fade;
   }
+  /** The next bar line after `t`. */
+  bar(t) { const b = this.theme.bar * this.beat; return this.at + Math.ceil((t - this.at) / b - 1e-6) * b; }
+  drop() { this.out.disconnect(); this.tail?.disconnect(); }
   get over() { return this.ctx.currentTime > this.last + 0.2; }
 }

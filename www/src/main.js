@@ -1,7 +1,7 @@
 import './style.css';
 import init, { View, projections } from '../pkg/tellurion_web.js';
 import { art, pictures } from './art.js';
-import { Music } from './audio/music.js';
+import { Sound } from './audio/sound.js';
 import { h, icon, short, pct, people, date, step, clock } from './dom.js';
 import { Store } from './store.js';
 import { levers, reports, history, log } from './panels.js';
@@ -16,7 +16,7 @@ const TOOL_GROUPS = [['look', 'Look'], ['ground', 'Ground'], ['sky', 'Sky'], ['l
 const AUTOSAVE_MS = 120e3;
 
 const saved = JSON.parse(localStorage.getItem('tellurion') ?? '{}');
-const prefs = Object.assign({ projection: 2, flow: 1, graticule: true, clouds: true, night: false, turning: false, sound: true, music: 0.7, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto' }, saved);
+const prefs = Object.assign({ projection: 2, flow: 1, graticule: true, clouds: true, night: false, turning: false, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto' }, saved);
 const keep = () => localStorage.setItem('tellurion', JSON.stringify(prefs));
 
 let cat = null;
@@ -44,8 +44,10 @@ let lastSave = { at: 0, tick: 0 };
 let asks = 0;
 const replies = new Map();
 const ui = {};
-const music = new Music(() => stats ?? {});
-music.volume = prefs.sound ? prefs.music : 0;
+const sound = new Sound(() => stats ?? {});
+const VOLUMES = [['music', 'Music'], ['events', 'Landmarks and tools'], ['place', 'Weather and animals'], ['touches', 'Buttons']];
+for (const [k] of VOLUMES) sound.level(k, prefs[k]);
+sound.on = prefs.sound;
 
 const worker = new Worker(new URL('./sim.worker.js', import.meta.url), { type: 'module' });
 const send = (m, move) => worker.postMessage(m, move ?? []);
@@ -78,6 +80,7 @@ const on = {
     clock.era = stats.era;
     if (first) {
       first = false;
+      sound.preview = null;
       const p = pending ?? {};
       pending = null;
       store.startWorld(stats, p.from);
@@ -86,7 +89,6 @@ const on = {
       lastSave = { at: performance.now(), tick: stats.tick };
       if (cat.presets[stats.preset].real && surveyed) topography(cat.presets[stats.preset].key, !p.from, shown);
     }
-    if (!$('dialog').open) music.play(`world.${stats.preset}`);
     store.record(stats);
     const prev = track.at(-1);
     if (!prev || stats.tick > prev.tick) track.push({ tick: stats.tick, year: stats.year, phase: stats.phase, temp: stats.temp });
@@ -97,6 +99,7 @@ const on = {
       else if (e.kind !== 0 && e.level === 2) toast(e.text, '', 4500, e.cue);
       if (Number.isFinite(e.lon) && e.level >= 2) pings.push({ lon: e.lon, lat: e.lat, at: performance.now(), hue: ['#ff9b5e', '#8fd694', '#ffd76e', '#cfe6ff'][e.kind] });
     }
+    sound.events(m.events, (e) => side(e.lon, e.lat));
     ui.tickMs = m.tickMs;
     ui.gpu = m.gpu;
     ui.dirty = true;
@@ -105,8 +108,8 @@ const on = {
   place(m) { replies.get(m.id)?.(m.data); replies.delete(m.id); },
   saved(m) { replies.get(m.id)?.(m); replies.delete(m.id); },
   biomes(m) { ui.biomes = m.data; if (panel === 'report') drawPanel(true); },
-  applied(m) { pings.push({ lon: m.lon, lat: m.lat, at: performance.now(), hue: '#ffe9b0' }); if (place) look(place.lon, place.lat); },
-  refused(m) { toast(m.text, 'bad'); },
+  applied(m) { sound.tool(cat.tools[m.tool].key, { pan: side(m.lon, m.lat), clade, part: 'down' }); pings.push({ lon: m.lon, lat: m.lat, at: performance.now(), hue: '#ffe9b0' }); if (place) look(place.lon, place.lat); },
+  refused(m) { sound.touch('refused'); toast(m.text, 'bad'); },
   toast(m) { toast(m.text); },
   failed(m) { toast(`That save could not be opened: ${m.text}`, 'bad'); pending = null; },
   crash(m) { setPlaying(false); toast(`Something went wrong in the simulation: ${m.text}`, 'bad', 15000); },
@@ -138,6 +141,7 @@ function toast(text, cls = '', ms = cls === 'big' ? 7000 : 4500, cue = null) {
 
 // ---------- starting, saving, loading ----------
 function setPlaying(v) {
+  if (playing !== v) sound.touch(v ? 'play' : 'pause');
   playing = v;
   send({ t: 'rate', rate: v ? SPEEDS[speed][1] : 0 });
   ui.play?.replaceChildren(icon(v ? 'pause' : 'play'));
@@ -152,6 +156,7 @@ function setLayer(i) {
 }
 async function begin(preset, seed, width) {
   if (stats && stats.tick > lastSave.tick) await save('auto');
+  sound.preview = preset;
   $('dialog').close();
   pending = {};
   send({ t: 'new', preset, seed, width, gpu: wantsGpu(width) });
@@ -169,7 +174,7 @@ async function save(kind, label = '') {
   }
   try {
     await store.checkpoint(kind, label, m.bytes, m.stats);
-    if (kind === 'manual') toast('Saved.');
+    if (kind === 'manual') { sound.touch('saved'); toast('Saved.'); }
   } catch (e) {
     if (kind === 'manual') toast(`The save failed: ${e.message ?? e}`, 'bad');
     console.warn(e);
@@ -198,11 +203,11 @@ function pickFile() {
 function dialog(...kids) {
   const d = $('dialog');
   d.replaceChildren(...kids);
-  if (!d.open) d.showModal();
+  if (!d.open) { d.showModal(); sound.touch('open'); }
   d.scrollTop = 0;
 }
 $('dialog').addEventListener('cancel', (e) => { if (!stats) e.preventDefault(); });
-$('dialog').addEventListener('close', () => { if (stats) music.play(`world.${stats.preset}`); });
+$('dialog').addEventListener('close', () => { sound.touch('close'); if (stats && !pending) sound.preview = null; });
 const closer = () => (stats ? h('button.icon', { 'aria-label': 'Close', onclick: () => $('dialog').close() }, icon('close')) : null);
 
 async function newWorld() {
@@ -210,7 +215,7 @@ async function newWorld() {
   const seed = h('input', { type: 'number', min: 1, max: 999999, value: 1 + Math.floor(Math.random() * 99999) });
   const grid = select([[256, '256 × 128 (quick)'], [512, '512 × 256'], [1024, '1024 × 512 (heavy)']], prefs.grid, (v) => { prefs.grid = +v; keep(); });
   const detail = select([1024, 2048, 4096].filter((d) => d <= view.max_detail()).map((d) => [d, `${d} × ${d / 2}`]), prefs.detail, (v) => { prefs.detail = +v; keep(); });
-  const cards = cat.presets.map((p, i) => h('button.card', { 'aria-pressed': i === pick, onclick: () => { pick = i; music.play(`world.${i}`); cards.forEach((c, k) => c.setAttribute('aria-pressed', k === i)); }, ondblclick: () => go() },
+  const cards = cat.presets.map((p, i) => h('button.card', { 'aria-pressed': i === pick, onclick: () => { pick = i; sound.preview = i; cards.forEach((c, k) => c.setAttribute('aria-pressed', k === i)); }, ondblclick: () => go() },
     h('img', { src: `${import.meta.env.BASE_URL}worlds/${p.key}.webp`, alt: '' }), h('h3', p.name), h('small', p.tag), h('p', p.blurb), h('p.aim', p.goal)));
   const go = () => begin(pick, Math.max(1, +seed.value || 1), prefs.grid);
   const recent = h('section', { hidden: true });
@@ -271,17 +276,17 @@ function help() {
   dialog(h('header', h('h2', 'How this works'), closer()),
     h('p', 'You spend Flux, the energy a planet can spare. It refills as the world warms, lives and learns. Tools on the left spend it. Levers on the right cost nothing, but the climate, oceans, rocks and living things all answer to each other, so expect side effects.'),
     h('section', h('h3', 'Controls'), h('div.keys', { style: { 'margin-top': '8px' } }, keys.flatMap(([k, d]) => [h('kbd', k), h('span', d)]))),
-    h('section', h('h3', 'Sound'), h('div.row', { style: { 'margin-top': '8px' } }, h('label.field', h('small', 'Music'), h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: prefs.sound ? prefs.music : 0, oninput: (e) => { prefs.music = +e.target.value; hear(prefs.music > 0); } })),
-      h('small', 'Each world has its own theme, and it changes as the world does.'))),
+    h('section', h('h3', 'Sound'), h('div.volumes', VOLUMES.map(([k, name]) => h('label.field', h('small', name), h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: prefs[k],
+      oninput: (e) => { prefs[k] = +e.target.value; keep(); sound.level(k, prefs[k]); if (!prefs.sound) hear(true); } })))),
+      h('small', 'The music follows the world and the age of its peoples. Zoom in to hear the weather and the animals.')),
     h('section', h('h3', 'Display'), h('div.row', { style: { 'margin-top': '8px' } },
       h('label.field', h('small', 'Climate on the graphics card'), select([['auto', 'For large grids'], ['on', 'Always'], ['off', 'Never']], prefs.gpu, (v) => { prefs.gpu = v; keep(); if (shown) send({ t: 'gpu', on: wantsGpu(shown.width) }); })),
       h('small', `Drawing with ${view.adapter() || 'WebGPU'}. ${ui.tickMs ? `A step takes ${short(ui.tickMs, 2)} ms, climate on the ${ui.gpu ? 'graphics card' : 'processor'}.` : ''}`))));
 }
 function hear(on) {
   prefs.sound = on;
-  if (on && !prefs.music) prefs.music = 0.7;
   keep();
-  music.volume = on ? prefs.music : 0;
+  sound.on = on;
   ui.sound.replaceChildren(icon(on ? 'sound' : 'mute'));
   ui.sound.setAttribute('aria-label', on ? 'Mute' : 'Turn sound on');
   ui.sound.title = `${on ? 'Mute' : 'Turn sound on'} (M)`;
@@ -321,7 +326,7 @@ function build() {
   $('rail').append(...ui.rail);
 
   const panels = [['levers', 'Levers'], ['report', 'Report'], ['history', 'History'], ['log', 'Log']];
-  ui.tabs = panels.map(([k, n]) => h('button', { onclick: () => { panel = panel === k ? null : k; if (panel && innerWidth < 760) flyout(null); drawPanel(); } }, icon(k), n));
+  ui.tabs = panels.map(([k, n]) => h('button', { onclick: () => { panel = panel === k ? null : k; sound.touch(panel ? 'open' : 'close'); if (panel && innerWidth < 760) flyout(null); drawPanel(); } }, icon(k), n));
   ui.panelKeys = panels.map((p) => p[0]);
   $('tabs').append(...ui.tabs);
 
@@ -412,7 +417,7 @@ function act(lon, lat) {
   const t = cat.tools[tool];
   if (tool === 0) { look(lon, lat); return; }
   if (t.key === 'move') {
-    if (!grabbed) { grabbed = [lon, lat]; toast('Now click where it should go.'); return; }
+    if (!grabbed) { grabbed = [lon, lat]; sound.tool('move', { pan: side(lon, lat) }); toast('Now click where it should go.'); return; }
     send({ t: 'relocate', tool, from: grabbed, to: [lon, lat] });
     grabbed = null;
     return;
@@ -422,6 +427,7 @@ function act(lon, lat) {
 
 // ---------- inspecting a place ----------
 async function look(lon, lat) {
+  if (!place || place.lon !== lon || place.lat !== lat) sound.touch('aim');
   place = { lon, lat, at: performance.now() };
   const data = await ask({ t: 'inspect', lon, lat });
   if (!place || place.lon !== lon || place.lat !== lat) return;
@@ -680,6 +686,22 @@ function resize() {
   if (stats) ribbon();
 }
 let drawn = 0;
+// ---------- sound ----------
+/** Which side of the screen a place is on, -0.7 to 0.7, for the ears. */
+function side(lon, lat) {
+  if (!Number.isFinite(lon)) return 0;
+  const p = view.place(new Float32Array([lon, lat]));
+  return Number.isFinite(p[0]) ? Math.max(-0.7, Math.min(0.7, (p[0] / canvas.width * 2 - 1) * 0.8)) : 0;
+}
+/** Every so often, find out what can be heard from here. */
+setInterval(async () => {
+  if (!stats || first || pending || !prefs.sound || document.hidden || sound.ctx?.state !== 'running') return;
+  const [lon, lat] = view.center();
+  sound.surround(await ask({ t: 'listen', lon, lat }), Math.min(1, Math.max(0, Math.log2(view.zoom()) / 4)));
+}, 1100);
+addEventListener('click', (e) => { if (e.target.closest?.('button, summary') && !ui.play?.contains(e.target)) sound.touch('press'); }, true);
+addEventListener('input', (e) => { const i = e.target; if (i.type === 'range') sound.touch('lever', (i.value - i.min) / (i.max - i.min)); }, true);
+
 function frame(now) {
   requestAnimationFrame(frame);
   if (!stats) return;
@@ -716,7 +738,7 @@ const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `No
   view.set_projection(prefs.projection);
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV) window.game = { view, store, send, begin, pictures, music, get stats() { return stats; }, get ui() { return ui; } };
+  if (import.meta.env.DEV) window.game = { view, store, send, begin, pictures, sound, get stats() { return stats; }, get ui() { return ui; } };
   newWorld();
   opened.then(() => { if (store.mode === 'memory' || store.mode === 'none') toast(store.note, '', 9000); });
 })();

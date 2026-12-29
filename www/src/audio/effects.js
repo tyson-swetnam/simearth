@@ -1,0 +1,183 @@
+// Landmarks, tools and the interface. Each effect is a recipe over a Kit; `LEVELS` evens them out.
+import { call } from './calls.js';
+
+const thump = (k, at, f, v, d = 0.5) => { k.tone({ at, d: 0.05, f: f * 2.6, to: f, a: 0.003, r: d, v }); k.tone({ at, d: 0.05, f: f * 4, to: f * 2, type: 'triangle', a: 0.003, r: d * 0.5, v: v * 0.4 }); };
+const crackle = (k, at, d, n, v, lean = 1) => k.grains(at, d, n, (x) => k.noise({ at: x, d: 0.002, f: k.any(1200, 5500), q: 1.5, a: 0.001, r: k.any(0.01, 0.04), v: v * k.any(0.2, 1), pan: k.any(-0.7, 0.7) }), lean);
+const debris = (k, at, d, n, v) => k.grains(at, d, n, (x, u) => k.note('stone', k.any(60, 88), x, 0.1, v * k.any(0.2, 1) * (1 - 0.7 * u)), 1.8);
+const glassy = (k, at, d, n, v) => k.grains(at, d, n, (x, u) => k.note('glass', k.any(88, 108), x, 0.1, v * k.any(0.2, 1) * (1 - 0.6 * u)), 1.4);
+const knock = (k, at, note, v) => k.note('log', note, at, 0.1, v);
+const rush = (k, d, v) => { k.tone({ d, f: 2600, to: 380, a: d * 0.9, r: 0.02, v: v * 0.3 }); k.noise({ d, f: 5000, to: 700, q: 0.8, a: d * 0.95, r: 0.02, v, pan: 0 }); };
+const wind = (k, at, d, v) => { k.noise({ at, d, f: 380, via: [[0.3, 620], [0.6, 420], [1, 520]], q: 3, a: d * 0.3, r: 1.5, v, pan: -0.4 }); k.noise({ at, d, f: 900, via: [[0.4, 640], [1, 1100]], q: 4, a: d * 0.4, r: 1.2, v: v * 0.6, pan: 0.4 }); };
+const motor = (k) => {
+  k.tone({ d: 1.7, f: 36, to: 73.4, type: 'sawtooth', low: 500, a: 0.7, r: 0.8, v: 0.16 });
+  k.tone({ d: 1.7, f: 72, to: 147.5, type: 'triangle', a: 0.7, r: 0.8, v: 0.12 });
+  k.noise({ at: 1.25, d: 0.12, f: 1800, to: 900, q: 1, a: 0.01, r: 0.2, v: 0.09 });
+};
+/** What leads each age, for its turning. */
+const LEAD = [null, 'bone', 'pipe', 'bell', 'fiddle', 'lowbrass', 'epiano', 'synth', 'strings'];
+
+/** One stroke of the thing itself, for each invention. */
+const STROKES = [null,
+  (k, at) => crackle(k, at, 0.9, 14, 0.09), // cooking
+  (k, at) => k.play('voice', 'D4/1 A4/2', { at, bpm: 160, v: 0.5 }), // song
+  (k, at) => { k.noise({ at, d: 0.7, f: 700, to: 1500, q: 0.8, a: 0.3, r: 0.6, v: 0.06 }); crackle(k, at, 1.1, 18, 0.07); }, // burning pasture, or herding
+  (k, at) => [0, 0.17, 0.34].forEach((x) => k.noise({ at: at + x, d: 0.07, f: 2600, to: 4800, q: 3, r: 0.05, v: 0.05 })), // needle and thread
+  (k, at) => [0, 0.2, 0.4].forEach((x) => { knock(k, at + x, 57, 0.4); k.noise({ at: at + x + 0.08, d: 0.05, f: 900, q: 1, r: 0.05, v: 0.04 }); }), // loom
+  (k, at) => { k.noise({ at, d: 0.8, f: 260, to: 420, q: 1, a: 0.3, r: 0.5, v: 0.09 }); k.note('metal', 74, at + 0.7, 0.6, 0.35); }, // furnace
+  (k, at) => { let x = at; for (let i = 0; i < 6; i++) { k.noise({ at: x, d: k.any(0.04, 0.11), f: k.any(3000, 4600), q: 2, a: 0.015, r: 0.03, v: 0.045 }); x += k.any(0.1, 0.17); } }, // pen
+  (k, at) => [0, 0.36].forEach((x) => { k.note('metal', 69, at + x, 0.5, 0.5); thump(k, at + x, 90, 0.12, 0.1); }), // anvil
+  (k, at) => { knock(k, at, 45, 0.7); k.noise({ at: at + 0.12, d: 0.25, f: 1400, to: 800, q: 1, r: 0.1, v: 0.05 }); knock(k, at + 0.5, 48, 0.5); }, // press
+  (k, at) => { let x = at; for (const l of [0.05, 0.05, 0.16, 0.05]) { k.tone({ at: x, d: l, f: 880, a: 0.004, r: 0.02, v: 0.07 }); x += l + 0.07; } }, // key
+  (k, at) => k.grains(at, 0.7, 12, (x) => k.tone({ at: x, d: 0.03, f: 1000 * 2 ** (Math.floor(k.any(0, 12)) / 6), type: 'square', low: 4000, a: 0.002, r: 0.02, v: 0.03 })), // circuits
+  (k, at) => [0, 0.12, 0.24, 0.36].forEach((x, i) => k.play('epiano', ['D5/1', 'A5/1', 'E5/1', 'B5/1'][i], { at: at + x, bpm: 200, v: 0.35 })), // web
+  (k, at) => { k.tone({ at, d: 1.2, f: 220, to: 440, a: 0.5, r: 0.8, v: 0.08, fm: [1, 0.5] }); k.play('glass', 'E6/1', { at: at + 1, v: 0.3 }); }, // thinking machines
+];
+
+export const STINGS = {
+  'ocean-of-fire': { d: 8, duck: 0.8, wet: 0.5, make(k) { k.play('sub', 'D2/4', { bpm: 60, v: 0.9 }); k.play('sub', 'A2/4', { at: 3.6, bpm: 60, v: 0.7 }); k.play('iron', 'D3/5', { at: 0.5, bpm: 60, v: 0.6 }); } },
+  'first-cell': { d: 12, duck: 0.2, wet: 0.7, make(k) {
+    k.play('celesta', 'D5/1 A5/1 B5/1 F#5/1 | E5/4', { bpm: 62, v: 0.75 });
+    k.play('warm', 'D3+A3+D4+F#4/5', { at: 3.7, bpm: 62, v: 0.7 });
+    k.play('celesta', 'E6/1 A5/3', { at: 6, bpm: 62, v: 0.35 }); } },
+  'blue-sky': { d: 14, duck: 0.15, wet: 0.6, make(k) {
+    k.play('strings', 'F4/2 A4/2 C#5/4 | D5/6', { bpm: 66, v: 0.8 });
+    k.play('strings', 'F3+A3/4 F3+A3/4 | D3+A3+F#4/6', { bpm: 66, v: 0.6 });
+    k.play('warm', './4 G#5/4 | A5/6', { bpm: 66, v: 0.35 });
+    k.play('hum', 'D3+F3/4', { bpm: 66, v: 0.7 });
+    k.play('harp', 'D5/.25 F#5/.25 A5/.25 D6/.25 F#6/1', { at: 7.3, bpm: 66, v: 0.4 }); } },
+  guild: { d: 5, duck: 0.5, minor: true, wet: 0.4, make(k) {
+    k.play('marimba', 'A4/.5 B4/.5 E5/2', { bpm: 104, v: 0.8 }); k.play('marimba', './1 D4/2', { bpm: 104, v: 0.5 });
+    k.grains(0.7, 1.9, 12, (at) => k.tone({ at, d: 0.05, f: k.any(400, 1300), to: k.any(1400, 2200), a: 0.01, r: 0.03, v: 0.035, pan: k.any(-0.6, 0.6) })); } },
+  green: { d: 8, duck: 0.4, wet: 0.5, make(k) {
+    k.play('harp', 'D4/.5 F#4/.5 G#4/.5 A4/.5 D5/.5 F#5/.5 G#5/.5 A5/.5 D6/2', { bpm: 108, v: 0.65 });
+    k.play('warm', 'D3+A3+F#4/8', { at: 0.6, bpm: 108, v: 0.5 }); k.play('flute', 'D5/4', { at: 2.3, bpm: 84, v: 0.7 });
+    k.grains(0.5, 4, 26, (at) => k.noise({ at, d: 0.04, f: k.any(2500, 5000), q: 1, a: 0.02, r: 0.08, v: 0.018, pan: k.any(-0.8, 0.8) })); } },
+  'new-clade': { d: 5, duck: 0.45, minor: true, wet: 0.35, make(k) {
+    k.play('pizz', 'D4/.5 A4/.5 B4/1', { bpm: 112, v: 0.9 }); k.play('pizz', './1 D3+F#4/1', { bpm: 112, v: 0.6 });
+    k.t += 1.7; if (k.more.clade) call(k, k.more.clade); } },
+  leap: { d: 3, duck: 0.6, minor: true, wet: 0.4, make(k) { k.play('pizz', 'E4/.5 A4/.5 B4/1', { bpm: 120, v: 0.8 }); k.play('bell', './1 B5/1', { bpm: 120, v: 0.25 }); } },
+  stones: { d: 8, duck: 0.3, wet: 0.7, make(k) {
+    for (const [at, v] of [[0, 0.9], [0.9, 0.75], [2.1, 0.9], [2.45, 0.5], [3.4, 0.7]]) k.note('stone', 74 + k.any(-1, 1), at, 0.2, v);
+    k.play('voice', 'A4/3', { at: 2.6, bpm: 52, v: 0.6 }); k.play('hum', 'D3+A3/3', { at: 2.8, bpm: 52, v: 0.35 }); } },
+  sapience: { d: 18, duck: 0, wet: 0.9, make(k) {
+    k.play('voice', 'D4/2 A4/2 B4/2 F#4/2 | E4/8', { at: 2, bpm: 58, v: 0.9 });
+    k.play('warm', 'A2+E3+A3+C#4/3 D3+A3+D4+F#4/5', { at: 2 + 8 * 60 / 58, bpm: 58, v: 0.8 });
+    k.play('glass', './1 A5/1 D6/1 F#6/1 E6/3', { at: 11, bpm: 58, v: 0.25 }); } },
+  flame: { d: 9, duck: 0.25, wet: 0.35, make(k) {
+    if (k.more.sea) { k.noise({ d: 2.4, f: 900, to: 2600, q: 0.8, a: 0.4, r: 1.6, v: 0.07 }); k.grains(0.3, 5, 40, (at) => k.tone({ at, d: 0.05, f: k.any(200, 700), to: k.any(700, 1200), a: 0.01, r: 0.03, v: 0.05 })); } else {
+      for (const at of [0, 0.35, 0.8]) k.note('stone', 84, at, 0.1, 0.8);
+      k.noise({ at: 0.85, d: 0.6, f: 500, to: 1500, q: 0.8, a: 0.25, r: 1.4, v: 0.09 }); crackle(k, 0.9, 6.5, 80, 0.11, 0.9); }
+    k.play('frame', 'D3/1 ./.5 D3/.5 D3/1 D3/1 D3/1 ./.5 D3/.5 D3/2', { at: 2, bpm: 84, v: 0.5 });
+    k.play('bone', 'D4/1 F4/1 A4/3', { at: 2, bpm: 84, oct: 1, v: 0.65 }); k.play('hum', 'D3+A3/6', { at: 2, bpm: 84, v: 0.4 }); } },
+  'age-turn': { d: 7, duck: 0.2, wet: 0.5, make(k) {
+    const lead = LEAD[k.more.age] ?? 'horn';
+    k.play(lead, 'A4/1 B4/1 D5/4', { bpm: 84, v: 0.8 }); k.play('horn', 'D4/1 G4/1 F#4/4', { bpm: 84, v: 0.45 });
+    k.play('strings', './2 D3+A3+F#4/4', { bpm: 84, v: 0.8 }); k.play('deepdrum', 'D2/1 D2/1 D2/4', { bpm: 84, v: 0.29 }); k.play('bell', './2 D5/4', { bpm: 84, v: 0.2 }); } },
+  invention: { d: 4, duck: 0.45, minor: true, wet: 0.4, make(k) { k.play('bell', 'B4/.5 E5/.5 F#5/2', { bpm: 104, v: 0.4 }); k.play('celesta', 'B5/.5 E6/.5 F#6/2', { bpm: 104, v: 0.3 }); STROKES[k.more.n]?.(k, 1); } },
+  coal: { d: 8, duck: 0.25, wet: 0.45, make(k) {
+    k.play('lowbrass', 'E3/2 B3/2 C4/4', { bpm: 80, v: 0.8 }); k.play('lowbrass', 'E2/4 A2/4', { bpm: 80, v: 0.6 });
+    for (const at of [0.3, 1.05, 1.8, 2.55]) { k.note('stone', 65, at, 0.1, 0.9); k.note('metal', 81, at, 0.2, 0.25); debris(k, at + 0.06, 0.4, 5, 0.3); }
+    k.grains(3.4, 3, 26, (at) => k.noise({ at, d: 0.05, f: k.any(1800, 3600), q: 1, a: 0.03, r: 0.12, v: 0.02, pan: k.any(-0.8, 0.8) })); } },
+  oil: { d: 8, duck: 0.25, wet: 0.45, make(k) {
+    k.noise({ d: 5, f: 300, via: [[0.25, 1100], [1, 700]], q: 0.7, curve: [[0, 0], [0.18, 1], [0.6, 0.6], [1, 0.1]], r: 1.4, v: 0.13 });
+    k.tone({ d: 4, f: 46, to: 70, type: 'sawtooth', low: 260, a: 0.6, r: 1.2, v: 0.13 });
+    k.play('lowbrass', 'E3/1 B3/1 E4/2 D#4/4', { at: 0.5, bpm: 80, v: 0.85 }); k.play('lowbrass', 'E2/2 B2/2 C3/4', { at: 0.5, bpm: 80, v: 0.6 }); } },
+  want: { d: 7, duck: 0.4, minor: true, wet: 0.7, make(k) {
+    k.play('reed', 'E4/2 D4/2 B3/4', { bpm: 88, oct: -1, v: 0.75 });
+    for (const at of [0.8, 2.6, 4.9, 5.5]) k.tone({ at, d: 0.03, f: 900, to: 1700, a: 0.003, r: 0.09, v: 0.1, pan: k.any(-0.5, 0.5) }); } },
+  'no-flame': { d: 10, duck: 0.3, wet: 0.7, make(k) { k.play('celesta', 'B4/2', { bpm: 80, v: 0.7 }); k.play('celesta', 'A4/2', { at: 1.7, bpm: 80, v: 0.6 }); k.play('celesta', 'F4/4', { at: 3.9, bpm: 80, v: 0.5 }); k.play('warm', 'D3+F3/5', { at: 3.6, bpm: 80, v: 0.35 }); wind(k, 0.5, 7, 0.045); } },
+  war: { d: 6, duck: 0.3, wet: 0.35, make(k) {
+    k.play('lowbrass', 'E3/1 E3/1 F3/2 E3/2', { bpm: 92, v: 0.8 }); k.play('lowbrass', 'E2+B2/2 F2+C3/2 E2+B2/2', { bpm: 92, v: 0.6 });
+    k.play('deepdrum', 'E2/.5 E2/.5 E2/1 E2/.5 E2/.25 E2/.25 E2/1 E2/.5 E2/.5 E2/1', { bpm: 92, v: 0.40 }); k.play('frame', './.5 E3/.5 ./.5 E3/.5 ./.5 E3/.5 ./.5 E3/.5 ./1 E3/1', { bpm: 92, v: 0.5 }); } },
+  peace: { d: 6, duck: 0.5, minor: true, wet: 0.6, make(k) { k.play('strings', 'D4/1 F#4/1 A4/3', { bpm: 78, v: 0.75 }); k.play('warm', 'D3+A3/5', { bpm: 78, v: 0.6 }); k.play('bell', './2 D5/3', { bpm: 78, v: 0.35 }); } },
+  worst: { d: 16, duck: 0, wet: 0.4, make(k) {
+    // Hearing gone: a thin ringing, then the ground.
+    k.noise({ d: 0.02, f: 6000, type: 'highpass', a: 0.001, r: 0.05, v: 0.12 });
+    k.tone({ d: 8, f: 3150, a: 0.01, r: 5, v: 0.028 }); k.tone({ d: 8, f: 3163, a: 0.4, r: 5, v: 0.016 });
+    k.noise({ at: 4, d: 9, f: 90, to: 48, type: 'lowpass', curve: [[0, 0], [0.06, 1], [0.2, 0.5], [0.32, 0.8], [1, 0.05]], r: 2, v: 0.2 });
+    k.noise({ at: 4.1, d: 8, f: 420, to: 130, q: 0.7, curve: [[0, 0], [0.09, 1], [0.4, 0.4], [1, 0]], r: 1, v: 0.09 });
+    k.play('sub', 'F#2/9', { at: 4.2, bpm: 60, v: 0.8, fixed: true }); } },
+  plague: { d: 9, duck: 0.25, wet: 0.6, make(k) {
+    k.play('strings', 'A4/2 G4/2 F4/2 E4/4', { bpm: 72, v: 0.55 }); k.play('cello', 'F3/2 E3/2 D3/2', { bpm: 72, v: 0.45 }); k.play('hum', 'D3/4', { bpm: 72, v: 0.5 });
+    for (const at of [0.1, 3.4, 6.7]) k.play('bell', 'D4/1', { at, bpm: 72, v: 0.3 }); } },
+  ending: { d: 16, duck: 0, wet: 0.8, make(k) {
+    k.play('flute', 'E4/2 F#4/2 B4/2 A4/2 | D4/8', { at: 0.6, bpm: 66, oct: 1, v: 0.7 }); wind(k, 0, 13, 0.05);
+    const t = k.t; for (const at of [9.4, 11.6, 13.2]) { k.t = t + at; call(k, 10); } k.t = t; } },
+  departure: { d: 32, duck: 0, wet: 0.6, make(k) {
+    const o = { bpm: 66 };
+    k.noise({ d: 22, f: 70, to: 160, type: 'lowpass', curve: [[0, 0], [0.3, 1], [0.6, 0.7], [1, 0]], r: 3, v: 0.1 }); k.noise({ at: 2, d: 18, f: 300, to: 1400, q: 0.6, curve: [[0, 0], [0.35, 1], [1, 0]], r: 2, v: 0.04 });
+    k.play('strings', 'D3+A3+D4+F#4/4 | A2+E3+A3+C#4/2 E3+B3+G#4/2 | D3+A3+D4+F#4/8', { ...o, v: 0.7 });
+    k.play('horn', 'D4/1 A4/1 B4/1 F#4/1 | E4/2 A4/2 | D4/8', { ...o, v: 0.75 });
+    const at = 16 * 60 / 66;
+    k.play('strings', 'D4/1 A4/1 B4/1 F#5/1 | E5/2 A5/2 | D6/9', { ...o, at, v: 0.85 }); k.play('horn', 'D4/1 A4/1 B4/1 F#5/1 | E5/2 A5/2 | D5/9', { ...o, at, v: 0.7 });
+    k.play('aah', 'D4+F#4+A4/4 | C#4+E4+A4/2 E4+G#4+B4/2 | D4+F#4+A4+D5/9', { ...o, at, v: 0.7 }); k.play('lowbrass', 'D3+A3/4 | A2+E3/2 E2+B2/2 | D2+A2+D3/9', { ...o, at, v: 0.7 });
+    k.play('deepdrum', 'D2/1 ./1 D2/1 D2/1 | D2/1 D2/1 D2/.5 D2/.5 D2/1 | D2/8', { ...o, at, v: 0.38 }); k.play('harp', 'D4/.5 A4/.5 D5/.5 F#5/.5 A5/.5 D6/.5 F#6/.5 A6/.5', { ...o, at: at + 8 * 60 / 66, v: 0.45 }); k.play('gong', 'D2/8', { ...o, at: at + 8 * 60 / 66, v: 0.4 }); } },
+  caretakers: { d: 9, duck: 0.4, wet: 0.5, make(k) { k.play('musicbox', 'D5/.5 ./1 A5/.5 ./1 B5/.5 F#5/2', { bpm: 76, v: 0.75 }); k.tone({ at: 2.5, d: 4, f: 147 * 2 ** (k.shift / 12), a: 1.2, r: 1.6, v: 0.07 }); k.t += 5; k.grains(0, 1.4, 4, (at) => { const f = k.any(800, 1500); k.tone({ at, d: 0.08, f, to: f * k.any(0.7, 1.4), fm: [1.5, 0.5], a: 0.004, r: 0.03, v: 0.035 }); }); } },
+  'great-impact': { d: 14, duck: 0, wet: 0.6, make(k) {
+    rush(k, 1, 0.02);
+    thump(k, 1, 46, 0.6, 1.4); k.noise({ at: 1, d: 6, f: 900, to: 90, type: 'lowpass', curve: [[0, 1], [0.1, 0.55], [1, 0]], r: 1, v: 0.18 });
+    k.play('lowbrass', 'D2+D3/2 Eb2+Eb3+Bb3/6', { at: 1, bpm: 60, v: 0.9 }); k.play('gong', 'D2/6', { at: 1, bpm: 60, v: 0.6 }); k.play('deepdrum', 'D2/2 D2/1 D2/1 D2/2', { at: 1, bpm: 60, v: 0.38 });
+    k.grains(2.4, 9, 60, (at, u) => k.tone({ at, d: 0.5, f: 4200 * (1 - 0.7 * u) * k.any(0.8, 1.2), to: 600, a: 0.05, r: 0.3, v: 0.009, pan: k.any(-0.9, 0.9) })); debris(k, 1.3, 5, 40, 0.35); } },
+  'new-moon': { d: 10, duck: 0.2, wet: 0.8, make(k) { k.play('rim', 'A4/2 E5/2 F#5/4', { bpm: 66, v: 0.8 }); k.play('rim', './2 A4/2 D5/4', { bpm: 66, v: 0.4 }); k.play('sub', 'D2/3 ./1 D2/3', { bpm: 66, v: 0.5 }); k.noise({ at: 1.5, d: 6, f: 420, q: 0.8, curve: [[0, 0], [0.25, 1], [0.5, 0.2], [0.75, 1], [1, 0]], r: 0.5, v: 0.035 }); } },
+  goal: { d: 12, duck: 0, wet: 0.5, make(k) {
+    k.play('horn', 'D4/.5 F#4/.5 A4/.5 D5/.5 B4/1 A4/1 D5/4', { bpm: 96, v: 0.85 }); k.play('lowbrass', 'D3/1 A3/1 G3/1 A3/1 D3+A3+F#4/4', { bpm: 96, v: 0.6 });
+    k.play('strings', './2 G3+B3+D4/1 A3+C#4+E4/1 D3+A3+D4+F#4/5', { bpm: 96, v: 0.7 }); k.play('deepdrum', 'D2/1 D2/1 D2/.5 D2/.5 D2/1 D2/3', { bpm: 96, v: 0.34 }); k.play('bell', './4 D5+A5/4', { bpm: 96, v: 0.25 }); } },
+};
+
+const asteroid = (k, icy) => {
+  rush(k, 0.75, 0.05);
+  k.noise({ at: 0.78, d: 0.004, f: 3000, type: 'highpass', a: 0.001, r: 0.03, v: 0.2 }); thump(k, 0.79, 45, 0.55, 0.9); k.noise({ at: 0.79, d: 1.4, f: 1300, to: 110, type: 'lowpass', curve: [[0, 1], [0.15, 0.5], [1, 0]], r: 0.4, v: 0.16 });
+  debris(k, 0.95, 2.2, 26, 0.35);
+  if (icy) { glassy(k, 0.9, 2.6, 34, 0.22); k.noise({ at: 1.1, d: 3.4, f: 3400, to: 5200, q: 0.7, curve: [[0, 0], [0.12, 1], [0.5, 0.5], [1, 0]], r: 0.6, v: 0.05 }); }
+};
+const works = (make) => ({ d: 3.4, every: 0.5, make(k) { motor(k); make(k); } });
+
+export const ACTIONS = {
+  raise: { d: 1.2, every: 0.8, make(k) { k.noise({ d: 1, f: 90, to: 135, q: 2, a: 0.25, r: 0.4, v: 0.2 }); k.noise({ d: 1, f: 330, to: 500, q: 2.5, a: 0.25, r: 0.35, v: 0.07 }); k.grains(0, 1, 16, (at) => k.noise({ at, d: 0.004, f: k.any(500, 1900), q: 2, a: 0.001, r: 0.03, v: k.any(0.03, 0.12), pan: k.any(-0.5, 0.5) })); } },
+  lower: { d: 1.4, every: 0.8, make(k) { k.noise({ d: 1, f: 135, to: 88, q: 2, a: 0.12, r: 0.8, v: 0.2 }); k.noise({ d: 1, f: 520, to: 300, q: 2, a: 0.12, r: 0.8, v: 0.06 }); k.grains(0, 1.2, 9, (at) => k.noise({ at, d: 0.004, f: k.any(300, 1100), q: 2, a: 0.001, r: 0.04, v: k.any(0.03, 0.1), pan: k.any(-0.5, 0.5) }), 1.6); } },
+  volcano: { d: 5, make(k) {
+    k.noise({ d: 0.03, f: 700, type: 'lowpass', a: 0.002, r: 0.2, v: 0.35 }); thump(k, 0, 50, 0.4, 0.6);
+    k.tone({ d: 3, f: 42, type: 'sawtooth', low: 380, wob: [3.1, 120], curve: [[0, 0.3], [0.12, 1], [0.6, 0.6], [1, 0]], v: 0.22, r: 0.3 }); k.noise({ d: 3.6, f: 500, via: [[0.15, 900], [1, 220]], q: 0.6, curve: [[0, 0.5], [0.12, 1], [0.5, 0.6], [1, 0]], r: 0.5, v: 0.17 });
+    debris(k, 0.4, 2.4, 22, 0.3); k.noise({ at: 1.6, d: 2.8, f: 5200, q: 0.8, a: 1.2, r: 1, v: 0.025 }); } },
+  quake: { d: 4, make(k) {
+    for (const [at, v] of [[0, 0.7], [1, 1], [2.2, 0.6]]) { k.noise({ at, d: 0.9, f: 58, to: 40, type: 'lowpass', a: 0.35, r: 0.6, v: 0.24 * v }); k.noise({ at, d: 0.9, f: 170, to: 110, q: 1, a: 0.35, r: 0.6, v: 0.15 * v }); }
+    k.grains(0.3, 3, 34, (at) => knock(k, at, k.any(50, 76), k.any(0.06, 0.35))); } },
+  wave: { d: 6, make(k) { k.noise({ d: 1.3, f: 2600, to: 4200, q: 0.9, a: 0.3, r: 0.3, v: 0.05 }); k.grains(0.1, 1.2, 24, (at) => k.note('stone', k.any(80, 98), at, 0.1, k.any(0.03, 0.14))); k.noise({ at: 2.1, d: 3.2, f: 2800, to: 260, type: 'lowpass', q: 0.5, curve: [[0, 0], [0.32, 1], [0.6, 0.6], [1, 0.08]], r: 0.8, v: 0.24 }); k.noise({ at: 2.6, d: 2, f: 80, type: 'lowpass', a: 0.6, r: 0.8, v: 0.18 }); } },
+  storm: { d: 5, make(k) {
+    for (const [side, f, wait] of [[-0.7, 480, 0], [0.7, 640, 0.9]]) k.noise({ at: wait, d: 3.6, f, via: [[0.3, f * 1.7], [0.6, f * 1.1], [1, f * 1.5]], q: 4, a: 1, r: 0.9, v: 0.1, pan: side });
+    k.noise({ d: 4.4, f: 1700, soft: true, q: 0.5, a: 1.2, r: 0.8, v: 0.06 }); k.noise({ at: 1.9, d: 2.4, f: 130, type: 'lowpass', curve: [[0, 0], [0.08, 1], [0.3, 0.35], [0.45, 0.7], [1, 0]], r: 0.3, v: 0.2 }); } },
+  asteroid: { d: 3.5, make: (k) => asteroid(k) },
+  comet: { d: 5, make: (k) => asteroid(k, true) },
+  'moon-catch': { d: 4, wet: 0.6, make(k) { k.tone({ d: 2.6, f: 200, to: 55, a: 0.5, r: 1.2, v: 0.2 }); k.tone({ d: 2.6, f: 402, to: 111.5, type: 'triangle', a: 0.5, r: 1.2, v: 0.12 }); k.tone({ d: 2.6, f: 600, to: 164, a: 0.6, r: 1, v: 0.05 }); } },
+  'moon-sling': { d: 3, wet: 0.7, make(k) { k.tone({ d: 1.9, f: 55, to: 220, a: 0.2, r: 0.8, v: 0.18 }); k.tone({ d: 1.9, f: 111, to: 450, type: 'triangle', a: 0.2, r: 0.8, v: 0.1 }); k.noise({ at: 1, d: 1, f: 1500, to: 5000, q: 1.5, a: 0.5, r: 0.8, v: 0.02 }); } },
+  seed: { d: 3, make(k) { k.tone({ d: 0.06, f: 480, to: 1250, a: 0.006, r: 0.07, v: 0.2 }); k.tone({ at: 0.13, d: 0.04, f: 800, to: 1600, a: 0.004, r: 0.05, v: 0.09 }); k.t += 0.55; call(k, k.more.clade); } },
+  spores: { d: 0.8, every: 0.5, make(k) { k.noise({ d: 0.3, f: 2800, to: 5200, q: 0.8, a: 0.1, r: 0.4, v: 0.05 }); k.grains(0.05, 0.6, 7, (at) => k.tone({ at, d: 0.02, f: k.any(2600, 5200), a: 0.003, r: 0.06, v: 0.02, pan: k.any(-0.7, 0.7) })); } },
+  spark: { d: 2.5, wet: 0.7, make(k) { k.play('glass', 'A5/1', { v: 0.9 }); [1, 2, 3, 4, 5, 6].forEach((h, i) => k.tone({ at: 0.08 * i, d: 0.3, f: 880 * 2 ** (k.shift / 12) * (1 + i / 2), a: 0.05, r: 0.7, v: 0.035 / (1 + i * 0.4), pan: k.any(-0.6, 0.6) })); } },
+  cull: { d: 0.9, every: 0.6, make(k) { k.noise({ d: 0.7, f: 4000, to: 180, type: 'lowpass', soft: true, a: 0.06, r: 0.25, v: 0.1 }); } },
+  wildfire: { d: 5, make(k) { crackle(k, 0, 4.4, 130, 0.16, 0.75); k.noise({ d: 4, f: 260, to: 520, q: 0.6, curve: [[0, 0], [0.6, 1], [1, 0]], r: 0.7, v: 0.12 }); k.noise({ d: 4, f: 1100, to: 1900, q: 0.7, curve: [[0, 0], [0.7, 1], [1, 0]], r: 0.7, v: 0.05 }); } },
+  sickness: { d: 2.5, make(k) { k.noise({ d: 0.12, f: 700, to: 380, q: 1, a: 0.02, r: 0.12, v: 0.12 }); for (const [r, a] of [[1, 1], [1.19, 0.6], [1.48, 0.4], [2.03, 0.35]]) k.tone({ at: 0.28, d: 1.8, f: 233 * r, to: 214 * r, curve: [[0, 1], [0.3, 0.45], [1, 0]], r: 0.1, v: 0.12 * a }); } },
+  lift: { d: 0.6, make(k) { k.noise({ d: 0.4, f: 900, to: 2200, q: 3, a: 0.2, r: 0.2, v: 0.07 }); k.tone({ d: 0.4, f: 440, to: 587, a: 0.15, r: 0.2, v: 0.06 }); } },
+  drop: { d: 0.6, make(k) { k.noise({ d: 0.3, f: 2000, to: 800, q: 3, a: 0.08, r: 0.2, v: 0.06 }); k.tone({ d: 0.3, f: 587, to: 440, a: 0.05, r: 0.2, v: 0.06 }); knock(k, 0.34, 52, 0.35); } },
+  settle: { d: 2, make(k) { knock(k, 0, 57, 0.8); knock(k, 0.33, 58, 0.9); knock(k, 0.66, 57, 1); k.noise({ at: 0.95, d: 0.35, f: 1600, to: 2600, q: 0.8, a: 0.12, r: 0.25, v: 0.05 }); crackle(k, 1.35, 1.2, 16, 0.12); } },
+  test: { d: 9, duck: 0.1, make(k) { k.noise({ d: 0.006, f: 5000, type: 'highpass', a: 0.001, r: 0.03, v: 0.15 }); k.tone({ d: 3, f: 3150, a: 0.05, r: 2.4, v: 0.02 }); k.noise({ at: 3, d: 5, f: 75, to: 42, type: 'lowpass', curve: [[0, 0], [0.07, 1], [0.3, 0.5], [0.4, 0.7], [1, 0]], r: 0.8, v: 0.25 }); k.noise({ at: 3, d: 4.4, f: 330, to: 120, q: 0.8, curve: [[0, 0], [0.08, 1], [1, 0]], r: 0.5, v: 0.12 }); } },
+  smog: { d: 1, every: 0.7, make(k) { k.noise({ d: 0.7, f: 420, to: 260, q: 0.6, a: 0.05, r: 0.35, v: 0.13 }); for (let i = 0; i < 9; i++) k.noise({ at: 0.05 + i * 0.07, d: 0.008, f: 1900, q: 5, a: 0.002, r: 0.03, v: 0.06 }); } },
+  co2: works((k) => k.noise({ at: 1.3, d: 1.5, f: 380, to: 560, q: 0.6, a: 0.4, r: 0.7, v: 0.11 })),
+  sink: works((k) => k.noise({ at: 1.2, d: 1.5, f: 2400, to: 260, q: 1.2, a: 1.2, r: 0.2, v: 0.09 })),
+  o2: works((k) => { for (let i = 0; i < 5; i++) k.play('shimmer', ['D5/1', 'A5/1', 'E6/1', 'F#5/1', 'B5/1'][i], { at: 1.1 + 0.14 * i, bpm: 50, v: 0.5 }); }),
+  n2: works((k) => { for (const at of [1.3, 1.9, 2.5]) { thump(k, at, 62, 0.35, 0.25); k.note('log', 45, at, 0.2, 0.5); } }),
+  mist: works((k) => k.noise({ at: 1.1, d: 1.7, f: 4200, to: 6000, q: 0.6, a: 0.3, r: 0.7, v: 0.05 })),
+  grove: works((k) => k.grains(1.1, 1.9, 34, (at) => k.noise({ at, d: 0.04, f: k.any(2200, 5000), q: 1, a: 0.02, r: 0.08, v: 0.035, pan: k.any(-0.8, 0.8) }))),
+};
+
+export const TOUCHES = {
+  press: { d: 0.05, every: 0.04, make(k) { for (const at of [0, 0.028]) k.tone({ at, d: 0.003, f: at ? 1700 : 2200, a: 0.001, r: 0.014, v: 0.12 }); } },
+  open: { d: 0.18, every: 0.1, make(k) { k.noise({ d: 0.13, f: 900, to: 1900, q: 1.4, a: 0.05, r: 0.05, v: 0.05 }); knock(k, 0.14, 74, 0.12); } },
+  close: { d: 0.15, every: 0.1, make(k) { k.noise({ d: 0.11, f: 1500, to: 650, q: 1.4, a: 0.02, r: 0.05, v: 0.05 }); knock(k, 0.11, 69, 0.14); } },
+  lever: { d: 0.03, every: 0.05, make(k) { const f = 900 + 1500 * (k.more.at ?? 0.5); k.tone({ d: 0.003, f, to: f * 0.7, type: 'triangle', a: 0.001, r: 0.016, v: 0.12 }); } },
+  play: { d: 0.5, every: 0.1, make(k) { for (const [at, f] of [[0, 1300], [0.17, 1500], [0.28, 1750]]) k.tone({ at, d: 0.004, f, a: 0.001, r: 0.03, v: 0.13 }); } },
+  pause: { d: 0.5, every: 0.1, make(k) { for (const [at, f] of [[0, 1600], [0.13, 1350], [0.32, 1100]]) k.tone({ at, d: 0.004, f, a: 0.001, r: 0.03, v: 0.12 }); } },
+  refused: { d: 0.2, every: 0.2, make(k) { knock(k, 0, 45, 0.6); knock(k, 0.1, 43, 0.4); } },
+  saved: { d: 0.4, every: 0.3, wet: 0.4, make(k) { k.noise({ d: 0.12, f: 2600, to: 1500, q: 0.8, a: 0.04, r: 0.08, v: 0.05 }); k.play('celesta', 'D6/1', { at: 0.16, v: 0.25 }); } },
+  aim: { d: 0.1, every: 0.08, make(k) { knock(k, 0, 81, 0.2); k.tone({ d: 0.003, f: 2600, a: 0.001, r: 0.012, v: 0.05 }); } },
+};
+

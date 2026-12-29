@@ -104,6 +104,7 @@ const handlers = {
     }
     dirty = true;
   },
+  listen(m) { const c = sim.cell_at(m.lon, m.lat); post({ t: 'place', id: m.id, data: { ...JSON.parse(sim.inspect(c)), ...JSON.parse(sim.surroundings(c)) } }); },
   inspect(m) { post({ t: 'place', id: m.id, data: JSON.parse(sim.inspect(sim.cell_at(m.lon, m.lat))) }); },
   biomes() { post({ t: 'biomes', data: JSON.parse(sim.biomes()) }); },
   save(m) {

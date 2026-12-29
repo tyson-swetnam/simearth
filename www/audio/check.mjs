@@ -4,6 +4,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { compile } from '../src/audio/score.js';
 import { THEMES } from '../src/audio/themes.js';
 import { VOICES } from '../src/audio/voices.js';
+import { ACTIONS, STINGS, TOUCHES } from '../src/audio/effects.js';
+import { CALLS } from '../src/audio/calls.js';
+import { LEVELS } from '../src/audio/levels.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const art = JSON.parse(read('../art/manifest.json'));
@@ -58,5 +61,10 @@ for (const [key, t] of Object.entries(THEMES)) {
   }
   for (const state of [{}, { temp: 15, ice: 0 }]) for (const lap of [0, 1]) for (const n of t.order(state, lap)) if (!t.sections[n]) no(`${key}: no section called ${n}`);
 }
+// Everything planned is built. (Weather, landscapes, the works' colours and the two flowers are made in nature.js, effects.js and calls.js by other names.)
+const built = { stings: STINGS, tools: ACTIONS, ui: TOUCHES, animals: Object.fromEntries(CALLS.filter(Boolean).map((f) => [f.name, f])) };
+for (const [g, made] of Object.entries(built)) for (const x of groups[g]) if (!made[x.key] && !['works-start', 'zoom', 'petals'].includes(x.key)) no(`${g}/${x.key} is planned but not built`);
+for (const x of [...audio.music.planets, ...audio.music.ages]) if (!THEMES[x.key] && x.key !== 'deep-sea-people') no(`${x.key} is planned but not built`);
+for (const [g, set] of [['stings', STINGS], ['actions', ACTIONS], ['touches', TOUCHES], ['calls', built.animals]]) for (const k of Object.keys(set)) if (!LEVELS[`${g}/${k}`]) no(`${g}/${k} has no level`);
 console.log(bad ? `${bad} gaps` : `${cues.size} cues, each with a picture and a sound; ${Object.keys(THEMES).length} themes in good order`);
 process.exitCode = bad ? 1 : 0;

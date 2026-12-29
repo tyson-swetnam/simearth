@@ -67,6 +67,14 @@ fn wind(co: &Coarse, day: f32) -> Vec<f32> {
     out
 }
 
+/// Mean wind speed over one cell, m/s.
+pub fn wind_at(w: &World, c: usize) -> f32 {
+    let k = w.grid.w / FW;
+    let v = wind(&coarse(w), w.day_len);
+    let o = ((c / w.grid.w / k).min(FH - 1) * FW + c % w.grid.w / k) * 2;
+    v[o].hypot(v[o + 1])
+}
+
 /// Wind-driven gyres: Stommel's balance of friction, planetary vorticity and wind curl,
 /// solved for a streamfunction that is flat on land. Western boundary currents
 /// come out of the physics rather than being drawn in.

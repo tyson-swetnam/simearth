@@ -251,6 +251,37 @@ impl Sim {
     }
 
     /// Everything known about one place.
+    /// What a microphone at this place would need to know, on top of `inspect`: the wind, how much of the
+    /// land about is shore, and the animals living near, commonest first, as [clade, share, kg, grade].
+    pub fn surroundings(&self, c: usize) -> String {
+        let w = &self.w;
+        let c = c.min(w.grid.n() - 1);
+        let (gw, gh) = (w.grid.w as i32, w.grid.h as i32);
+        let (x, y) = (c as i32 % gw, c as i32 / gw);
+        let r = (gw / 64).max(2);
+        let (mut cells, mut wet) = (0f32, 0f32);
+        let mut near = [(0f32, 0f32, 0f32); life::NCLADES];
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx * dx + dy * dy > r * r || !(0..gh).contains(&(y + dy)) {
+                    continue;
+                }
+                let k = ((y + dy) * gw + (x + dx).rem_euclid(gw)) as usize;
+                cells += 1.0;
+                wet += (w.elev[k] < w.sea) as u8 as f32;
+                let n = &mut near[w.clade[k] as usize];
+                *n = (n.0 + w.pop[k], n.1 + w.pop[k] * w.mass[k], n.2.max(w.grade[k] as f32));
+            }
+        }
+        let shore = 1.0 - (2.0 * wet / cells - 1.0).abs();
+        let mut ids: Vec<usize> = (1..life::NCLADES).filter(|&i| near[i].0 > 0.0).collect();
+        ids.sort_by(|&a, &b| near[b].0.total_cmp(&near[a].0));
+        let animals = ids.iter().take(3).map(|&i| {
+            let (pop, mass, grade) = near[i];
+            list([i as f32, pop / cells, 10f32.powf(mass / pop), grade].iter().map(|x| num(*x)))
+        });
+        Obj::new().num("wind", flow::wind_at(w, c)).num("shore", shore).num("lava", w.magma).raw("animals", list(animals)).end()
+    }
     pub fn inspect(&self, c: usize) -> String {
         let w = &self.w;
         let c = c.min(w.grid.n() - 1);

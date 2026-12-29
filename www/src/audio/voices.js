@@ -26,6 +26,25 @@ export const noise = (ctx) => cached(ctx, 'noise', () => {
   for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
   return b;
 });
+/** The same with more weight in the bass: each octave down is as loud as the last. */
+export const pink = (ctx) => cached(ctx, 'pink', () => {
+  const b = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate);
+  const d = b.getChannelData(0);
+  const r = random(9);
+  const k = [[0.99765, 0.099046], [0.963, 0.2965164], [0.57, 1.0526913]];
+  const z = [0, 0, 0];
+  for (let i = 0; i < d.length; i++) {
+    const w = r() * 2 - 1;
+    let x = w * 0.1848;
+    for (let j = 0; j < 3; j++) { z[j] = k[j][0] * z[j] + w * k[j][1]; x += z[j]; }
+    d[i] = x * 0.28;
+  }
+  // Join the end to the beginning, so a loop has no seam.
+  const n = Math.round(ctx.sampleRate * 0.25);
+  for (let i = 0; i < n; i++) { const m = i / n; d[d.length - n + i] = d[d.length - n + i] * Math.sqrt(1 - m) + d[i] * Math.sqrt(m); }
+  b.loopFrom = n / ctx.sampleRate;
+  return b;
+});
 /** A hall: noise that dies away, its top end first. */
 export const hall = (ctx, seconds = 4.5, dark = 0.55) => cached(ctx, `hall${seconds}/${dark}`, () => {
   const n = Math.round(ctx.sampleRate * seconds);
@@ -62,6 +81,15 @@ function hiss(ctx, t, end, rnd) {
   s.loop = true;
   s.start(t, rnd() * 3.5);
   s.stop(end);
+  return s;
+}
+/** Endless noise, white or soft, started and left running. */
+export function endless(ctx, soft, from) {
+  const s = ctx.createBufferSource();
+  s.buffer = soft ? pink(ctx) : noise(ctx);
+  s.loop = true;
+  if (soft) { s.loopStart = s.buffer.loopFrom; s.loopEnd = s.buffer.duration; }
+  s.start(0, from);
   return s;
 }
 /** Rise, hold, fall. Returns when it is silent. */
@@ -159,30 +187,33 @@ const plucked = (kind, { seconds, bright, loss, at = 0.18 }) => sample(kind, (ra
 
 // ---------- bowed, blown and sung ----------
 function strings({ ctx, out, t, f, d, v, rnd }, { attack = 0.7, release = 1.6, open = 4.5 } = {}) {
-  const end = t + d + release * 2 + 0.2;
+  const end = Math.max(t + d, t + Math.min(attack, d * 0.7)) + release * 1.7;
   const lp = filter(ctx, 'lowpass', Math.min(5200, 500 + f * open * (0.6 + 0.6 * v)), 0.4);
   const g = gain(ctx);
   swell(g.gain, t, d, v * 0.16, attack, release);
-  const saw = [-1, 0, 1].map((k) => {
-    const o = osc(ctx, 'sawtooth', f, t, end, k * 7 + (rnd() - 0.5) * 4);
-    o.connect(pan(ctx, k * 0.6)).connect(lp);
-    return o;
-  });
-  vibrato(ctx, saw, t, end, 4.6 + rnd(), 5, 0.4);
   lp.connect(g).connect(out);
+  // Three players a little out of tune with one another: the beating between them is the warmth.
+  for (const k of [-1, 0, 1]) {
+    const o = osc(ctx, 'sawtooth', f, t, end, k * 8 + (rnd() - 0.5) * 5);
+    if (k) o.connect(pan(ctx, k * 0.6)).connect(lp); else o.connect(lp);
+  }
 }
 function bowed({ ctx, out, t, f, d, v, rnd }, { attack = 0.16, tone = 1, cents = 13 } = {}) {
-  const end = t + d + 1.2;
+  const end = t + d + 0.8;
   const w = wave(ctx, 'bow', [1, 0.75, 0.62, 0.5, 0.36, 0.3, 0.2, 0.17, 0.12, 0.09, 0.07, 0.05, 0.04, 0.03]);
   const o = osc(ctx, w, f, t, end);
-  const o2 = osc(ctx, w, f, t, end, 4);
   const g = gain(ctx);
-  swell(g.gain, t, d, v * 0.3, attack, 0.5);
-  // The wooden body: a few broad resonances over a soft top.
+  swell(g.gain, t, d, v * (d < 0.4 ? 0.5 : 0.3), Math.min(attack, d * 0.3), Math.min(0.5, d));
   const lp = filter(ctx, 'lowpass', (900 + 2600 * v) * tone, 0.5);
+  o.connect(lp);
+  g.connect(out);
+  // A short stroke is over before the bow and the body can be heard.
+  if (d < 0.4) { lp.connect(g); return; }
+  const o2 = osc(ctx, w, f, t, end, 4);
+  o2.connect(lp);
+  // The wooden body: a few broad resonances over a soft top.
   const body = [[240, 3], [480, 2.5], [1100, 2]].map(([hz, db]) => { const x = filter(ctx, 'peaking', hz * tone, 1.6); x.gain.value = db; return x; });
-  o.connect(lp); o2.connect(lp);
-  lp.connect(body[0]).connect(body[1]).connect(body[2]).connect(g).connect(out);
+  lp.connect(body[0]).connect(body[1]).connect(body[2]).connect(g);
   vibrato(ctx, [o, o2], t, end, 5.1 + rnd() * 0.5, cents, 0.25);
   const h = hiss(ctx, t, end, rnd);
   const hg = gain(ctx);
@@ -222,18 +253,18 @@ function brass({ ctx, out, t, f, d, v, rnd }, { attack = 0.18, open = 6, release
   lp.connect(g).connect(out);
 }
 const VOWELS = { mm: [[280, 1], [900, 0.12], [2200, 0.03]], oo: [[330, 1], [750, 0.4], [2400, 0.05]], ah: [[680, 1], [1100, 0.55], [2600, 0.16]] };
-function choir({ ctx, out, t, f, d, v, rnd }, { vowel = 'oo', attack = 0.9, release = 1.8, singers = 3 } = {}) {
-  const end = t + d + release * 2 + 0.2;
+function choir({ ctx, out, t, f, d, v, rnd }, { vowel = 'oo', attack = 0.9, release = 1.4, singers = 3 } = {}) {
+  const end = Math.max(t + d, t + Math.min(attack, d * 0.7)) + release * 1.7;
   const g = gain(ctx);
   swell(g.gain, t, d, v * 0.5, attack, release);
   const mix = gain(ctx, 1 / Math.sqrt(singers));
   const os = [];
   for (let i = 0; i < singers; i++) {
     const o = osc(ctx, 'sawtooth', f, t, end, (rnd() - 0.5) * 24);
-    vibrato(ctx, [o], t, end, 4.5 + rnd() * 1.4, 14, rnd() * 0.6);
     o.connect(pan(ctx, singers > 1 ? (i / (singers - 1) - 0.5) * 1.4 : 0)).connect(mix);
     os.push(o);
   }
+  vibrato(ctx, os.slice(0, 2), t, end, 4.5 + rnd(), 14, rnd() * 0.6);
   // Vowels are resonances; keep some of the fundamental under them.
   for (const [hz, a] of VOWELS[vowel]) { const b = filter(ctx, 'bandpass', Math.max(hz, f), 5); const a1 = gain(ctx, a); mix.connect(b).connect(a1).connect(g); }
   const base = gain(ctx, 0.25);
@@ -362,7 +393,18 @@ function rumble({ ctx, out, t, f, d, v, rnd }) {
   h.connect(filter(ctx, 'highpass', 45)).connect(filter(ctx, 'lowpass', f * 2, 0.6)).connect(g).connect(out);
 }
 
+/** Two notes at once from a rubbed glass rim. */
+function rim({ ctx, out, t, f, d, v, rnd }) {
+  const end = t + d + 3;
+  const g = gain(ctx);
+  swell(g.gain, t, d, v * 0.3, Math.min(0.9, d * 0.4), 2);
+  const os = [[1, 1], [2.01, 0.12], [3.02, 0.05]].map(([k, a]) => { const o = osc(ctx, 'sine', f * k, t, end); o.connect(gain(ctx, a)).connect(g); return o; });
+  vibrato(ctx, os, t, end, 3.4 + rnd(), 6, 0.3);
+  g.connect(out);
+}
+
 export const VOICES = {
+  rim,
   strings, choir, iron, sub, groan, shimmer, epiano, synth, drum, shaker, dust, rumble,
   warm: (n) => strings(n, { attack: 1.1, release: 2.2, open: 3 }),
   cello: (n) => bowed(n),
@@ -391,6 +433,30 @@ export const VOICES = {
   bell: struck('bell', [[0.5, 0.5, 5], [1, 1, 4], [1.19, 0.5, 3], [1.5, 0.35, 2.4], [2, 0.6, 2], [2.52, 0.2, 1.4], [3.01, 0.2, 1], [4.1, 0.12, 0.7]], 5, 0.05),
   gong: struck('gong', [[1, 1, 7], [1.34, 0.6, 6], [1.71, 0.7, 5], [2.15, 0.6, 4.5], [2.73, 0.5, 4], [3.42, 0.45, 3], [4.38, 0.35, 2.4], [5.6, 0.25, 1.8], [7.3, 0.15, 1.2]], 7),
   deepdrum: (n) => drum(n, { drop: 1.35, die: 0.5, skin: 0.12, tone: 400 }),
+  // For peoples of the sea: long glides for pipes, shells for drums.
+  whale: ({ ctx, out, t, f, d, v, rnd }) => {
+    const end = t + d + 2.4;
+    const g = gain(ctx);
+    swell(g.gain, t, d, v * 0.3, Math.min(0.5, d * 0.4), 1.5);
+    const os = [[1, 1], [2, 0.22], [3, 0.06]].map(([k, a]) => {
+      const o = osc(ctx, 'sine', f * k, t, end);
+      o.frequency.setValueAtTime(f * k * (rnd() < 0.5 ? 0.84 : 1.12), t);
+      o.frequency.exponentialRampToValueAtTime(f * k, t + Math.min(0.45, d * 0.5));
+      o.frequency.setValueAtTime(f * k, t + d);
+      o.frequency.exponentialRampToValueAtTime(f * k * 0.92, t + d + 1.4);
+      o.connect(gain(ctx, a)).connect(g);
+      return o;
+    });
+    vibrato(ctx, os, t, end, 3.8, 16, 0.4);
+    g.connect(out);
+  },
+  shell: struck('shell', [[1, 1, 0.09], [1.83, 0.7, 0.07], [3.1, 0.5, 0.04]], 0.22, 0.6),
+  piston: (n) => { drum(n, { drop: 1.25, die: 0.09, skin: 0.5, tone: 1500 }); shaker({ ...n, f: 2400, v: n.v * 0.3 }, { attack: 0.01, die: 0.05 }); },
+  steam: (n) => shaker(n, { attack: 0.02, die: 0.13, q: 0.7 }),
+  clap: ({ ctx, out, t, v, rnd }) => { for (const at of [0, 0.011, 0.023]) shaker({ ctx, out, t: t + at + rnd() * 0.004, f: 1500, v: v * 1.5, d: 0.05, rnd }, { attack: 0.001, die: at ? 0.03 : 0.006, q: 1.4 }); },
+  tick: ({ ctx, out, t, f, v, rnd }) => shaker({ ctx, out, t, f: Math.min(9000, f * 2), v: v * 0.8, d: 0.02, rnd }, { attack: 0.001, die: 0.006, q: 4 }),
+  hammered: struck('hammered', [[1, 1, 1.1], [2.005, 0.55, 0.8], [3.02, 0.4, 0.55], [4.04, 0.22, 0.4], [5.08, 0.14, 0.3], [6.1, 0.08, 0.2]], 1.6, 0.16),
+  concertina: (n) => blown(n, { amps: [0.7, 0.5, 0.6, 0.3, 0.4, 0.2, 0.25, 0.12, 0.1, 0.06], key: 'concertina', breath: 0.01, attack: 0.09, cents: 3, loud: 0.17 }),
   frame: (n) => drum(n, { drop: 1.5, die: 0.2, skin: 0.35, tone: 2200 }),
   sand: (n) => shaker(n, { attack: 0.09, die: 0.07, q: 0.8 }),
   seeds: (n) => shaker(n, { attack: 0.008, die: 0.03 }),
