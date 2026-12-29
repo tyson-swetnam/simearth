@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101216">
+  <meta name="description" content="Raise a planet from magma to machines. A living-world simulation in Rust and WebGPU.">
+  <title>Tellurion</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='15' cy='17' r='10' fill='%232d6da8'/%3E%3Cpath d='M8 13c4-1 5 3 9 2s5-5 6-3-1 9-5 9-9-3-10-8Z' fill='%2374a854'/%3E%3Ccircle cx='27' cy='6' r='3' fill='%23d9b25f'/%3E%3C/svg%3E">
+</head>
+<body>
+  <canvas id="planet" tabindex="0" aria-label="The planet. Drag to turn it, scroll to zoom, click to use the chosen tool."></canvas>
+  <canvas id="marks" aria-hidden="true"></canvas>
+  <header id="top"></header>
+  <nav id="rail" aria-label="Tools"></nav>
+  <div id="flyout" hidden></div>
+  <section id="place" hidden aria-label="What is here"></section>
+  <div id="view"></div>
+  <div id="ribbon"></div>
+  <aside id="drawer" hidden></aside>
+  <nav id="tabs" aria-label="Panels"></nav>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <dialog id="dialog"></dialog>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

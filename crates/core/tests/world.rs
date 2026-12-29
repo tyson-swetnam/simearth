@@ -1,0 +1,448 @@
+use tellurion_core::chem;
+use tellurion_core::params::{DEFS, P};
+use tellurion_core::scenario::PRESETS;
+use tellurion_core::tools::TOOLS;
+use tellurion_core::{World, bio, civ, create, geo, life, mirror, petal};
+
+fn run(w: &mut World, n: usize) {
+    for _ in 0..n {
+        w.tick();
+        w.events.clear();
+    }
+}
+fn check(w: &World, what: &str) {
+    let s = &w.stats;
+    for (v, name) in [(s.temp, "temp"), (s.rain, "rain"), (w.air.co2, "co2"), (w.air.o2, "o2"), (w.sea, "sea"), (w.water, "water"), (s.npp_land, "npp"), (w.day_len, "day")] {
+        assert!(v.is_finite(), "{what}: {name} is {v}");
+    }
+    assert!(w.air.co2 >= 0.0 && w.air.o2 >= 0.0, "{what}: negative gas");
+    assert!((0.0..=1.0001).contains(&s.land), "{what}: land {}", s.land);
+    for c in 0..w.grid.n() {
+        assert!(w.elev[c].is_finite() && w.cl[c].iter().all(|x| x.is_finite()), "{what}: cell {c}");
+        assert!((0.0..=1.001).contains(&w.flora[c]), "{what}: flora {}", w.flora[c]);
+        assert!(w.pop[c] >= 0.0 && w.civ[c] >= 0.0 && w.ice[c] >= 0.0);
+    }
+}
+fn tool(key: &str) -> usize {
+    TOOLS.iter().position(|t| t.key == key).unwrap_or_else(|| panic!("no tool {key}"))
+}
+
+macro_rules! preset_tests {
+    ($($name:ident $i:expr),*) => {$(
+        #[test]
+        fn $name() {
+            let mut w = create($i, 5, 256);
+            run(&mut w, 260);
+            check(&w, PRESETS[$i].name);
+            // A snapshot is exact, and the copy goes on to live the same life.
+            let bytes = w.save();
+            let mut copy = World::load(&bytes).expect("loads");
+            assert!(copy.save() == bytes, "round trip changed something");
+            run(&mut w, 40);
+            run(&mut copy, 40);
+            assert!(copy.save() == w.save(), "histories diverged after loading");
+        }
+    )*};
+}
+preset_tests!(first_light 0, earth 1, mars 2, venus 3, sirocco 4, rime 5, petalworld 6);
+
+#[test]
+fn same_seed_same_world() {
+    let (mut a, mut b, mut c) = (create(0, 42, 256), create(0, 42, 256), create(0, 43, 256));
+    run(&mut a, 60);
+    run(&mut b, 60);
+    run(&mut c, 60);
+    assert!(a.save() == b.save());
+    assert!(a.save() != c.save());
+}
+
+#[test]
+fn earth_starts_like_earth() {
+    let w = create(1, 1, 256);
+    let s = &w.stats;
+    assert!((14.0..18.0).contains(&s.temp), "temp {}", s.temp);
+    assert!((850.0..1150.0).contains(&s.rain), "rain {}", s.rain);
+    assert!((0.25..0.31).contains(&s.land), "land {}", s.land);
+    assert!((35.0..65.0).contains(&s.npp_land), "npp {}", s.npp_land);
+    assert!((35.0..60.0).contains(&s.npp_sea), "npp sea {}", s.npp_sea);
+}
+
+#[test]
+fn damaged_saves_are_refused() {
+    let mut w = create(5, 1, 256);
+    let good = w.save();
+    assert!(World::load(b"nonsense").is_err());
+    assert!(World::load(&good[..good.len() / 2]).is_err());
+    assert!(World::load(&good[..good.len() - 1]).is_err());
+    let mut bad = good.clone();
+    let n = bad.len();
+    bad[n - 3 * w.grid.n()..].fill(250);
+    assert!(World::load(&bad).is_err(), "bad indices accepted");
+}
+
+/// Continents must stay continents: most land has land all round it.
+#[test]
+fn continents_hold_together() {
+    let mut w = create(0, 7, 256);
+    for _ in 0..450 {
+        w.begin();
+        w.finish();
+        w.events.clear();
+    }
+    let cont: Vec<usize> = (0..w.grid.n()).filter(|&c| w.thick[c] > geo::CONT && w.grid.cos[c / 256] > 0.3).collect();
+    let near = |c: usize| (0..8).filter(|&k| w.thick[w.grid.nb(c, k)] > geo::CONT).count();
+    let whole = cont.iter().filter(|&&c| near(c) >= 5).count() as f32 / cont.len() as f32;
+    assert!(whole > 0.7, "only {whole} of the crust is in one piece");
+    let share: f32 = (0..w.grid.n()).filter(|&c| w.thick[c] > geo::CONT).map(|c| w.grid.area[c / 256]).sum();
+    assert!((0.12..0.65).contains(&share), "continental share {share}");
+}
+
+#[test]
+fn sea_level_holds_the_water() {
+    let w = create(1, 1, 256);
+    let vol: f32 = (0..w.grid.n()).map(|c| (w.sea - w.elev[c]).max(0.0) * w.grid.area[c / 256]).sum();
+    let want = w.water - w.ice_gel;
+    assert!((vol - want).abs() < 0.01 * want, "{vol} m held, {want} m present");
+    assert!(w.sea.abs() < 120.0, "sea level {}", w.sea);
+}
+
+#[test]
+fn seawater_chemistry_matches_the_textbook() {
+    // Modern surface water: DIC 2.05, alkalinity 2.35 mmol/kg, calcium 10.3, 15 °C.
+    let s = chem::carbonate(2.05e-3, 2.35e-3, 10.3e-3, 15.0);
+    assert!((8.0..8.35).contains(&s.ph), "pH {}", s.ph);
+    assert!((200e-6..420e-6).contains(&s.pco2), "pCO2 {}", s.pco2);
+    assert!((3.0..7.5).contains(&s.omega), "omega {}", s.omega);
+    // Adding CO₂ acidifies.
+    assert!(chem::carbonate(2.25e-3, 2.35e-3, 10.3e-3, 15.0).ph < s.ph - 0.2);
+}
+
+#[test]
+fn bodies_follow_quarter_power_scaling() {
+    let ratio = |f: &dyn Fn(f32) -> f32| (f(1000.0) / f(1.0)).log10() / 3.0;
+    let b = ratio(&|m| bio::metabolic_rate(m, 20.0, false));
+    let g = ratio(&|m| bio::generation_years(m, 20.0, false));
+    let d = ratio(&|m| bio::density(0.5, m, 20.0, false));
+    assert!((b - 0.75).abs() < 0.01, "metabolism exponent {b}");
+    assert!((g - 0.25).abs() < 0.01, "generation exponent {g}");
+    assert!((d + 0.75).abs() < 0.01, "density exponent {d}");
+    // Endotherms burn far more than ectotherms of the same size.
+    assert!(bio::metabolic_rate(1.0, 20.0, true) > 4.0 * bio::metabolic_rate(1.0, 20.0, false));
+}
+
+#[test]
+fn sap_obeys_pipe_flow() {
+    let h = |r| bio::hydraulic_height(2.0e6, 1e-3, r, 0.2, 20.0);
+    assert!(h(4e-5) > h(1e-5), "wider vessels should lift sap higher");
+    assert!(h(1.0) < 2.0e6 / (998.0 * 9.7), "nothing beats gravity");
+}
+
+#[test]
+fn petals_hold_the_temperature() {
+    let mut w = create(petal::PRESET, 3, 256);
+    let mut t = vec![];
+    for k in 0..900 {
+        w.tick();
+        if k > 250 && w.p[P::Solar] < 1.2 {
+            t.push(w.stats.temp);
+        }
+    }
+    let (lo, hi) = t.iter().fold((f32::MAX, f32::MIN), |a, &x| (a.0.min(x), a.1.max(x)));
+    assert!(w.stats.flora > 0.2, "blooms {}", w.stats.flora);
+    assert!(hi - lo < 14.0 && lo > 0.0 && hi < 32.0, "range {lo}..{hi}");
+}
+
+#[test]
+fn every_tool_works_and_costs() {
+    let mut w = create(1, 2, 256);
+    run(&mut w, 40);
+    let sea = (0..w.grid.n()).min_by(|&a, &b| w.elev[a].total_cmp(&w.elev[b])).unwrap();
+    for (i, t) in TOOLS.iter().enumerate() {
+        let green = (0..w.grid.n()).max_by(|&a, &b| w.flora[a].total_cmp(&w.flora[b])).unwrap();
+        let c = match t.key {
+            "wave" => sea,
+            "mirror" => (0..w.grid.n()).find(|&c| w.elev[c] < w.sea && w.temp(c) > 15.0).unwrap(),
+            "fire" | "spores" => green,
+            "seed" => (0..w.grid.n()).find(|&c| w.civ[c] == 0.0 && life::suitability(&w, 11, c) > 0.3).unwrap(),
+            "settle" => (0..w.grid.n()).find(|&c| w.civ[c] == 0.0 && w.elev[c] > w.sea && civ::capacity(&w, c, 2.0) > 0.02).unwrap(),
+            _ => green,
+        };
+        w.flux = 1000.0;
+        let done = w.apply(i, c, 0.08, 11);
+        if t.key == "move" {
+            assert!(done.is_err());
+            continue;
+        }
+        assert!(done.is_ok(), "{}: {done:?}", t.key);
+        assert_eq!(w.flux, 1000.0 - t.cost, "{}", t.key);
+        run(&mut w, 3);
+        check(&w, t.key);
+        w.flux = 0.0;
+        assert!(t.cost == 0.0 || w.apply(i, c, 0.08, 11).is_err());
+    }
+    assert!(w.apply(999, 0, 0.1, 0).is_err() && w.apply(tool("raise"), usize::MAX, 0.1, 0).is_err());
+}
+
+#[test]
+fn an_ice_comet_brings_water() {
+    let mut w = create(2, 2, 256);
+    let before = w.water;
+    w.flux = 500.0;
+    w.apply(tool("comet"), 9000, 0.1, 0).unwrap();
+    assert!(w.water > before + 30.0);
+}
+
+#[test]
+fn life_can_be_moved() {
+    let mut w = create(1, 2, 256);
+    let from = (0..w.grid.n()).find(|&c| w.clade[c] == 11 && w.civ[c] == 0.0).unwrap();
+    let to = (0..w.grid.n()).rev().find(|&c| w.clade[c] != 11 && w.civ[c] == 0.0 && life::suitability(&w, 11, c) > 0.3).unwrap();
+    w.relocate(from, to).unwrap();
+    assert_eq!((w.clade[from], w.clade[to]), (0, 11));
+}
+
+#[test]
+fn levers_at_their_limits_do_not_break_the_world() {
+    std::thread::scope(|s| {
+        for hi in [false, true] {
+            s.spawn(move || {
+                let mut w = create(1, 9, 256);
+                for (i, d) in DEFS.iter().enumerate() {
+                    w.p.set(i, if hi { d.max } else { d.min });
+                }
+                run(&mut w, 150);
+                check(&w, if hi { "all high" } else { "all low" });
+            });
+        }
+    });
+}
+
+#[test]
+fn makers_leave_machines_behind() {
+    let mut w = create(1, 2, 256);
+    run(&mut w, 30);
+    w.ark = 0.9999;
+    for _ in 0..40 {
+        // Hold one people at the last age until the arks are done, however hungry for power it is.
+        if let Some(p) = w.polities.iter_mut().find(|p| p.alive) {
+            p.tech = 8.0;
+        }
+        if w.departed {
+            break;
+        }
+        run(&mut w, 1);
+    }
+    run(&mut w, 2);
+    assert!(w.departed && w.civ_clade == 0);
+    assert!(w.clade.contains(&life::MACHINES));
+}
+
+/// Hundreds of millions of years of weathering, burial and brightening sun must leave a
+/// living ocean near neutral, not a bath of soda or acid.
+#[test]
+fn oceans_stay_buffered_through_deep_time() {
+    let mut w = create(1, 7, 256);
+    w.civ.fill(0.0);
+    w.polity.fill(0);
+    w.polities.clear();
+    w.civ_clade = 0;
+    for g in w.grade.iter_mut() {
+        *g = (*g).min(3);
+    }
+    // Impacts and great eruptions may sour the sea for a step or two; drift may not.
+    let mut odd = 0;
+    for _ in 0..500 {
+        w.tick();
+        odd += !(7.4..8.8).contains(&w.chem.ph) as u32;
+        assert!((6.5..9.5).contains(&w.chem.ph), "tick {}: pH {}", w.tick, w.chem.ph);
+    }
+    assert!(odd < 20, "pH was out of range for {odd} of 500 steps");
+    assert!(w.air.o2 > 0.04 && w.air.co2 > 2e-5, "O2 {} CO2 {}", w.air.o2, w.air.co2);
+}
+
+/// Coal needs wet lowland forest; oil needs shallow sea and plankton; both need time.
+#[test]
+fn fuel_forms_only_where_life_was_buried() {
+    let mut w = create(0, 12, 256);
+    run(&mut w, 300);
+    assert!(w.flora_stage == 0 && w.stats.coal == 0.0, "coal before plants: {}", w.stats.coal);
+    let mut dead = create(2, 5, 256);
+    run(&mut dead, 200);
+    assert!(dead.stats.coal < 1e-6 && dead.stats.oil < 1e-6, "fuel on a lifeless world");
+    let earth = create(1, 1, 256);
+    assert!(earth.stats.coal > 0.003 && earth.stats.oil > 0.002);
+    assert!(earth.laid[0] < earth.laid[1], "Earth's coal is older than its oil");
+}
+
+/// Ages come in the order and at about the speed they did here.
+#[test]
+fn tools_quicken() {
+    let mut w = create(1, 7, 256);
+    let mut at = [0f64; 9];
+    let (coal, start) = (w.stats.coal, w.year);
+    let mut worked = 0f32;
+    for _ in 0..1200 {
+        let years = w.year - start;
+        let lead = w.lead_tech();
+        for (k, t) in at.iter_mut().enumerate() {
+            if *t == 0.0 && lead >= k as f32 {
+                *t = years.max(1.0);
+            }
+        }
+        worked = worked.max(w.stats.worked);
+        w.tick();
+        w.events.clear();
+        if at[7] > 0.0 {
+            break;
+        }
+    }
+    assert!(at[7] > 0.0, "never got past the atom: {at:?}");
+    let (farm, engine, chip) = (at[4] - at[2], at[5] - at[4], at[7] - at[6]);
+    assert!((2_000.0..20_000.0).contains(&farm), "farm to sail took {farm}");
+    assert!((60.0..1_500.0).contains(&engine), "sail to steam took {engine}");
+    assert!((10.0..200.0).contains(&chip), "atom to the next age took {chip}");
+    assert!(worked > 0.05, "people changed only {worked} of the land");
+    assert!(w.stats.coal < coal, "nobody burned the coal");
+}
+
+/// Fire needs air that will feed it.
+#[test]
+fn thin_air_holds_no_flame() {
+    let mut w = create(1, 1, 256);
+    assert!(tellurion_core::fuel::flame(&w) > 0.9);
+    w.air.o2 = 0.08;
+    assert!(tellurion_core::fuel::flame(&w) == 0.0);
+}
+
+/// Version 2 knew fourteen kinds and no mirror life; its saves are the same bytes without those.
+#[test]
+fn older_saves_still_open() {
+    let mut w = create(1, 3, 256);
+    run(&mut w, 5);
+    w.best_grade.fill(0);
+    let known = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6, 1, 2];
+    w.best_grade[..14].copy_from_slice(&known);
+    let new = w.save();
+    let n = w.grid.n();
+    // The mirror block sits just before the byte-wide fields at the end.
+    let bytes = new.len() - 5 * n;
+    let mirror = bytes - 4 * n - 1;
+    let grades = new.windows(25).position(|x| x[..14] == known && x[14..].iter().all(|&b| b == 0)).unwrap();
+    let mut old = new[..grades + 14].to_vec();
+    old.extend(&new[grades + 25..mirror]);
+    old.extend(&new[bytes..]);
+    old[4..8].copy_from_slice(&2u32.to_le_bytes());
+    let mut back = World::load(&old).unwrap();
+    assert_eq!(back.best_grade, w.best_grade);
+    assert_eq!((&back.clade, &back.elev, back.mirror_tale), (&w.clade, &w.elev, 0));
+    assert!(back.mirror.iter().all(|&m| m == 0.0));
+    assert_eq!(back.save(), new, "an old game saved again is a new save");
+}
+
+/// A world like Earth with its animals but nobody thinking yet.
+fn wild(seed: u64) -> World {
+    let mut w = create(1, seed, 256);
+    w.civ.fill(0.0);
+    w.polity.fill(0);
+    w.polities.clear();
+    w.civ_clade = 0;
+    for g in w.grade.iter_mut().chain(w.best_grade.iter_mut()) {
+        *g = (*g).min(3);
+    }
+    w
+}
+
+/// Every way in and out of the water: the parents must live next to where the children can.
+#[test]
+fn animals_leave_the_sea_and_go_back() {
+    let crowd = |w: &mut World, id: u8| for c in 0..w.grid.n() {
+        if life::suitability(w, id, c) > 0.3 {
+            (w.clade[c], w.grade[c], w.pop[c]) = (id, 4, 0.8);
+        }
+    };
+    std::thread::scope(|s| for (child, parent) in [(14, 11), (15, 9), (16, 10), (17, 6), (18, 5), (19, 4), (7, 19)] { s.spawn(move || {
+        assert!(life::CLADES[child].parents.contains(&parent));
+        let mut w = wild(4);
+        for c in 0..w.grid.n() {
+            if w.clade[c] as usize == child {
+                (w.clade[c], w.grade[c], w.pop[c]) = (0, 0, 0.0);
+            }
+        }
+        (w.stats.clades[child], w.best_grade[child]) = (0.0, 0);
+        // Hurry it along.
+        w.p[P::Mutation] = 10.0;
+        let born = (0..150).any(|_| {
+            crowd(&mut w, parent);
+            w.tick();
+            w.events.iter().any(|e| e.cue == format!("clade.{child}"))
+        });
+        assert!(born, "{} never came of {}", life::CLADES[child].name, life::CLADES[parent as usize].name);
+    }); });
+    let mut w = wild(4);
+    run(&mut w, 60);
+    // Coasts move under them, so a few are always caught inland; they do not last.
+    let shore = |c: &usize| w.clade[*c] != 0 && w.pop[*c] > 0.1 && life::CLADES[w.clade[*c] as usize].realm == life::Realm::Shore;
+    let (all, lost) = (0..w.grid.n()).filter(shore).fold((0, 0), |a, c| (a.0 + 1, a.1 + !life::edge(&w, c) as usize));
+    assert!(all > 100 && lost * 10 < all, "{lost} of {all} shore animals are far from water");
+}
+
+#[test]
+fn a_forest_can_think_without_felling_itself() {
+    let mut w = wild(2);
+    w.civ_clade = life::COMMONROOT;
+    let worth = |w: &World, c: usize| life::suitability(w, life::COMMONROOT, c) * civ::capacity(w, c, 1.0);
+    let c = (0..w.grid.n()).max_by(|&a, &b| worth(&w, a).total_cmp(&worth(&w, b))).unwrap();
+    w.civ_clade = 0;
+    life::seed_clade(&mut w, life::COMMONROOT, c, 0.12);
+    civ::found(&mut w, c, 3.0);
+    let before = w.stats.flora;
+    run(&mut w, 260);
+    assert_eq!(w.civ_clade, life::COMMONROOT);
+    assert!(w.lead_tech() > 4.0 && w.stats.people > 5.0, "tech {} people {}", w.lead_tech(), w.stats.people);
+    assert!(w.stats.flora > 0.8 * before, "forests {} from {before}", w.stats.flora);
+}
+
+#[test]
+fn makers_let_things_loose() {
+    let mut w = create(1, 2, 256);
+    w.p[P::EfEthics] = 0.0;
+    w.polities.iter_mut().for_each(|p| p.tech = p.tech.max(7.45));
+    let mut seen = Vec::new();
+    for _ in 0..150 {
+        w.tick();
+        seen.extend(std::mem::take(&mut w.events).into_iter().map(|e| e.cue));
+        if w.departed {
+            break;
+        }
+    }
+    for cue in ["civ.vatkin", "civ.wardens"] {
+        assert!(seen.iter().any(|x| x == cue), "no {cue} in {seen:?}");
+    }
+    assert!(w.stats.clades[life::VATKIN as usize] > 0.001, "the Vatkin died out");
+}
+
+/// Mirror life takes hold, feeds its own animals and nobody else's, and leaves the chemistry alone.
+#[test]
+fn mirror_life_keeps_to_itself() {
+    let mut w = wild(3);
+    let c = (0..w.grid.n()).filter(|&c| w.elev[c] < w.sea).max_by(|&a, &b| w.micro[a].total_cmp(&w.micro[b])).unwrap();
+    let (fish, green) = (life::suitability(&w, 4, c), w.micro[c]);
+    assert!(fish > 0.0 && mirror::seed(&mut w, c));
+    assert_eq!(life::suitability(&w, 4, c), 0.0, "fish can eat mirror plankton");
+    assert!(life::suitability(&w, life::WIDDERSHELLS, c) > 0.0);
+    assert!(life::suitability(&w, life::VATKIN, c) >= 0.0 && w.micro[c] >= green);
+    // Give it half a planet.
+    for c in 0..w.grid.n() / 2 {
+        w.mirror[c] = 1.0;
+    }
+    run(&mut w, 120);
+    assert!(w.mirror.iter().all(|m| (0.0..=1.0).contains(m)));
+    assert!((0.2..0.95).contains(&w.stats.mirror), "share {}", w.stats.mirror);
+    let mixed = (0..w.grid.n()).filter(|&c| (0.2..0.8).contains(&w.mirror[c])).count();
+    assert!(mixed * 5 < w.grid.n(), "{mixed} cells still mixed");
+    assert!(w.stats.clades[life::WIDDERSHELLS as usize] > 0.0, "no mirror animals");
+    // And when it is gone, it is gone.
+    w.mirror.fill(0.0);
+    run(&mut w, 2);
+    assert_eq!(w.mirror_tale, mirror::GONE);
+}

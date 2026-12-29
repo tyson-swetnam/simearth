@@ -1,0 +1,8 @@
+[package]
+name = "tellurion-core"
+description = "Deterministic planetary simulation: crust, climate, life and civilisation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

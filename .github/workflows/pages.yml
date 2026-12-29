@@ -1,0 +1,55 @@
+# Test, build and publish the game to GitHub Pages.
+# Once only: Settings > Pages > Build and deployment > Source: GitHub Actions.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: www/package-lock.json
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+          version=$(sed -n 's/.*wasm-bindgen = "=\([^"]*\)".*/\1/p' crates/web/Cargo.toml)
+          cargo install wasm-bindgen-cli --version "$version" --locked
+      - run: cargo test --release
+      - run: node www/art/check.mjs && node www/audio/check.mjs
+      - run: npm ci
+        working-directory: www
+      - run: npm run build
+        working-directory: www
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: www/dist
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

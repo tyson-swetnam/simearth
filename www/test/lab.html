@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>Render lab</title>
+<style>body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style><canvas id="c"></canvas>
+<script type="module">
+import init, { View } from '../pkg/tellurion_web.js';
+await init();
+const c = document.getElementById('c');
+c.width = innerWidth; c.height = innerHeight;
+const view = await View.create(c);
+window.view = view;
+const w = new Worker(new URL('../src/sim.worker.js', import.meta.url), { type: 'module' });
+window.errors = [];
+w.onerror = (e) => errors.push(e.message);
+let waiters = [];
+w.onmessage = async (e) => {
+  const m = e.data;
+  if (m.t === 'planet') view.set_planet(m.width, m.height, window.detail || 2048, m.seed, m.preset === 6);
+  if (m.t === 'frame') {
+    view.upload(m.ground, m.skin, m.env);
+    if (m.overlay) view.upload_overlay(m.overlay, window.nearest, 0.85); else view.upload_overlay(new Uint8Array(), false, 0);
+    for (const x of m.moves) view.apply_move(x.rot, x.map);
+    if (m.flow) view.set_flow(m.flow, [0, 0.045, 0.13, 0.05][m.flowKind]);
+    window.stats = m.stats; window.tickMs = m.tickMs; window.gpu = m.gpu;
+    w.postMessage({ t: 'ack' });
+  }
+  if (['crash', 'failed', 'toast'].includes(m.t)) errors.push(m.t + ': ' + m.text);
+  waiters = waiters.filter((x) => !(x.t === m.t && (x.done(m), true)));
+};
+window.wait = (t) => new Promise((done) => waiters.push({ t, done }));
+window.send = (m) => w.postMessage(m);
+window.topo = async (name) => {
+  const r = await fetch(`/planets/${name}.topo`);
+  const s = r.body.pipeThrough(new DecompressionStream('gzip'));
+  view.set_topography(new Uint8Array(await new Response(s).arrayBuffer()), true);
+};
+let now = 1000;
+window.skip = (n) => { for (let i = 0; i < n; i++) view.advance(0.033); };
+window.up = true;
+</script>

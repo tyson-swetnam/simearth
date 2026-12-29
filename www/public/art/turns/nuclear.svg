@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+<defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="#0f1a2b"/><stop offset="0.55" stop-color="#4a2f4f"/><stop offset="1" stop-color="#c8412b"/></linearGradient><radialGradient id="g" ><stop offset="0" stop-color="#f9d27a" stop-opacity="1"/><stop offset="0.35" stop-color="#ee8a3c" stop-opacity="0.75"/><stop offset="1" stop-color="#c8412b" stop-opacity="0"/></radialGradient><linearGradient id="k" x2="0" y2="1"><stop stop-color="#f9d27a"/><stop offset="0.45" stop-color="#ee8a3c"/><stop offset="1" stop-color="#c8412b"/></linearGradient><linearGradient id="l" x2="0" y2="1"><stop stop-color="#ee8a3c"/><stop offset="0.3" stop-color="#8a5038"/><stop offset="1" stop-color="#3a2a24"/></linearGradient></defs>
+<rect width="640" height="400" fill="url(#s)"/>
+<ellipse cx="320" cy="206" rx="330" ry="190" fill="url(#g)"/>
+<path d="M0 60C80 48 150 66 220 56C160 80 60 78 0 72ZM430 40C510 26 580 46 640 34V46C570 60 490 58 430 40Z" fill="#c8412b" opacity=".6"/>
+<path d="M288 214C304 190 306 160 300 128H340C334 160 336 190 352 214Z" fill="url(#k)"/><path d="M322 128H340C334 160 336 190 352 214H328C322 190 324 160 322 128Z" fill="#c8412b"/>
+<path d="M320 24C290 16 264 28 258 46C232 46 218 64 226 82C212 96 222 116 244 116C254 130 280 134 296 126C310 136 332 136 344 126C362 134 388 130 396 116C418 116 428 96 414 82C422 64 408 46 382 46C376 28 350 16 320 24Z" fill="#c8412b"/>
+<path d="M320 24C290 16 264 28 258 46C232 46 218 64 226 82C238 96 262 98 276 86C296 98 330 96 342 80C366 86 392 76 382 46C376 28 350 16 320 24Z" fill="#ee8a3c"/>
+<path d="M300 30C280 30 268 42 270 54C254 56 250 72 260 78C276 82 284 72 296 74C318 78 336 64 330 46C326 34 314 28 300 30Z" fill="#f9d27a"/>
+<path d="M244 116C254 130 280 134 296 126C310 136 332 136 344 126C362 134 388 130 396 116C372 124 356 108 340 114C320 122 300 108 284 114C268 122 256 112 244 116Z" fill="#4a2f4f"/>
+<ellipse cx="320" cy="156" rx="46" ry="8" fill="none" stroke="#f9d27a" stroke-width="5" opacity=".9"/>
+<path d="M210 216C216 200 240 196 256 202C270 188 296 190 306 200C326 188 350 190 362 200C384 192 418 198 430 216Z" fill="#f9d27a"/><path d="M306 216C316 200 350 198 362 200C384 192 418 198 430 216Z" fill="#ee8a3c"/>
+<path d="M0 206L60 196L110 208L170 200L230 214H420L480 202L540 210L590 196L640 206V230H0Z" fill="#4a2f4f"/>
+<path d="M0 216C160 210 480 210 640 216V400H0Z" fill="url(#l)"/>
+<ellipse cx="320" cy="218" rx="150" ry="7" fill="#f9d27a"/>
+<path d="M0 262C120 250 220 262 320 254S520 252 640 262V268C500 260 420 262 320 262S120 260 0 268ZM0 322C160 306 300 322 640 316V324C400 332 200 316 0 332Z" fill="#ee8a3c" opacity=".3"/>
+<path d="M82 262L-917.6 463.6H-605.6L142 262Z" fill="#1b1a1d" opacity=".75"/><path d="M201 250L-691.5 520H-606.5L211 250Z" fill="#1b1a1d" opacity=".75"/><path d="M194 304L-247 619H95L270 304Z" fill="#1b1a1d" opacity=".75"/><path d="M426 262L1083.2 559.6H1140.8L434 262Z" fill="#1b1a1d" opacity=".75"/><path d="M458 266L1189.4 541.6H1239.8L466 266Z" fill="#1b1a1d" opacity=".75"/><path d="M494 270L1294.4 527.6H1339.2L502 270Z" fill="#1b1a1d" opacity=".75"/><path d="M506 300L1157 601H1463L574 300Z" fill="#1b1a1d" opacity=".75"/><path d="M368 240L843.2 497.4H930.4L376 240Z" fill="#1b1a1d" opacity=".75"/><path d="M294 238L8 502H152L306 238Z" fill="#1b1a1d" opacity=".75"/>
+<g fill="#1b1a1d"><path d="M78 264L92 246L108 250L122 236L138 248L146 264ZM202 252L204 224L198 212L206 218L212 208L210 252ZM190 306L204 280L226 284L244 262L262 274L274 306ZM428 264V236H433V264ZM460 268V238H465V268ZM496 272V241H501V272ZM502 302L514 276L536 280L552 258L570 276L580 302ZM370 241V224L364 216L372 219L378 212L375 241ZM290 239L296 230L304 232L310 239Z"/><path d="M430 242L463 246L498 249M430 252L463 256" stroke="#1b1a1d" stroke-width="2.500" fill="none"/></g>
+<path d="M92 246L108 250L122 236L138 248L144 262M204 280L226 284L244 262L262 274L272 303M504 299L514 276L536 280L552 258L570 276M429 263V236M461 267V238M497 271V241M210 250V212M371 240V224M296 230L304 232L309 238" stroke="#f9d27a" stroke-width="3" fill="none"/>
+</svg>

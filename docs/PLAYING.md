@@ -1,0 +1,203 @@
+# Playing Tellurion
+
+You look after a planet. You cannot order anyone about; you push on the ground, the sky, the sea and the
+living, and they answer to one another. This guide covers what everything does and how to reach each goal.
+
+![Earth in the Hearth age, with the sky tools and the report open](img/earth.jpg)
+
+## Starting
+
+1. Open the game in a browser with WebGPU (current versions of Chrome, Edge, Safari and Firefox have it on most computers).
+2. Choose a world and press **Begin**. Clicking a card also plays that world's theme.
+3. Two settings matter for speed. The **simulation grid** is how finely the planet is worked out: 256 is quick, 512 is a
+   good desktop choice, 1024 is heavy. **Surface detail** is only how finely it is drawn.
+   The **seed** decides the shape of invented worlds.
+
+Time runs from the top bar: pause, one step, *Slow*, *Steady*, *Fast*, *Flat out*. A step is not a fixed length. It
+is two million years while the crust cools and half a year once there are computers. The present length is shown under the date.
+
+## The worlds and their goals
+
+| World | What it is | Goal | How to begin |
+|---|---|---|---|
+| **First Light** | A ball of magma. Every seed is different | Raise a people who can leave | Let it cool. Ice comets bring water if it is short. Life starts by itself in warm shallow sea |
+| **Earth** | Real terrain, 12,000 years ago, first fields | Reach the Starward age and launch the arks | Set energy and effort early, then keep the peace and the climate |
+| **Mars** | Real terrain, thin air, buried ice | Open water, mean above 5 °C, plants on a tenth of the land | Thicken the air (carbon stack, nitrogen kiln), warm it, then spores |
+| **Venus** | Real terrain under ninety bars of CO₂ | Mean below 40 °C, with seas | Carbon sinks, less sunlight, then ice comets for water |
+| **Sirocco** | Dunes from pole to pole | Plants on a third of the land | Ice comets and rain, then spores from the poles inward |
+| **Rime** | An ocean under ice with a heavy moon | Ice on less than a quarter of the globe, animals alive | More greenhouse and starlight; mind the animals as it warms |
+| **Petalworld** | Two flowers and a brightening star | Keep them alive until the star is a third brighter | Mostly watch. Seeding tools do not work here |
+
+You can go on playing after a goal is reached.
+
+## Controls
+
+| | |
+|---|---|
+| Drag | Turn the planet |
+| Scroll, pinch, `+` `-` | Zoom |
+| Right-drag | Tilt and turn |
+| Shift-drag | Turn the planet while a brush is chosen |
+| Arrow keys | Move |
+| `Space`, `1` to `4`, `.` | Pause or play, speed, one step |
+| `P` | Next projection |
+| `S`, `M`, `Esc` | Saves, sound on or off, put the tool down |
+
+With no tool chosen, click anywhere to **look**: climate, rock, plants, the animal living there, its size and
+metabolism, and whose land it is.
+
+**The map** can be a globe, Equirectangular, Equal Earth, Mollweide, Winkel Tripel, Azimuthal equidistant or
+Stereographic. The list at the lower left colours it by any of 29 other readings, from sea-floor age to pollution. Flow lines
+show winds, ocean currents or plate motion.
+
+## Flux and tools
+
+Tools cost **Flux**, the energy a planet can spare. It refills every step, faster with volcanoes, microbes, plants,
+animals and know-how, so a barren world is poor and a living one is rich. You can hold 5,000.
+
+| Tool | Cost | |
+|---|---|---|
+| Raise land, Lower land | 6 | Brushes: hold and drag |
+| Volcano | 60 | New land, CO₂ and an ash winter |
+| Earthquake | 40 | Breaks ground and cities. Under the sea it raises a wave |
+| Tidal wave | 45 | Must start at sea. Scours every low coast nearby |
+| Great storm | 30 | Wrecks coasts, stirs the sea, brings rain |
+| Asteroid | 120 | A crater, dust, and extinction nearby |
+| Ice comet | 90 | An impact that delivers water |
+| Capture moon | 700 | Tides follow. Four moons at most |
+| Sling moon away | 300 | Moves the nearest moon a quarter farther out |
+| Mirror stone | 400 | Drops life of the opposite hand into the sea. See below |
+| Seed life | 80 | Plants the chosen kind of creature, where it can live |
+| Spread spores | 40 | Brush: microbes and hardy plants |
+| Spark | 220 | Life here advances thirty times faster for 150 steps |
+| Cull | 15 | Brush: clears animals and settlements |
+| Wildfire | 25 | Runs through dry vegetation |
+| Plague | 40 | Sickens animals and peoples in a wide circle |
+| Relocate | 20 | Click what to move, then where to put it |
+| Found a people | 350 | A tribe with the leading know-how of the day |
+| Atomic test | 90 | One warhead. Fallout lingers |
+| Smog | 20 | Brush: fouls the air |
+| Carbon stack, Carbon sink | 150 | Adds or buries CO₂ for 200 steps |
+| Oxygen loom, Nitrogen kiln, Mist engine | 180 | Adds oxygen, adds air, draws deep water up, for 200 steps |
+| Grove engine | 150 | Plants whatever can grow around it for 200 steps |
+
+If a tool is refused, the notice says why.
+
+## Levers
+
+Levers cost nothing, but nothing on a planet moves alone. Most are multipliers where ×1 is the natural rate; the
+button beside each puts it back.
+
+- **Geosphere:** volcanic activity, erosion, continental drift, core heat and cooling, impacts, axial tilt, tidal pull.
+- **Atmosphere:** solar input, cloud albedo and formation, greenhouse effect, rainfall, surface albedo, sea–air heat exchange.
+- **Biosphere:** reproduction, mutation, rate of advance, thermal tolerance, CO₂ absorption and generation.
+- **Energy:** how peoples share their investment between biomass, sun and wind, water and geothermal, fossil fuel and nuclear.
+- **Effort:** how they share their work between farming, research, medicine, arts, philosophy and stewardship.
+
+Energy and effort are shares of a whole, so raising one lowers the rest. Arts calm unrest, philosophy prevents wars,
+medicine shrinks plagues, stewardship cleans pollution.
+
+## How a planet grows up
+
+1. **Forge.** Magma cools, vapour rains out, plates begin to move.
+2. **Broth.** Life begins in warm shallow sea. Microbe guilds arrive one after another, and the one that splits water fills
+   the sky with oxygen. That poisons much of what came before.
+3. **Bloom.** Animals. New kinds split from old ones, starting a step behind their parents. Each needs its own temperature,
+   oxygen and, on land, rain. The report shows which are alive; rest the pointer on one to see where it came from.
+4. **Dawn.** One clever kind starts to shape stones. Becoming fully clever takes hundreds of thousands of years.
+5. **Hearth.** Fire, then farming, metal and sail. Fire needs at least some oxygen and something to burn.
+6. **Engine.** Engines, the atom, clean power, and then the arks.
+
+| Kind | Lives in | Best at | Needs |
+|---|---|---|---|
+| Siphonids, Medusids, Carapids, Finbacks, Inkwits | Sea | 14 to 20 °C | Microbes to eat, and more oxygen the later they come |
+| Skitterlings | Land | 23 °C | A little rain |
+| Mudwalkers | Land | 22 °C | Wet ground (600 mm a year) |
+| Mycelids | Land | 16 °C | The most rain (700 mm) |
+| Scalebacks | Land | 27 °C | Very little rain |
+| Plumewings, Furbearers | Land | 17 °C, 13 °C | Plenty of oxygen; both bear a wide range |
+| Loomkin | Land | 24 °C | Some rain |
+
+### In and out of the water
+
+Where sea meets land, kinds cross over. Big tides (a close moon) make crossings onto the shore more likely.
+
+| Kind | Lives in | Comes from | Best at |
+|---|---|---|---|
+| Mudfins | Water's edge | Finbacks. The way ashore: Mudwalkers descend from them, and everything with a spine from those | 23 °C |
+| Mantlewalkers | Land | Inkwits | 22 °C, and soaking forest (900 mm) |
+| Pondstriders | Water's edge | Skitterlings gone back to still water | 21 °C |
+| Deepsingers | Sea | Furbearers gone back to the sea | 8 °C, over a very wide range |
+| Tidebacks | Water's edge | Scalebacks | 26 °C |
+| Floewings | Water's edge | Plumewings that gave up the air | -2 °C |
+
+The water's edge is every coast, the shallow shelf beside it, and low wet country full of rivers. Kinds that live there eat
+from both sides. If they become a people they begin as fishers, and learn to live inland by the time they farm.
+
+### Minds that are not animals
+
+- **Commonroot** wakes in tall forest wired together by fungi: one tree with thousands of trunks. **Bloomweave** wakes in thick
+  algae over shallow ground. Each is a single body and thinks as well as it is joined up, so a wide unbroken grove climbs far
+  faster than scattered ones. They live on light, take no notice of the animals among them, never clear their own forest,
+  and seldom quarrel with themselves. A thinking forest is rare. Protect one, or use a Spark.
+- **Vatkin** are designed by a people in the last ages and get out. They can eat anything alive, of either hand. More effort on
+  philosophy makes an escape less likely.
+- **Wrights** are machines. A late people sends them to look after wild country, and they stay on when the arks have gone. Left
+  alone long enough, they may start again where their makers stopped.
+
+### Mirror life
+
+Everything alive is built from molecules that twist one way. Very rarely, on a young world with no animals yet, an asteroid
+brings life that twists the other. It breathes the same air and wants the same light and phosphate, but nothing of one hand
+can eat the other. It shows violet from orbit; the **Mirror life** map gives the share.
+
+Where the two meet they sort into one or the other, and small patches are usually swallowed. In its favour, no ordinary
+animal grazes it. Once it holds enough sea it grows animals of its own, **Widdershells** and then the land-living
+**Widderkin**, and mirror plants come ashore. The more of the planet it takes, the hungrier everything else gets. The Impacts
+lever makes an arrival more likely, and a Mirror stone makes it certain.
+
+### Who can become a people
+
+Most kinds can. Siphonids, Medusids and Mudfins never do, and Inkwits, Mantlewalkers, Loomkin and warm-blooded kinds have the
+best chances. Which one gets there first is different on every world.
+
+### Coal, oil and the way to engines
+
+Swamp forest buried under water becomes peat and then coal. Plankton in still, shallow, airless sea becomes oil. Both take
+tens of millions of years, and both are used up. A people with no coal in reach can still build engines, slowly, on
+wood and falling water. Look at **Peat and coal** and **Oil and gas** on the map before deciding where a people should
+live. Burning them warms the planet; that CO₂ is really in the air.
+
+### Launching the arks
+
+Once a nation reaches the Starward age, arks are built as fast as the energy supply meets demand. The goal bar shows progress.
+
+## Reading the planet
+
+- **Report**: climate, air, sea chemistry, life, peoples and energy, as they are now.
+- **History**: charts of the whole past, as lines or a table. *Ask the history in SQL* lets you put your own questions to it.
+- **Log**: every event, with a picture. Click one to go there.
+- **The ribbon** at the bottom is mean temperature through time. Point at it for the date.
+
+## Saves
+
+The game saves every two minutes while time runs, when you leave the tab, and before starting another world. Press `S` to
+save by name, open an earlier moment, or export. Opening an old save starts a **branch**; what you did before is kept.
+
+Everything is stored in this browser on this computer, and nothing is uploaded. Clearing the browser's site data deletes
+it, so use **Export this planet** for anything you care about. **Export history (DuckDB)** gives you the records as a
+database file.
+
+## Sound
+
+The music follows the world and, once there are peoples, the age they have reached; peoples of the sea hear it through
+water. Zoom in to hear weather, landscape and the animals that live there. On an airless world you will hear next to nothing.
+Volumes for music, landmarks and tools, weather and animals, and buttons are under **?** at the top right.
+
+## If something goes wrong
+
+- **"This browser cannot draw the planet"** or **"The planet could not be drawn".** WebGPU is missing, switched off or refused. Update the
+  browser and the graphics driver, and check that graphics acceleration is on.
+- **It is slow.** Choose a 256 grid and 1024 surface detail, and leave *Climate on the graphics card* at *For large grids*.
+- **No sound.** Click once on the page: browsers keep quiet until you do. Then check `M` and the volumes.
+- **"Saves will be lost when this page closes."** Private windows and some settings refuse storage. Export the planet before closing.

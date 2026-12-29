@@ -1,0 +1,414 @@
+//! The simulation as the worker sees it.
+
+use crate::climate_gpu::ClimateGpu;
+use crate::json::{Obj, list, num, string};
+use crate::{flow, layers};
+use tellurion_core::params::{DEFS, P};
+use tellurion_core::scenario::PRESETS;
+use tellurion_core::tools::TOOLS;
+use tellurion_core::world::{MAX_FLUX, Phase};
+use tellurion_core::{World, bio, chem, civ, climate, create, life, petal};
+use wasm_bindgen::prelude::*;
+
+/// Everything about the game that never changes, for building the interface.
+#[wasm_bindgen]
+pub fn catalogue() -> String {
+    let presets = PRESETS.iter().map(|p| Obj::new().str("key", p.key).str("name", p.name).str("tag", p.tag)
+        .str("blurb", p.blurb).str("goal", p.goal).bool("real", p.real).end());
+    let levers = DEFS.iter().map(|d| Obj::new().str("key", d.key).str("label", d.label).str("group", d.group)
+        .num("min", d.min).num("max", d.max).num("def", d.default).str("unit", d.unit).str("help", d.help).end());
+    let tools = TOOLS.iter().map(|t| Obj::new().str("key", t.key).str("label", t.label).str("group", t.group)
+        .num("cost", t.cost).bool("brush", t.brush).bool("global", t.global).str("help", t.help).end());
+    let clades = life::CLADES.iter().enumerate().map(|(i, k)| Obj::new().str("name", k.name).str("blurb", k.blurb)
+        .str("home", match k.realm {
+            life::Realm::Sea => "Sea",
+            life::Realm::Land => "Land",
+            life::Realm::Shore => "Water's edge",
+        })
+        .str("from", &origin(i, k)).num("topt", k.t_opt).num("trange", k.t_range).num("rain", k.rain_min)
+        .num("o2", k.o2_min).str("dispersal", match k.dispersal {
+            life::Dispersal::Diffuse => "Drift (diffusion)",
+            life::Dispersal::Walk => "Random walk",
+            life::Dispersal::Levy => "Long jumps (Lévy flight)",
+            life::Dispersal::Eden => "Colony edge (Eden growth)",
+        })
+        .bool("warm", k.endotherm).raw("color", { let c = layers::CLADE_COLORS[i]; string(&format!("rgb({} {} {})", c[0], c[1], c[2])) }).end());
+    let guilds = chem::GUILDS.iter().map(|g| list([string(g.0), string(g.1)]));
+    let twelve = layers::TWELVE.iter().map(|c| string(&format!("rgb({} {} {})", c[0], c[1], c[2])));
+    Obj::new()
+        .raw("presets", list(presets)).raw("levers", list(levers)).raw("tools", list(tools)).raw("clades", list(clades))
+        .raw("guilds", list(guilds)).raw("grades", list(life::GRADES.iter().map(|g| string(g))))
+        .raw("ages", list(civ::AGES.iter().map(|g| string(g))))
+        .raw("floraStages", list(life::FLORA_STAGES.iter().map(|g| string(g))))
+        .raw("phases", list(Phase::NAMES.iter().map(|g| string(g))))
+        .raw("layers", layers::legends()).raw("nations", list(twelve)).num("maxFlux", MAX_FLUX).end()
+}
+
+/// Where a clade comes from, in a few words.
+fn origin(id: usize, k: &life::Clade) -> String {
+    match (k.way, k.parents) {
+        (life::Way::Machine, _) => "Built by a people of the last ages".into(),
+        (life::Way::Grown, _) => "Escapes from the vats of a late people".into(),
+        (life::Way::Green, _) if k.realm == life::Realm::Sea => "Wakes in thick algae over shallow ground".into(),
+        (life::Way::Green, _) => "Wakes in tall forest wired by fungi".into(),
+        (life::Way::Mirror, []) => "Arises in mirror seas".into(),
+        (_, []) => if id == 0 { String::new() } else { "The first animals".into() },
+        (_, p) => format!("Descends from {}", p.iter().map(|&i| life::CLADES[i as usize].name).collect::<Vec<_>>().join(" or ")),
+    }
+}
+
+#[wasm_bindgen]
+pub struct Sim {
+    w: World,
+    gpu: Option<ClimateGpu>,
+    psi: Vec<f32>,
+    seen_events: usize,
+}
+
+#[wasm_bindgen]
+impl Sim {
+    #[wasm_bindgen(constructor)]
+    pub fn new(preset: u8, seed: f64, width: usize) -> Sim {
+        Sim::wrap(create(preset, seed as u64, width))
+    }
+    fn wrap(mut w: World) -> Sim {
+        w.track_moves = true;
+        Sim { w, gpu: None, psi: vec![], seen_events: 0 }
+    }
+    pub fn load(data: &[u8]) -> Result<Sim, String> {
+        World::load(data).map(Sim::wrap)
+    }
+    pub fn save(&mut self) -> Vec<u8> {
+        self.w.save()
+    }
+
+    /// Try to move the climate step onto the GPU. Fails harmlessly where there is none.
+    pub async fn use_gpu(&mut self, on: bool) -> Result<(), String> {
+        self.gpu = if on { Some(ClimateGpu::new(self.w.grid.w, self.w.grid.h).await?) } else { None };
+        Ok(())
+    }
+    pub fn gpu_on(&self) -> bool {
+        self.gpu.is_some()
+    }
+    /// Step two copies of this world's climate `steps` times, one on the CPU and one on the graphics
+    /// card, and report how far apart they end. Only the climate runs, so nothing random gets in the
+    /// way. For `www/test/climate.mjs`.
+    pub async fn climate_gap(&mut self, steps: usize) -> Result<String, String> {
+        let data = self.w.save();
+        let (mut cpu, mut gpu) = (World::load(&data)?, World::load(&data)?);
+        let card = ClimateGpu::new(cpu.grid.w, cpu.grid.h).await?;
+        for _ in 0..steps {
+            climate::step_cpu(&mut cpu);
+            card.step(&mut gpu).await?;
+        }
+        let n = cpu.grid.n();
+        Ok(list(["air", "sea", "vapour", "rain"].iter().enumerate().map(|(k, name)| {
+            let gap = |c: usize| (cpu.cl[c][k] - gpu.cl[c][k]).abs();
+            // A value that is not a number must not slip through as "no difference".
+            let worst = (0..n).max_by(|&a, &b| gap(a).total_cmp(&gap(b))).unwrap_or(0);
+            let moved = (0..n).map(|c| (cpu.cl[c][k] - self.w.cl[c][k]).abs()).fold(0.0, f32::max);
+            Obj::new().str("name", name).num("max", gap(worst)).num("mean", (0..n).map(gap).sum::<f32>() / n as f32)
+                .num("moved", moved).num("row", (worst / cpu.grid.w) as f32).num("cpu", cpu.cl[worst][k]).num("gpu", gpu.cl[worst][k]).end()
+        })))
+    }
+    pub async fn tick(&mut self) -> Result<(), String> {
+        self.w.begin();
+        let mut done = false;
+        if let Some(g) = &self.gpu {
+            done = g.step(&mut self.w).await.is_ok();
+            if !done {
+                self.gpu = None;
+            }
+        }
+        if !done {
+            climate::step_cpu(&mut self.w);
+        }
+        self.w.finish();
+        // The renderer replays plate moves; a long backlog is not worth keeping.
+        let extra = self.w.moves.len().saturating_sub(24);
+        self.w.moves.drain(..extra);
+        Ok(())
+    }
+
+    pub fn width(&self) -> usize { self.w.grid.w }
+    pub fn height(&self) -> usize { self.w.grid.h }
+    pub fn preset(&self) -> u8 { self.w.preset }
+    pub fn seed(&self) -> f64 { self.w.seed as f64 }
+    /// Whether the crust is still where it was measured.
+    pub fn surveyed(&self) -> bool {
+        let start = match self.w.preset { 1 => 4.54e9, 2 | 3 => 4.5e9, _ => return false };
+        self.w.year - start < 1.9e6
+    }
+    pub fn ticks(&self) -> f64 { self.w.tick as f64 }
+
+    pub fn set_lever(&mut self, i: usize, v: f32) { self.w.p.set(i, v) }
+    pub fn set_name(&mut self, name: &str) { self.w.name = name.chars().take(60).collect() }
+    pub fn apply(&mut self, tool: usize, cell: usize, radius: f32, arg: u8) -> Result<(), String> {
+        self.w.apply(tool, cell, radius, arg).map_err(String::from)?;
+        self.w.measure();
+        Ok(())
+    }
+    pub fn relocate(&mut self, from: usize, to: usize) -> Result<(), String> {
+        self.w.relocate(from, to).map_err(String::from)
+    }
+
+    /// Height above the sea (m), temperature, rain and plant cover (negative where mirror-handed), as half floats.
+    pub fn pack_ground(&self) -> Vec<u16> {
+        let w = &self.w;
+        let petals = w.preset == petal::PRESET;
+        let mut out = Vec::with_capacity(w.grid.n() * 4);
+        for c in 0..w.grid.n() {
+            let wet = if petals { w.pale[c] } else { w.cl[c][3] };
+            // Below zero means mirror-handed: plants on land, plankton at sea.
+            let m = w.mirror[c];
+            let green = if w.elev[c] < w.sea { -w.micro[c] * m } else { w.flora[c] * (1.0 - 2.0 * m) };
+            out.extend([w.elev[c] - w.sea, w.temp(c), wet, green].map(half));
+        }
+        out
+    }
+    /// Cloud, ice, city and lava, one byte each.
+    pub fn pack_skin(&self) -> Vec<u8> {
+        let w = &self.w;
+        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u8;
+        let mut out = Vec::with_capacity(w.grid.n() * 4);
+        for c in 0..w.grid.n() {
+            let dense = w.civ[c] / (w.grid.area[c / w.grid.w] * 32768.0);
+            let lit = if w.polity[c] > 0 { (w.polities[w.polity[c] as usize - 1].tech - 4.2).clamp(0.12, 1.0) } else { 0.0 };
+            out.extend([layers::cloud(w, c), w.ice[c] / 400.0, dense.max(0.0).sqrt() * 1.1 * lit, w.lava[c].max(w.magma)].map(byte));
+        }
+        out
+    }
+    pub fn pack_overlay(&self, layer: usize) -> Vec<u8> {
+        let mut out = vec![0; self.w.grid.n() * 4];
+        layers::paint(&self.w, layer, &mut out);
+        out
+    }
+    pub fn flow(&mut self, kind: u8) -> Vec<f32> {
+        flow::field(&self.w, kind, &mut self.psi)
+    }
+    /// Sky and sea conditions the renderer needs, in the order `view::ENV` names them.
+    pub fn env(&self) -> Vec<f32> {
+        let w = &self.w;
+        let mut v = vec![
+            w.sea, w.air.pressure(), w.air.co2, w.air.o2, w.air.ch4, w.air.dust, w.magma, w.ring,
+            (w.chem.fe / 4.0e18).min(1.0) as f32, w.steam, w.tilt(), (w.preset == petal::PRESET) as u32 as f32,
+            w.moons.len() as f32,
+        ];
+        for m in &w.moons {
+            v.extend([m.dist, m.radius(), m.incl, m.phase]);
+        }
+        v
+    }
+
+    pub fn move_count(&self) -> usize { self.w.moves.len() }
+    pub fn move_rot(&self, i: usize) -> Vec<f32> { self.w.moves[i].rot.as_flattened().to_vec() }
+    pub fn move_map(&self, i: usize) -> Vec<u8> {
+        let m = &self.w.moves[i];
+        m.plate.iter().zip(&m.fresh).map(|(p, f)| p | (f & 128)).collect()
+    }
+    pub fn clear_moves(&mut self) { self.w.moves.clear() }
+
+    /// Headline numbers for the panels and the history tables.
+    pub fn stats(&self) -> String {
+        let w = &self.w;
+        let s = &w.stats;
+        let phase = w.phase();
+        let (goal, done) = w.goal().unwrap_or(("", 0.0));
+        let a = &w.air;
+        let c = &w.chem;
+        let kg = ((w.water - w.ice_gel).max(0.0) as f64 * 5.1e14 * 1027.0 * (1.0 - w.steam as f64)).max(1e15);
+        let nations = w.polities.iter().filter(|p| p.alive).count();
+        Obj::new()
+            .str("name", &w.name).num("preset", w.preset).num("seed", w.seed as f64).num("tick", w.tick as f64).num("year", w.year).num("era", w.era).num("dawn", w.dawn)
+            .num("phase", phase as u8).num("dt", w.dt * 1e6).num("flux", w.flux).num("income", w.income_rate())
+            .str("goal", goal).num("done", done).bool("won", w.won).num("width", w.grid.w as u32)
+            .num("temp", s.temp).num("rain", s.rain).num("cloud", s.cloud).num("land", s.land).num("ice", s.ice)
+            .num("micro", s.micro).num("flora", s.flora_land).num("fauna", s.fauna).num("fungi", s.fungi).num("fossil", s.fossil).num("peat", s.peat).num("coal", s.coal).num("oil", s.oil).num("worked", s.worked)
+            .num("coalYear", w.laid[0]).num("oilYear", w.laid[1]).raw("fuel", list(w.econ.fuel.iter().map(|x| num(*x))))
+            .num("nppLand", s.npp_land).num("nppSea", s.npp_sea).num("haze", s.haze).num("people", s.people).num("mirror", s.mirror).num("mirrorLand", s.mirror_land)
+            .raw("clades", list(s.clades.iter().map(|x| num(*x))))
+            .raw("best", list(w.best_grade.iter().map(|x| num(*x)))).num("floraStage", w.flora_stage).num("guilds", w.guilds)
+            .num("n2", a.n2).num("o2", a.o2).num("co2", a.co2).num("ch4", a.ch4).num("dust", a.dust).num("steam", w.steam).num("pressure", a.pressure())
+            .num("ph", c.ph).num("omega", c.omega).num("anoxia", c.anoxia).num("newp", c.newp)
+            .num("dic", c.dic / kg * 1e3).num("alk", c.alk / kg * 1e3).num("ca", c.ca / kg * 1e3).num("so4", c.so4 / kg * 1e3)
+            .num("po4", c.po4 / kg * 1e6).num("no3", c.no3 / kg * 1e6).num("fe", c.fe / kg * 1e6)
+            .num("corg", c.corg * 12e-15).num("ccarb", c.ccarb * 12e-15)
+            .raw("chemFlux", list(c.flux.iter().map(|x| num(*x * 1e-18))))
+            .num("coreHeat", w.core_heat).num("volcanic", w.volcanic).num("plates", w.plates.len() as u32).num("magma", w.magma)
+            .num("water", w.water).num("permafrost", w.permafrost).num("iceGel", w.ice_gel).num("sea", w.sea).num("seaTemp", w.sea_temp)
+            .num("dayLen", w.day_len).num("tide", w.tide()).num("tidalHeat", w.tidal_heat()).num("tilt", w.tilt()).num("ring", w.ring)
+            .num("star", climate::star(w.year) * w.p[P::Solar]).num("impacts", w.impacts)
+            .raw("moons", list(w.moons.iter().map(|m| Obj::new().str("name", &m.name).num("mass", m.mass).num("dist", m.dist)
+                .num("period", m.period()).num("tide", m.tide()).num("radius", m.radius()).end())))
+            .num("darkShare", if w.preset == tellurion_core::petal::PRESET { tellurion_core::petal::dark_share(w) } else { 0.5 })
+            .num("tech", w.lead_tech()).num("civClade", w.civ_clade).bool("civSea", w.civ_clade != 0 && life::CLADES[w.civ_clade as usize].realm == life::Realm::Sea).num("nations", nations as u32).num("ark", w.ark).bool("departed", w.departed)
+            .num("demand", w.econ.demand).num("met", w.econ.met).num("emissions", w.econ.emissions_ppm)
+            .raw("supply", list(w.econ.supply.iter().map(|x| num(*x))))
+            .raw("polities", list(w.polities.iter().enumerate().filter(|p| p.1.alive).map(|(i, p)| {
+                let (lon, lat) = w.grid.lonlat(p.home as usize);
+                Obj::new().num("id", i as u32).str("name", &p.name).num("tech", p.tech).num("pop", p.pop).num("cells", p.cells)
+                    .num("unrest", p.unrest).num("war", p.war).num("lon", lon).num("lat", lat).end()
+            })))
+            .raw("works", list(w.works.iter().map(|k| {
+                let (lon, lat) = w.grid.lonlat(k.cell as usize);
+                Obj::new().num("kind", k.kind).num("left", k.left).num("lon", lon).num("lat", lat).end()
+            })))
+            .raw("levers", list(w.p.0.iter().map(|x| num(*x)))).end()
+    }
+
+    /// Events since the last call.
+    pub fn events(&mut self) -> String {
+        let w = &mut self.w;
+        let out = list(w.events[self.seen_events.min(w.events.len())..].iter().map(|e| {
+            let o = Obj::new().num("tick", e.tick as f64).num("year", e.year).num("kind", e.kind as u8).num("level", e.level).str("cue", &e.cue).str("text", &e.text);
+            match e.cell {
+                Some(c) => {
+                    let (lon, lat) = w.grid.lonlat(c as usize);
+                    o.num("lon", lon).num("lat", lat)
+                }
+                None => o,
+            }.end()
+        }));
+        w.events.clear();
+        self.seen_events = 0;
+        out
+    }
+
+    /// The share of the globe in each biome.
+    pub fn biomes(&self) -> String {
+        let w = &self.w;
+        let mut a = [0f32; 16];
+        for c in 0..w.grid.n() {
+            a[life::biome(w, c) as usize] += w.grid.area[c / w.grid.w];
+        }
+        list(a.iter().enumerate().map(|(i, v)| {
+            let (n, c) = life::BIOMES[i];
+            Obj::new().str("name", n).str("color", &format!("rgb({} {} {})", c[0], c[1], c[2])).num("share", *v).end()
+        }))
+    }
+
+    pub fn cell_at(&self, lon: f32, lat: f32) -> usize {
+        let (lo, la) = (lon.to_radians(), lat.to_radians());
+        self.w.grid.cell_of([la.cos() * lo.cos(), la.cos() * lo.sin(), la.sin()])
+    }
+
+    /// Everything known about one place.
+    /// What a microphone at this place would need to know, on top of `inspect`: the wind, how much of the
+    /// land about is shore, and the animals living near, commonest first, as [clade, share, kg, grade].
+    pub fn surroundings(&self, c: usize) -> String {
+        let w = &self.w;
+        let c = c.min(w.grid.n() - 1);
+        let (gw, gh) = (w.grid.w as i32, w.grid.h as i32);
+        let (x, y) = (c as i32 % gw, c as i32 / gw);
+        let r = (gw / 64).max(2);
+        let (mut cells, mut wet) = (0f32, 0f32);
+        let mut near = [(0f32, 0f32, 0f32); life::NCLADES];
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx * dx + dy * dy > r * r || !(0..gh).contains(&(y + dy)) {
+                    continue;
+                }
+                let k = ((y + dy) * gw + (x + dx).rem_euclid(gw)) as usize;
+                cells += 1.0;
+                wet += (w.elev[k] < w.sea) as u8 as f32;
+                let n = &mut near[w.clade[k] as usize];
+                *n = (n.0 + w.pop[k], n.1 + w.pop[k] * w.mass[k], n.2.max(w.grade[k] as f32));
+            }
+        }
+        let shore = 1.0 - (2.0 * wet / cells - 1.0).abs();
+        let mut ids: Vec<usize> = (1..life::NCLADES).filter(|&i| near[i].0 > 0.0).collect();
+        ids.sort_by(|&a, &b| near[b].0.total_cmp(&near[a].0));
+        let animals = ids.iter().take(3).map(|&i| {
+            let (pop, mass, grade) = near[i];
+            list([i as f32, pop / cells, 10f32.powf(mass / pop), grade].iter().map(|x| num(*x)))
+        });
+        Obj::new().num("wind", flow::wind_at(w, c)).num("shore", shore).num("lava", w.magma).raw("animals", list(animals)).end()
+    }
+    pub fn inspect(&self, c: usize) -> String {
+        let w = &self.w;
+        let c = c.min(w.grid.n() - 1);
+        let (lon, lat) = w.grid.lonlat(c);
+        let sea = w.elev[c] < w.sea;
+        let t = w.temp(c);
+        let k = bio::canopy(w, c);
+        let limits = ["", "temperature", "light", "water", "CO₂"];
+        let mut o = Obj::new()
+            .num("cell", c as u32).num("lon", lon).num("lat", lat).bool("sea", sea).num("elev", w.elev[c] - w.sea).num("temp", t)
+            .num("seaTemp", w.cl[c][1]).num("rain", w.cl[c][3]).num("cloud", layers::cloud(w, c)).num("sun", w.sunlight(c)).num("ice", w.ice[c])
+            .str("biome", life::BIOMES[life::biome(w, c) as usize].0).num("biomeId", life::biome(w, c) as u8).str("rock", chem::ROCKS[w.rock[c].min(4) as usize].0)
+            .num("plate", w.plate[c] + 1).num("age", w.age[c]).num("thick", w.thick[c]).num("weath", w.weath[c]).num("peat", w.peat[c]).num("ooze", w.ooze[c]).num("coal", w.coal[c]).num("oil", w.oil[c]).num("worked", w.worked[c])
+            .num("micro", w.micro[c]).num("flora", w.flora[c]).num("fungi", w.fungi[c]).num("npp", w.npp[c]).num("haze", w.haze[c]).num("mirror", if w.micro[c] + w.flora[c] > 0.01 { w.mirror[c] } else { 0.0 });
+        if !sea && w.flora_stage > 0 {
+            o = o.num("canopy", w.height[c]).num("canopyMax", k.height).num("plant", k.plant).num("biomass", k.biomass).str("limit", limits[k.limit as usize]);
+        }
+        let id = w.clade[c];
+        if id > 0 {
+            let kd = &life::CLADES[id as usize];
+            let kg = 10f32.powf(w.mass[c]);
+            o = o.str("clade", kd.name).num("cladeId", id).str("cladeBlurb", kd.blurb).str("grade", life::GRADES[w.grade[c] as usize]).num("pop", w.pop[c])
+                .num("mass", kg).str("way", match kd.way { life::Way::Green => "green", life::Way::Machine => "machine", life::Way::Grown => "grown", life::Way::Mirror => "mirror", life::Way::Animal => "animal" });
+            // The rules of body size hold for things that eat.
+            if !matches!(kd.way, life::Way::Green | life::Way::Machine) {
+                o = o.num("watts", bio::metabolic_rate(kg, t, kd.endotherm)).num("generation", bio::generation_years(kg, t, kd.endotherm))
+                    .num("density", w.pop[c] * bio::density(life::larder(w, id, c), kg, t, kd.endotherm));
+            }
+        }
+        if w.polity[c] > 0 {
+            let p = &w.polities[w.polity[c] as usize - 1];
+            o = o.str("nation", &p.name).str("age", civ::AGES[(p.tech as usize).min(8)]).num("people", w.civ[c]);
+        }
+        o.end()
+    }
+}
+
+/// IEEE half float, for texture upload.
+fn half(v: f32) -> u16 {
+    let b = v.to_bits();
+    let sign = ((b >> 16) & 0x8000) as u16;
+    let e = ((b >> 23) & 0xff) as i32 - 112;
+    if e <= 0 {
+        return sign;
+    }
+    if e >= 31 {
+        return sign | 0x7bff;
+    }
+    // The carry from rounding may spill into the exponent, which is exactly right.
+    sign | (((e as u32) << 10 | (b & 0x7f_ffff) >> 13) as u16).saturating_add(((b >> 12) & 1) as u16).min(0x7bff)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn back(h: u16) -> f32 {
+        let (s, e, m) = (h >> 15, (h >> 10) & 31, h & 1023);
+        let v = if e == 0 { 0.0 } else { (1.0 + m as f32 / 1024.0) * 2f32.powi(e as i32 - 15) };
+        if s == 1 { -v } else { v }
+    }
+    #[test]
+    fn half_floats() {
+        for v in [0.0, 1.0, -1.0, 0.5, 8848.0, -5333.3, 65000.0, 0.001, 1.9999] {
+            assert!((back(half(v)) - v).abs() <= v.abs() * 0.0006 + 1e-4, "{v} -> {}", back(half(v)));
+        }
+        assert!(back(half(1e9)).is_finite());
+    }
+    #[test]
+    fn every_layer_paints_and_every_report_is_json() {
+        for preset in 0..PRESETS.len() as u8 {
+            let mut s = Sim::new(preset, 3.0, 256);
+            for _ in 0..3 {
+                s.w.tick();
+            }
+            for l in 0..layers::LAYERS.len() {
+                assert_eq!(s.pack_overlay(l).len(), 256 * 128 * 4);
+            }
+            for f in 1..4 {
+                let v = s.flow(f);
+                assert!(v.len() == flow::FW * flow::FH * 2 && v.iter().all(|x| x.is_finite()));
+            }
+            for t in [s.stats(), s.events(), s.biomes(), s.inspect(9000), s.surroundings(9000), catalogue()] {
+                let (o, c) = (t.matches(['{', '[']).count(), t.matches(['}', ']']).count());
+                assert!(o == c && !t.contains("NaN") && !t.contains("inf,"), "{t}");
+            }
+        }
+    }
+}
