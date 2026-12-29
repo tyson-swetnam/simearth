@@ -58,6 +58,7 @@ holds for the CPU climate; a graphics card may round differently and send a long
 | `crops.rs` | What farmed land grows, by climate class; only for show |
 | `civ.rs` | Peoples, energy, progress, trade, war, pacts, plague, arks |
 | `hoops.rs` | Quantum computing; rings round planet, moon and sun; who builds them, how they fail and fall |
+| `trials.rs` | Troubles: what goes wrong, how it is measured, what failing costs, what levers cost |
 | `moon.rs`, `petal.rs` | Orbits and tides; Petalworld |
 | `params.rs`, `tools.rs` | The 32 levers; the 27 tools and their costs |
 | `scenario.rs`, `save.rs` | Starting worlds; exact binary snapshots |
@@ -69,8 +70,8 @@ A tick is `begin()` (clock, starlight, moons, geology, sea level), one climate s
 |---|---|
 | Forge, Broth | 2,000,000 |
 | Bloom | 500,000 |
-| Dawn | 10,000, then 2,000 once sapient |
-| Hearth, Engine | 1,000 falling to 200 before the first harvest, 50 for Furrow and Bronze, 4 for Sail, 2 for Steam, 0.5 after |
+| Dawn | 5,000, then 1,500 once sapient |
+| Hearth, Engine | 400 falling to 80 before the first harvest, 16 for Furrow and Bronze, 1 for Sail, a half for Steam, a month after |
 
 Every rate must therefore be **per year, multiplied by `dt`** (which is in millions of years), and must stay stable at both ends.
 
@@ -122,6 +123,17 @@ A `Polity` has its own `clade`, a `want` from 0 to 1 and what it lacks. `w.apart
 exchange. The chances are in three places in `civ.rs`: `temper` (whom to fight), `hatred` (whether a war becomes a purge) and `accord`
 (pacts). After touching them run `cargo run --release --example strangers`, which plays many Earths and prints wars, pacts and purges by
 want, kinship and ethics. Wars should rise with want on every row, pacts should fall, and purges should be rare and need low ethics.
+
+### Troubles
+
+`trials.rs` keeps one trouble at a time in `w.trials.now`. Each is a real push on the model, not a number on a card: `trials.sun` scales sunlight in
+`climate::sunlight`, `trials::rainfall` scales rain in `climate::uniforms` (so the GPU gets it too), oxygen is taken from the air, a blight kills plants.
+`reading` is what is measured and `range` where it has to be held for `HOLD` steps. `create` makes a calm world (`care` 0), so tests and
+examples are not disturbed; the page sets `care` when a world begins. To add one: a kind and its cases in `trials.rs`, a line in `KINDS` in `trouble.js`,
+a picture and a sound for its cue.
+
+Works that change the air act more gently when a step is short (`brief` in `works_step`). After touching any of this, or `pace`, or the speed of progress, play it
+both ways: `cargo run --release --example trials -- 1 3300 7 1 idle` should get nowhere, and `busy`, which answers every trouble, should reach the arks.
 
 ### Rings
 
@@ -187,6 +199,7 @@ To look at the planet without a browser, from the top folder:
 | `run -- <world> <ticks> [seed] [width]` | A full run |
 | `sum -- <world> <ticks> <seed> <samples>` | One line per sample |
 | `deep`, `drift`, `fuel -- <world> <ticks> <every> [seed]` | Ocean chemistry, climate drift, buried fuel |
+| `trials -- <world> <ticks> <seed> <care> <idle\|busy>` | Troubles, and how a player fares who ignores or answers them |
 | `strangers -- [clade]` | How want, distance and ethics bear on war and peace between two kinds |
 | `kinds -- <world> <ticks> <seeds> [mirror tick]` | Which kinds arise and who gets to think, over many seeds; can drop a mirror stone |
 | `calib`, `bench -- [width]` | Calibration against modern Earth, milliseconds per subsystem |

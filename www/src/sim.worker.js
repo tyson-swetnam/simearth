@@ -91,6 +91,7 @@ function adopt(next, m) {
 const handlers = {
   async new(m) {
     adopt(new Sim(m.preset, m.seed, m.width), m);
+    sim.set_care(m.care ?? 1);
     if (m.gpu) await setGpu(true);
     frame();
   },
@@ -111,7 +112,17 @@ const handlers = {
   async step(m) { for (let i = 0; i < (m.n ?? 1); i++) await sim.tick(); dirty = true; },
   layer(m) { layer = m.i; dirty = true; },
   flow(m) { flow = m.kind; flowDirty = true; dirty = true; },
-  lever(m) { sim.set_lever(m.i, m.v); dirty = true; },
+  // `from` is where the lever stood before it was taken hold of; the difference is paid for.
+  lever(m) {
+    try {
+      if (m.from === undefined) sim.set_lever(m.i, m.v);
+      else { sim.settle_lever(m.i, m.from, m.v); post({ t: 'levered', i: m.i, v: m.v }); }
+    } catch (e) {
+      post({ t: 'refused', text: String(e) });
+    }
+    dirty = true;
+  },
+  care(m) { sim.set_care(m.care); dirty = true; },
   wish(m) { sim.set_wish(m.i); dirty = true; },
   name(m) { sim.set_name(m.name); dirty = true; },
   apply(m) {

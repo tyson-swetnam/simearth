@@ -12,18 +12,27 @@ const GROUPS = {
   effort: ['Effort', 'What peoples spend that power on.'],
 };
 
-export function levers(cat, get, set) {
+export function levers(cat, get, set, strain) {
   const inputs = [];
   const root = h('div.levers', Object.entries(GROUPS).map(([key, [name, blurb]]) =>
     h('section', h('h3', name), h('p.dim', blurb), cat.levers.map((d, i) => {
       if (d.group !== key) return null;
       const share = key === 'energy' || key === 'effort';
       const out = h('output');
+      let held = null; // where it stood when it was taken hold of
+      const price = (v) => Math.ceil(Math.abs(v - held) * d.each * strain());
       const show = (v) => { out.textContent = share ? pct(v) : `${d.unit === '×' ? '×' : ''}${short(v)}${d.unit === '×' ? '' : d.unit}`; };
       const input = h('input', { type: 'range', min: d.min, max: d.max, step: (d.max - d.min) / 200, value: get(i) ?? d.def, 'aria-label': d.label });
-      input.addEventListener('input', () => { show(+input.value); set(i, +input.value, false); });
-      input.addEventListener('change', () => set(i, +input.value, true));
-      const reset = h('button.reset', { title: `Back to ${short(d.def)}`, 'aria-label': `Reset ${d.label}`, onclick: () => { input.value = d.def; show(d.def); set(i, d.def, true); } }, '↺');
+      input.addEventListener('input', () => {
+        held ??= get(i) ?? d.def;
+        show(+input.value);
+        // What has to be paid for is not moved until it is let go, and says its price until then.
+        if (price(+input.value) > 0) out.textContent += `, ${short(price(+input.value))} flux`;
+        else if (!d.each) set(i, +input.value, false);
+      });
+      const settle = (v) => { held ??= get(i) ?? d.def; set(i, v, true, held); held = null; };
+      input.addEventListener('change', () => { settle(+input.value); input.blur(); });
+      const reset = h('button.reset', { title: `Back to ${short(d.def)}`, 'aria-label': `Reset ${d.label}`, onclick: () => { input.value = d.def; show(d.def); settle(d.def); } }, '↺');
       show(+input.value);
       inputs[i] = (v) => { if (document.activeElement !== input) { input.value = v; show(v); } reset.hidden = Math.abs(v - d.def) < 0.005 * (d.max - d.min); };
       return h('label.lever', { title: d.help }, h('span', d.label), out, reset, input, h('small', d.help));

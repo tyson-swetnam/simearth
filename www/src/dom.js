@@ -79,4 +79,4 @@ export function date(year, phase, era = clock.era) {
   const my = year / 1e6;
   return my < 1000 ? `${Math.round(my).toLocaleString('en-US')} million yr` : `${(my / 1000).toFixed(phase >= 3 ? 4 : 3)} billion yr`;
 }
-export const step = (years) => (years >= 1e6 ? `${short(years / 1e6)} million years` : years < 1 ? `${Math.round(years * 12)} months` : years === 1 ? 'year' : `${short(years)} years`);
+export const step = (years) => (years >= 1e6 ? `${short(years / 1e6)} million years` : years < 0.15 ? 'a month' : years < 1 ? `${Math.round(years * 12)} months` : years === 1 ? 'a year' : `${short(years)} years`);

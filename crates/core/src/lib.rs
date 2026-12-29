@@ -21,6 +21,7 @@ pub mod rng;
 pub mod save;
 pub mod scenario;
 pub mod tools;
+pub mod trials;
 pub mod wildfire;
 pub mod world;
 

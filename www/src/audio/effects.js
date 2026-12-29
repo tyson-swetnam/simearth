@@ -260,6 +260,29 @@ export const STINGS = {
     k.play('lowbrass', 'D2+D3/2 Eb2+Eb3+Bb3/6', { at: 1, bpm: 60, v: 0.9 }); k.play('gong', 'D2/6', { at: 1, bpm: 60, v: 0.6 }); k.play('deepdrum', 'D2/2 D2/1 D2/1 D2/2', { at: 1, bpm: 60, v: 0.38 });
     k.grains(2.4, 9, 60, (at, u) => k.tone({ at, d: 0.5, f: 4200 * (1 - 0.7 * u) * k.any(0.8, 1.2), to: 600, a: 0.05, r: 0.3, v: 0.009, pan: k.any(-0.9, 0.9) })); debris(k, 1.3, 5, 40, 0.35); } },
   'new-moon': { d: 10, duck: 0.2, wet: 0.8, make(k) { k.play('rim', 'A4/2 E5/2 F#5/4', { bpm: 66, v: 0.8 }); k.play('rim', './2 A4/2 D5/4', { bpm: 66, v: 0.4 }); k.play('sub', 'D2/3 ./1 D2/3', { bpm: 66, v: 0.5 }); k.noise({ at: 1.5, d: 6, f: 420, q: 0.8, curve: [[0, 0], [0.25, 1], [0.5, 0.2], [0.75, 1], [1, 0]], r: 0.5, v: 0.035 }); } },
+  // Troubles: each is a short warning that can be told from the others with the eyes shut.
+  cooling: { d: 10, duck: 0.3, wet: 0.8, make(k) {
+    k.play('glass', 'A5/2 F5/2 D5/2 C#5/6', { bpm: 78, v: 0.6 }); k.play('strings', './4 D3+A3/4 D3+G#3/5', { bpm: 78, v: 0.4 });
+    k.noise({ d: 9, f: 620, via: [[0.4, 1100], [0.7, 480], [1, 760]], q: 5, a: 2, r: 3, v: 0.08 }); } },
+  warming: { d: 9, duck: 0.3, wet: 0.45, make(k) {
+    k.play('lowbrass', 'D3/2 Eb3/2 F3/2 F#3+C4/5', { bpm: 88, v: 0.65 }); k.play('deepdrum', 'D2/2 D2/2 D2/1 D2/1 D2/3', { bpm: 88, v: 0.4 });
+    k.noise({ d: 8, f: 2600, to: 5200, soft: true, q: 0.6, a: 5, r: 2, v: 0.07 }); } },
+  drought: { d: 10, duck: 0.2, wet: 0.7, make(k) {
+    k.play('cello', './1 D3/4 A2/6', { bpm: 66, v: 0.4 });
+    ['D5/1', 'A4/1', 'G4/1'].forEach((n, i) => k.play('celesta', n, { at: 0.2 + i * (1.5 + i * 0.6), bpm: 60, v: 0.7 - i * 0.16 }));
+    k.noise({ at: 2, d: 7, f: 1500, to: 900, soft: true, q: 0.7, a: 3, r: 3, v: 0.05 }); } },
+  choking: { d: 10, duck: 0.25, wet: 0.6, make(k) {
+    k.play('hum', 'D3/2 ./1 C3/2 ./1 Bb2/3', { bpm: 62, v: 0.75 }); k.play('sub', 'D2/9', { bpm: 62, v: 0.5 });
+    for (let i = 0; i < 14; i++) k.tone({ at: 0.6 + i * 0.52 + (i % 3) * 0.13, d: 0.16, f: 130 + (i * 37) % 90, to: 330 + (i * 53) % 160, a: 0.02, r: 0.09, v: 0.1, pan: ((i * 7) % 11) / 6 - 0.9 }); } },
+  blight: { d: 9, duck: 0.25, wet: 0.5, make(k) {
+    k.play('cello', 'D3/2 Eb3/1 D3/1 Ab2/6', { bpm: 80, v: 0.6 }); k.play('strings', './4 D4+Eb4/6', { bpm: 80, v: 0.28 });
+    for (let i = 0; i < 46; i++) k.noise({ at: 0.3 + 6.6 * Math.sqrt(i / 46), d: 0.012, f: 2400 + (i * 311) % 2600, q: 6, a: 0.002, r: 0.03, v: 0.11, pan: ((i * 5) % 13) / 6.5 - 1 }); } },
+  weathered: { d: 9, duck: 0.2, wet: 0.6, make(k) {
+    k.play('celesta', 'D5/1 A5/1 B5/1 F#5/1 A5/2', { bpm: 92, v: 0.65 }); k.play('strings', 'D3+A3/2 G3+B3+D4/2 A3+C#4+E4/2 D3+A3+D4+F#4/5', { bpm: 92, v: 0.65 });
+    k.play('bell', './6 D5+A5/4', { bpm: 92, v: 0.3 }); } },
+  toll: { d: 12, duck: 0.15, wet: 0.75, make(k) {
+    k.play('cello', 'D3/3 C3/3 Bb2/3 A2/5', { bpm: 72, v: 0.7 }); k.play('hum', 'D3/6 G2+D3/6', { bpm: 72, v: 0.4 });
+    for (const at of [0.1, 2.6, 5.1, 7.6]) k.play('bell', 'D3/2', { at, bpm: 72, v: 0.45 }); } },
   goal: { d: 12, duck: 0, wet: 0.5, make(k) {
     k.play('horn', 'D4/.5 F#4/.5 A4/.5 D5/.5 B4/1 A4/1 D5/4', { bpm: 96, v: 0.85 }); k.play('lowbrass', 'D3/1 A3/1 G3/1 A3/1 D3+A3+F#4/4', { bpm: 96, v: 0.6 });
     k.play('strings', './2 G3+B3+D4/1 A3+C#4+E4/1 D3+A3+D4+F#4/5', { bpm: 96, v: 0.7 }); k.play('deepdrum', 'D2/1 D2/1 D2/.5 D2/.5 D2/1 D2/3', { bpm: 96, v: 0.34 }); k.play('bell', './4 D5+A5/4', { bpm: 96, v: 0.25 }); } },

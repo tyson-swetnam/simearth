@@ -710,6 +710,7 @@ fn progress(w: &mut World) {
             * (1.0 - 0.7 * p.unrest)
             * size
             * gate
+            * crate::trials::drag(w)
             // Whoever is behind learns from whoever is ahead.
             // Though not so easily across kinds, unless they have agreed to share the world.
             + (lead - p.tech) * years / span[lead as usize] * (0.15 + 0.85 * research) * if p.clade == w.civ_clade || p.pact != 0 || w.trade[k].iter().any(|t| *t > 0.3) { 1.0 } else { 0.5 };
@@ -918,7 +919,7 @@ fn politics(w: &mut World) {
                 } else {
                     w.event(Kind::Civ, 1, None, "civ.peace", format!("The {a} and the {b} have made peace."));
                 }
-            } else if apart > 0.35 && !purge && strong && w.rng.chance(pace * hatred(want, apart, ethics)) {
+            } else if apart > 0.35 && !purge && strong && w.rng.chance(pace * years.min(4.0) / 4.0 * 0.25 * hatred(want, apart, ethics)) {
                 w.polities[k].purge = true;
                 let home = w.polities[f].home as usize;
                 let (them, lack) = (if kin { w.polities[f].name.as_str() } else { CLADES[w.polities[f].clade as usize].name }, WANTS[w.polities[k].lack as usize]);
@@ -1189,7 +1190,7 @@ fn launch(w: &mut World) {
         return hoops::build(w, lead, k);
     }
     let before = w.ark;
-    w.ark = (w.ark + 0.004 * w.econ.met).min(1.0);
+    w.ark = (w.ark + 0.002 * w.econ.met * crate::trials::drag(w)).min(1.0);
     if before < 0.85 && w.ark >= 0.85 {
         let home = w.polities.iter().filter(|p| p.alive).max_by(|a, b| a.tech.total_cmp(&b.tech)).map(|p| p.home as usize);
         w.event(Kind::Civ, 3, home, "civ.boarding", "The arks are lit from end to end. Boats are going up from every city, and few of them come back.".into());

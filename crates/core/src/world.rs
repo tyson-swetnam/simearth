@@ -41,6 +41,8 @@ pub struct Air {
     pub ch4: f32,
     /// Optical depth of airborne dust and soot.
     pub dust: f32,
+    /// Optical depth of sulphur dioxide haze high up. It dims the sun as dust does, and stays much longer.
+    pub sulphur: f32,
 }
 impl Air {
     pub fn pressure(&self) -> f32 {
@@ -233,6 +235,8 @@ pub struct World {
     pub kindled: u8,
     // Player
     pub flux: f32,
+    /// What has gone wrong with the planet and how the player is coping: see `trials`.
+    pub trials: crate::trials::Trials,
     pub works: Vec<Work>,
     pub won: bool,
     // Derived
@@ -265,7 +269,7 @@ pub struct PlateMove {
     pub rot: Vec<[f32; 4]>,
 }
 
-pub const MAX_FLUX: f32 = 5000.0;
+pub const MAX_FLUX: f32 = 2000.0;
 
 impl World {
     pub fn blank(name: &str, seed: u64, w: usize) -> World {
@@ -301,7 +305,7 @@ impl World {
             ice_gel: 0.0,
             sea: 0.0,
             steam: 0.0,
-            air: Air { n2: 0.78, o2: 0.0, co2: 0.0003, ch4: 0.0, dust: 0.0 },
+            air: Air { n2: 0.78, o2: 0.0, co2: 0.0003, ch4: 0.0, dust: 0.0, sulphur: 0.0 },
             cl: vec![[14.0, 14.0, 8.0, 700.0]; n],
             zonal: vec![14.0; h],
             ice: vec![0.0; n],
@@ -360,6 +364,7 @@ impl World {
             qubits: 0.0,
             kindled: 0,
             flux: 400.0,
+            trials: Default::default(),
             works: vec![],
             won: false,
             stats: Stats::default(),
@@ -405,16 +410,17 @@ impl World {
         let years = match self.phase() {
             Phase::Forge | Phase::Broth => return 2.0,
             Phase::Bloom => return 0.5,
-            Phase::Dawn => if self.dawn < 1.0 { 10_000.0 } else { 2_000.0 },
+            Phase::Dawn => if self.dawn < 1.0 { 5_000.0 } else { 1_500.0 },
             Phase::Hearth | Phase::Engine => {
                 let lead = self.lead_tech();
                 match lead as usize {
                     // Slowing into the first harvest.
-                    0 | 1 => (1500.0 * (2.0 - lead)).clamp(200.0, 1000.0),
-                    2 | 3 => 50.0,
-                    4 => 4.0,
-                    5 => 2.0,
-                    _ => 0.5,
+                    0 | 1 => (600.0 * (2.0 - lead)).clamp(80.0, 400.0),
+                    2 | 3 => 16.0,
+                    4 => 1.0,
+                    5 => 0.5,
+                    // A month.
+                    _ => 1.0 / 12.0,
                 }
             }
         };
@@ -468,6 +474,7 @@ impl World {
         }
         self.works_step();
         self.measure();
+        crate::trials::step(self);
         self.income();
         if !self.won {
             if let Some((goal, done)) = self.goal() {
@@ -480,15 +487,18 @@ impl World {
     }
 
     fn works_step(&mut self) {
+        let brief = self.dt < 0.01;
         for k in 0..self.works.len() {
             let w = self.works[k];
             match w.kind {
+                // Over a geological step the sea takes most of this back. In a lifetime it does not, so far less will do.
+                0 if brief => self.air.co2 += 4.0e-6 + self.air.co2 * 0.006,
                 0 => self.air.co2 += 0.0006 + self.air.co2 * 0.004,
                 1 => self.air.o2 += 0.0006,
                 2 => self.air.n2 += 0.004,
-                3 => self.water += 2.5,
+                3 => self.water += if brief { 0.01 } else { 2.5 },
                 5 => crate::tools::grove(self, w.cell as usize),
-                _ => self.air.co2 *= 0.965,
+                _ => self.air.co2 *= if brief { 0.993 } else { 0.965 },
             }
             self.works[k].left -= 1.0;
         }
@@ -556,7 +566,7 @@ impl World {
     /// Flux gained per tick: the planet's own restlessness and its living mass.
     pub fn income_rate(&self) -> f32 {
         let s = &self.stats;
-        0.6 + 0.5 * self.volcanic.min(3.0) + 2.0 * s.micro + 6.0 * s.flora + 4.0 * s.fauna + 0.5 * self.lead_tech()
+        1.0 + 0.06 * (0.5 * self.volcanic.min(3.0) + 2.0 * s.micro + 6.0 * s.flora + 4.0 * s.fauna + 0.5 * self.lead_tech())
     }
     fn income(&mut self) {
         self.flux = (self.flux + self.income_rate()).min(MAX_FLUX.max(self.flux));

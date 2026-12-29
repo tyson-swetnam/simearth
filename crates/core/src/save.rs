@@ -10,7 +10,7 @@ use crate::params::COUNT;
 use crate::world::{Hoop, Air, Work, World};
 
 const MAGIC: &[u8; 4] = b"TLRN";
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 /// Version 2 knew fourteen clades and nothing of mirror life. It can still be read.
 const CLADES_V2: usize = 14;
 
@@ -185,6 +185,14 @@ impl World {
         o.f(self.qubits);
         self.hoops.iter().for_each(|h| o.f(h.ruin));
         o.u8(self.kindled);
+        let k = self.trials;
+        let t = k.now;
+        for b in [k.care, k.last, k.row, t.kind] {
+            o.u8(b);
+        }
+        o.u32(k.stood as u32 | (k.fell as u32) << 16);
+        o.u32(t.cell);
+        o.fs(&[k.rest, k.sun, k.rain, k.aid, k.owed, t.age, t.left, t.size, t.from, t.held, self.air.sulphur]);
         o.0
     }
 
@@ -216,7 +224,7 @@ impl World {
         for s in scalars!(w) {
             *s = r.f()?;
         }
-        w.air = Air { n2: r.f()?, o2: r.f()?, co2: r.f()?, ch4: r.f()?, dust: r.f()? };
+        w.air = Air { n2: r.f()?, o2: r.f()?, co2: r.f()?, ch4: r.f()?, dust: r.f()?, sulphur: 0.0 };
         let mut chem = [0f64; Chem::N];
         for x in chem.iter_mut() {
             *x = f64::from_bits(r.u64()?);
@@ -308,6 +316,19 @@ impl World {
                 w.kindled = r.u8()?;
             }
         }
+        // Before version 8 nothing went wrong unless the player saw to it.
+        if v > 7 {
+            let k = &mut w.trials;
+            (k.care, k.last, k.row) = (r.u8()?.min(2), r.u8()?, r.u8()?);
+            k.now.kind = r.u8()?.min(crate::trials::BLIGHT);
+            let tally = r.u32()?;
+            (k.stood, k.fell) = (tally as u16, (tally >> 16) as u16);
+            k.now.cell = r.u32()?;
+            let t = &mut k.now;
+            for x in [&mut k.rest, &mut k.sun, &mut k.rain, &mut k.aid, &mut k.owed, &mut t.age, &mut t.left, &mut t.size, &mut t.from, &mut t.held, &mut w.air.sulphur] {
+                *x = r.f()?;
+            }
+        }
         // Indices are used unchecked by the simulation, so vet them here.
         let (np, nq) = (w.plates.len() as u8, w.polities.len() as u8);
         let ok = np > 0
@@ -318,6 +339,7 @@ impl World {
             && w.mirror.iter().all(|m| (0.0..=1.0).contains(m))
             && w.rock.iter().all(|&g| g <= 4)
             && w.polities.iter().all(|p| p.war <= nq && (p.home as usize) < n)
+            && (w.trials.now.cell as usize) < n
             && w.sparks.iter().all(|s| (s.0 as usize) < n)
             && w.works.iter().all(|s| (s.cell as usize) < n);
         if !ok {

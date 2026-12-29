@@ -57,6 +57,8 @@ after Watson and Lovelock.
   the sea, some go back to it, a forest can wake as one mind, and late peoples let designed life and robots loose.
 - **Mirror life.** Very rarely a stone brings life of the opposite hand. Neither kind can eat the other, and they compete.
 - **Moons.** Tides, day length, axial tilt and tidal heat follow from real orbits. Moons drift away, or fall and become rings.
+- **Troubles.** A living planet needs looking after. When it cools, put up carbon; when it warms, set off volcanoes and let their sulphur
+  shade it. Drought, bad air and blight have answers too, and a time limit. Left alone, peoples slip back an age.
 - **Rings.** With quantum computing, and rarely, a people stays and knits its stations into a ring round the planet. A ring can be lost,
   crumble into rubble or be brought down in a war. The last of them, round the sun, takes the outer planets to build and makes a Type II civilization.
 - **Fire and fuel.** Fire needs oxygen and something to burn. Peoples who have it open the forest, thin the big animals,
@@ -71,8 +73,8 @@ after Watson and Lovelock.
   neighbours trade, make peace, fight, or try to wipe each other out.
 
 **Time slows down as things speed up.** A tick is two million years while the crust cools, half a million while bodies
-evolve, ten thousand while brains grow, centuries before the first harvest, decades for bronze and iron, then years, and
-half a year once there are computers. On Earth's timetable: hundreds of thousands of years to become clever, tens of
+evolve, five thousand while brains grow, centuries before the first harvest, sixteen for bronze and iron, then a year, and
+a month once there are computers. On Earth's timetable: hundreds of thousands of years to become clever, tens of
 thousands to master fire, centuries for technology, decades for electronics, years for thinking machines.
 
 It is a game with honest mechanisms, not a research model. Rates are tuned so a planet's whole story fits in an evening.

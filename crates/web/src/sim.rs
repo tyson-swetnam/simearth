@@ -7,7 +7,7 @@ use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::{PRESETS, family, taken};
 use tellurion_core::tools::TOOLS;
 use tellurion_core::world::{MAX_FLUX, Phase};
-use tellurion_core::{World, bio, chem, civ, climate, create, crops, hoops, koppen, life, petal};
+use tellurion_core::{World, bio, chem, civ, climate, create, crops, hoops, koppen, life, petal, trials};
 use wasm_bindgen::prelude::*;
 
 /// Everything about the game that never changes, for building the interface.
@@ -15,8 +15,8 @@ use wasm_bindgen::prelude::*;
 pub fn catalogue() -> String {
     let presets = PRESETS.iter().map(|p| Obj::new().str("key", p.key).str("name", p.name).str("tag", p.tag)
         .str("blurb", p.blurb).str("goal", p.goal).bool("real", p.real).end());
-    let levers = DEFS.iter().map(|d| Obj::new().str("key", d.key).str("label", d.label).str("group", d.group)
-        .num("min", d.min).num("max", d.max).num("def", d.default).str("unit", d.unit).str("help", d.help).end());
+    let levers = DEFS.iter().enumerate().map(|(i, d)| Obj::new().str("key", d.key).str("label", d.label).str("group", d.group)
+        .num("min", d.min).num("max", d.max).num("def", d.default).num("each", trials::lever_each(i)).str("unit", d.unit).str("help", d.help).end());
     let tools = TOOLS.iter().map(|t| Obj::new().str("key", t.key).str("label", t.label).str("group", t.group)
         .num("cost", t.cost).bool("brush", t.brush).bool("global", t.global).str("help", t.help).end());
     let clades = life::CLADES.iter().enumerate().map(|(i, k)| Obj::new().str("name", k.name).str("blurb", k.blurb)
@@ -152,6 +152,26 @@ impl Sim {
     pub fn set_lever(&mut self, i: usize, v: f32) { self.w.p.set(i, v) }
     /// What people at the last age should build: 0 for whatever they like, then as in `civ::BUILDS`.
     pub fn set_wish(&mut self, i: u8) { self.w.wish = i.min(civ::SUN_RING) }
+    /// How much can go wrong here, as in `trials::CARES`. A new world gets a while to look round first.
+    pub fn set_care(&mut self, i: u8) {
+        self.w.trials.care = i.min(2);
+        if self.w.trials.rest <= 0.0 {
+            self.w.trials.rest = 110.0;
+        }
+    }
+    /// What it would cost to move a lever from one setting to another.
+    pub fn lever_cost(&self, i: usize, from: f32, to: f32) -> f32 { trials::lever_cost(&self.w, i, from, to) }
+    /// Move a lever and pay for it, or put it back where it was if that is too much.
+    pub fn settle_lever(&mut self, i: usize, from: f32, to: f32) -> Result<(), String> {
+        let cost = self.lever_cost(i, from, to);
+        if cost > self.w.flux {
+            self.w.p.set(i, from);
+            return Err(format!("That takes {cost} flux"));
+        }
+        self.w.p.set(i, to);
+        self.w.flux -= cost;
+        Ok(())
+    }
     pub fn set_name(&mut self, name: &str) { self.w.name = name.chars().take(60).collect() }
     pub fn apply(&mut self, tool: usize, cell: usize, radius: f32, arg: u8) -> Result<(), String> {
         self.w.apply(tool, cell, radius, arg).map_err(String::from)?;
@@ -264,6 +284,23 @@ impl Sim {
     pub fn clear_moves(&mut self) { self.w.moves.clear() }
 
     /// Headline numbers for the panels and the history tables.
+    fn trials(&self) -> String {
+        let k = &self.w.trials;
+        let o = Obj::new().num("care", k.care).num("strain", trials::strain(&self.w)).num("stood", k.stood).num("fell", k.fell);
+        if k.now.kind == 0 {
+            return o.end();
+        }
+        let (lo, hi) = trials::range(&self.w);
+        let t = &k.now;
+        let o = if t.kind == trials::BLIGHT {
+            let (lon, lat) = self.w.grid.lonlat(t.cell as usize);
+            o.num("lon", lon).num("lat", lat)
+        } else {
+            o
+        };
+        o.num("kind", t.kind).num("now", trials::reading(&self.w)).num("lo", lo).num("hi", hi).num("from", t.from)
+            .num("age", t.age).num("left", t.left).num("held", t.held / trials::HOLD).end()
+    }
     pub fn stats(&self) -> String {
         let w = &self.w;
         let s = &w.stats;
@@ -298,6 +335,7 @@ impl Sim {
             .num("darkShare", if w.preset == tellurion_core::petal::PRESET { tellurion_core::petal::dark_share(w) } else { 0.5 })
             .num("tech", w.lead_tech()).num("civClade", w.civ_clade).bool("civSea", w.civ_clade != 0 && life::CLADES[w.civ_clade as usize].realm == life::Realm::Sea).num("nations", nations as u32).num("ark", w.ark).num("wish", w.wish).num("build", w.build)
                 .num("qubits", w.qubits).num("reach", (0..w.polities.len()).filter(|&i| w.polities[i].alive).map(|i| hoops::reach(w, i)).max().unwrap_or(0) as u32).num("standing", hoops::standing(w)).raw("hoops", list(w.hoops.iter().map(|h| list([num(h.done), num(h.clade), num(h.nation), num(h.ruin)])))).bool("departed", w.departed)
+            .raw("trials", self.trials()).num("sulphur", a.sulphur)
             .num("demand", w.econ.demand).num("met", w.econ.met).num("emissions", w.econ.emissions_ppm)
             .raw("supply", list(w.econ.supply.iter().map(|x| num(*x))))
             .raw("polities", list(w.polities.iter().enumerate().filter(|p| p.1.alive).map(|(i, p)| {

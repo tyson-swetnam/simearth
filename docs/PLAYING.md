@@ -12,9 +12,11 @@ living, and they answer to one another. This guide covers what everything does a
 3. Two settings matter for speed. The **simulation grid** is how finely the planet is worked out: 256 is quick, 512 is a
    good desktop choice, 1024 is heavy. **Surface detail** is only how finely it is drawn.
    The **seed** decides the shape of invented worlds.
+4. **Troubles** is how much the planet will ask of you: *Calm* (nothing goes wrong by itself), *Steward* (the usual) or *Stern*. You
+   can change it later under **?**.
 
 Time runs from the top bar: pause, one step, *Slow*, *Steady*, *Fast*, *Flat out*. A step is not a fixed length. It
-is two million years while the crust cools and half a year once there are computers. The present length is shown under the date.
+is two million years while the crust cools and a month once there are computers. *Steady* is three steps a second. The present length is shown under the date.
 
 ## The worlds and their goals
 
@@ -67,15 +69,16 @@ When something happens somewhere, its notice is a button: click it to go to the 
 ## Flux and tools
 
 Tools cost **Flux**, the energy a planet can spare. It refills every step, faster with volcanoes, microbes, plants,
-animals and know-how, so a barren world is poor and a living one is rich. You can hold 5,000.
+animals and know-how, so a barren world is poor and a living one a little richer. You can hold 2,000. There is never enough for
+everything, so keep some back for the next trouble.
 
 | Tool | Cost | |
 |---|---|---|
 | Raise land, Lower land | 6 | Brushes: hold and drag |
-| Volcano | 60 | New land, CO₂ and an ash winter |
+| Volcano | 60 | New land, a little CO₂, and a sulphur haze that cools the whole planet for a hundred steps or so |
 | Earthquake | 40 | Breaks ground and cities. Under the sea it raises a wave |
 | Tidal wave | 45 | Must start at sea. Scours every low coast nearby |
-| Great storm | 30 | Wrecks coasts, stirs the sea, brings rain |
+| Great storm | 30 | Wrecks coasts, stirs the sea, brings rain everywhere for a while |
 | Asteroid | 120 | A crater, dust, and extinction nearby |
 | Ice comet | 90 | An impact that delivers water |
 | Capture moon | 700 | Tides follow. Four moons at most |
@@ -84,22 +87,44 @@ animals and know-how, so a barren world is poor and a living one is rich. You ca
 | Seed life | 80 | Plants the chosen kind of creature, where it can live |
 | Spread spores | 40 | Brush: microbes and hardy plants |
 | Spark | 220 | Life here advances thirty times faster for 150 steps |
-| Cull | 15 | Brush: clears animals and settlements |
-| Wildfire | 25 | Runs through dry vegetation |
+| Cull | 15 | Brush: clears animals and settlements. Stops a blight |
+| Wildfire | 25 | Runs through dry vegetation. Stops a blight |
 | Plague | 40 | Sickens animals and peoples in a wide circle |
 | Relocate | 20 | Click what to move, then where to put it |
 | Found a people | 350 | A tribe with the leading know-how of the day |
 | Atomic test | 90 | One warhead. Fallout lingers |
 | Smog | 20 | Brush: fouls the air |
-| Carbon stack, Carbon sink | 150 | Adds or buries CO₂ for 200 steps |
-| Oxygen loom, Nitrogen kiln, Mist engine | 180 | Adds oxygen, adds air, draws deep water up, for 200 steps |
+| Carbon stack, Carbon sink | 150 | Adds or buries CO₂ for 200 steps, which warms or cools the planet |
+| Oxygen loom, Nitrogen kiln, Mist engine | 180 | Adds oxygen, adds air, draws deep water up and brings rain, for 200 steps |
 | Grove engine | 150 | Plants whatever can grow around it for 200 steps |
 
 If a tool is refused, the notice says why.
 
+## Troubles
+
+A living planet does not look after itself. Every few minutes something goes wrong, and a card at the top shows how far off things are,
+the green band to bring them back into, and how long there is. Time drops to *Steady* when one begins.
+
+| What happens | What helps |
+|---|---|
+| The star dims and the planet **cools** | A Carbon stack or two. CO₂ holds the warmth in |
+| The star flares and the planet **warms** | Volcanoes. Their sulphur shades the planet but wears off, so expect to need several. A Carbon sink is slower and lasts |
+| The **rains fail** | Mist engines, with storms or an Ice comet to help |
+| The sea drinks the **oxygen** | Oxygen looms |
+| A **blight** spreads from one place | Go there and burn or cull the ground around it. The sooner, the cheaper |
+
+Hold the reading in the green for 25 steps and it is over, with 100 Flux for your trouble. Let the time run out and it takes its toll:
+harvests fail, cities empty, and peoples slip back towards an earlier age; before there are peoples, half of what lives is lost. Each
+failure after another is worse. While a trouble lasts, peoples learn at a third of their usual speed.
+
+**Cures have side effects.** When the star recovers, the carbon you added is still in the air. Bury it, or the next hot spell starts from there.
+
 ## Levers
 
-Levers cost nothing, but nothing on a planet moves alone. Most are multipliers where ×1 is the natural rate; the
+How peoples share out their energy and effort is free to change. Moving the planet's own levers costs Flux by how far you move them,
+shown as you drag, and five times as much during a trouble. Those that set its temperature cost the most. On a Calm world all are free.
+
+Nothing on a planet moves alone. Most are multipliers where ×1 is the natural rate; the
 button beside each puts it back.
 
 - **Geosphere:** volcanic activity, erosion, continental drift, core heat and cooling, impacts, axial tilt, tidal pull.
@@ -215,6 +240,8 @@ wood and falling water. Look at **Peat and coal** and **Oil and gas** on the map
 live. Burning them warms the planet; that CO₂ is really in the air.
 
 ### Launching the arks
+
+Nobody gets here by being left alone. On a Steward world a people nobody helps rarely gets past its first fields.
 
 Once a nation reaches the Starward age, arks are built as fast as the energy supply meets demand. The goal bar shows progress.
 
