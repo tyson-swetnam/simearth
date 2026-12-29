@@ -56,7 +56,7 @@ export function reports(cat, s, biomes, go) {
     ])),
     sect('Atmosphere', facts([['Surface pressure', `${short(s.pressure)} bar`], ...gas.map(([k, v]) => [k, bar(v), `${pct(v / Math.max(s.pressure, 1e-9), 2)} of the air`]),
       s.steam > 0.001 && ['Ocean boiled off', pct(s.steam)], s.dust > 0.001 && ['Dust veil', short(s.dust)]])),
-    s.water > 1 && sect('Ocean chemistry', facts([
+    s.water > 1 && s.land > 0.995 ? sect('Ocean chemistry', h('p.dim', 'No open sea. The salts lie dry on the old sea floor.')) : s.water > 1 && sect('Ocean chemistry', facts([
       ['Water', `${short(s.water)} m deep`, 'If spread evenly over the globe'], ['pH', s.ph.toFixed(2)],
       ['Carbonate saturation', `Ω ${short(s.omega)}`, 'Below 1, shells dissolve'], ['Waters without oxygen', pct(s.anoxia)],
       ['Dissolved carbon', `${short(s.dic)} mmol/kg`], ['Alkalinity', `${short(s.alk)} mmol/kg`], ['Calcium', `${short(s.ca)} mmol/kg`],

@@ -357,7 +357,9 @@ pub fn step(w: &mut World, dt: f32) {
         let (mocb, locb) = (mocb * shrink, locb * shrink);
 
         c.corg += (mocb + locb - oxidw - org_degas) * h;
-        c.ccarb += (carb_b - carbw - degas) * h;
+        // With no sea to run to, dissolved rock dries out again as soil carbonate.
+        let caliche = if wet { 0.0 } else { silw.min(0.3 * atm / h) };
+        c.ccarb += if wet { carb_b - carbw - degas } else { caliche - degas } * h;
         atm += (degas + org_degas + oxidw - locb) * h;
         if wet {
             c.dic += (carbw - carb_b - mocb) * h;
@@ -370,7 +372,7 @@ pub fn step(w: &mut World, dt: f32) {
             let k = 0.29 * volc.max(0.05) * h;
             c.ca = (c.ca + k * CA_NOW * size) / (1.0 + k);
         } else {
-            atm += (carbw - mocb) * h;
+            atm -= (caliche + mocb) * h;
         }
         // Air and sea trade CO₂; the deep ocean takes centuries to turn over.
         if wet {

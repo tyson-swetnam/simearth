@@ -282,11 +282,13 @@ pub fn step_cpu(w: &mut World) {
 /// Slow reservoirs that follow the weather: ice sheets and boiled-off oceans.
 pub fn reservoirs(w: &mut World) {
     let cold_start = w.magma > 0.02;
+    // Ice sheets starve when they have already locked up most of a dry planet's water.
+    let spare = if w.ice_gel > 0.0 { (0.5 * w.water / w.ice_gel).min(1.0) } else { 1.0 };
     for c in 0..w.grid.n() {
         let t = w.cl[c][0] - w.lapse_drop(c);
         let land = w.elev[c] > w.sea;
         let target = if land && !cold_start && w.water > 1.0 {
-            ((-9.0 - t) / 20.0).clamp(0.0, 1.0) * 2600.0 * (0.12 + w.cl[c][3] / 500.0).min(1.0)
+            ((-9.0 - t) / 20.0).clamp(0.0, 1.0) * 2600.0 * spare * (0.12 + w.cl[c][3] / 500.0).min(1.0)
         } else {
             0.0
         };
