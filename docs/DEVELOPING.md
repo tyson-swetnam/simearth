@@ -148,6 +148,12 @@ Worlds are numbered 0 to 6 in the order of the opening screen.
 To hear or measure sound: `node www/audio/render.mjs age-sail out.wav 60`, or `node www/audio/render.mjs stings some-folder` for a
 whole group (`stings`, `actions`, `touches`, `calls`, `places`).
 
+## Publishing
+
+`www/dist` is a static site that works from any folder on any host; it needs no special headers. Every push to `main` runs
+`.github/workflows/pages.yml`, which tests, builds and publishes it to GitHub Pages. In the repository settings, Pages must have
+**GitHub Actions** as its source. Saves live in each visitor's own browser, so nothing is shared or sent.
+
 ## Recipes
 
 **A new lever.** Add it to `P` and the list in `params.rs`, in the same position, and use `w.p[P::Yours]`. The panel builds itself.
