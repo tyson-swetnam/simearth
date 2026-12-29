@@ -11,6 +11,7 @@ import { Wild } from './wild.js';
 import { FALL, Sky } from './space.js';
 import { SunView } from './sunview.js';
 import { TROUBLES, trouble } from './trouble.js';
+import { COMPANY, Voices } from './voices.js';
 import { levers, reports, history, log } from './panels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,12 +28,13 @@ const SOME = ['koppen', 'biome']; // maps with so many kinds that the legend lis
 const saved = JSON.parse(localStorage.getItem('tellurion') ?? '{}');
 // Day and night became the usual way to see a planet once there were cities to light it.
 if ((saved.version ?? 1) < 2) delete saved.night;
-const prefs = Object.assign({ care: 1, projection: 2, flow: 1, graticule: true, clouds: true, night: true, turning: false, towns: true, wild: true, pinLife: true, pinFolk: true, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto', room: 250 }, saved, { version: 2 });
+const prefs = Object.assign({ care: 1, company: 0, projection: 2, flow: 1, graticule: true, clouds: true, night: true, turning: false, towns: true, wild: true, pinLife: true, pinFolk: true, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto', room: 250 }, saved, { version: 2 });
 const keep = () => localStorage.setItem('tellurion', JSON.stringify(prefs));
 
 let cat = null;
 let view = null;
 let stats = null;
+let voices = null; // Wick and Cinder
 let place = null; // { lon, lat, data }
 let tool = 0;
 let group = null;
@@ -133,6 +135,7 @@ const on = {
       if (e.cue === 'civ.sun-ring') { still(26000); setTimeout(() => sun.show(true, true), 2500); }
       if (Number.isFinite(e.lon) && e.level >= 2) pings.push({ lon: e.lon, lat: e.lat, at: performance.now(), hue: ['#ff9b5e', '#8fd694', '#ffd76e', '#cfe6ff'][e.kind] });
     }
+    voices?.heard(m.events);
     sound.events(m.events, (e) => side(e.lon, e.lat));
     ui.tickMs = m.tickMs;
     ui.gpu = m.gpu;
@@ -143,6 +146,7 @@ const on = {
   saved(m) { replies.get(m.id)?.(m); replies.delete(m.id); },
   biomes(m) { ui.biomes = m.data; if (SOME.includes(cat.layers[layer].key)) legend(); if (panel === 'report') drawPanel(true); },
   applied(m) { sound.tool(cat.tools[m.tool].key, { pan: side(m.lon, m.lat), clade, part: 'down' }); pings.push({ lon: m.lon, lat: m.lat, at: performance.now(), hue: '#ffe9b0' }); if (place) look(place.lon, place.lat); },
+  acted(m) { voices.acted(m.who, m.say); },
   levered(m) { store.lever(stats.tick, cat.levers[m.i].key, m.v); },
   refused(m) { sound.touch('refused'); toast(m.text, 'bad'); },
   toast(m) { toast(m.text); },
@@ -226,7 +230,7 @@ async function begin(preset, seed, width) {
   sound.preview = preset;
   $('dialog').close();
   pending = {};
-  send({ t: 'new', preset, seed, width, gpu: wantsGpu(width), care: prefs.care });
+  send({ t: 'new', preset, seed, width, gpu: wantsGpu(width), care: prefs.care, company: prefs.company });
   send({ t: 'flow', kind: prefs.flow });
   setLayer(preset === 6 || cat.layers[layer].key === 'pale' ? 0 : layer);
   view.fly_to(preset === 2 ? -100 : 10, 18, 1);
@@ -283,6 +287,7 @@ async function newWorld() {
   const grid = select([[256, '256 × 128 (quick)'], [512, '512 × 256'], [1024, '1024 × 512 (heavy)']], prefs.grid, (v) => { prefs.grid = +v; keep(); });
   const detail = select([1024, 2048, 4096].filter((d) => d <= view.max_detail()).map((d) => [d, `${d} × ${d / 2}`]), prefs.detail, (v) => { prefs.detail = +v; keep(); });
   const care = select(CARES.map(([n, says], i) => [i, `${n}: ${says[0].toLowerCase()}${says.slice(1)}`]), prefs.care, (v) => { prefs.care = +v; keep(); });
+  const company = select(COMPANY.map(([n, says], i) => [i, `${n}: ${says}`]), prefs.company, (v) => { prefs.company = +v; keep(); });
   const cards = cat.presets.map((p, i) => h('button.card', { 'aria-pressed': i === pick, onclick: () => { pick = i; sound.preview = i; cards.forEach((c, k) => c.setAttribute('aria-pressed', k === i)); }, ondblclick: () => go() },
     h('img', { src: `${import.meta.env.BASE_URL}worlds/${p.key}.webp`, alt: '' }), h('h3', p.name), h('small', p.tag), h('p', p.blurb), h('p.aim', p.goal)));
   const go = () => begin(pick, Math.max(1, +seed.value || 1), prefs.grid);
@@ -290,7 +295,7 @@ async function newWorld() {
   dialog(h('header', h('div', h('h2.brand', 'Tellurion'), h('p.dim', 'A planet to raise, from magma to machines.')), closer()),
     recent,
     h('section', h('h3', { style: { 'margin-bottom': '9px' } }, 'Choose a world'), h('div.worlds', cards),
-      h('div.options', h('label.field', h('small', 'Seed'), seed), h('label.field', h('small', 'Simulation grid'), grid), h('label.field', h('small', 'Troubles'), care), h('label.field', h('small', 'Surface detail'), detail), h('button.primary', { onclick: go }, 'Begin'))));
+      h('div.options', h('label.field', h('small', 'Seed'), seed), h('label.field', h('small', 'Simulation grid'), grid), h('label.field', h('small', 'Troubles'), care), h('label.field', h('small', 'Company'), company), h('label.field', h('small', 'Surface detail'), detail), h('button.primary', { onclick: go }, 'Begin'))));
   if (stats) return;
   await opened;
   const s = await store.saves().catch(() => []);
@@ -404,7 +409,7 @@ function build() {
   ui.rail = TOOL_GROUPS.map(([g, name]) => h('button', { onclick: () => (g === 'look' ? choose(0) : flyout(group === g ? null : g)) }, icon(g), name));
   $('rail').append(...ui.rail);
 
-  const panels = [['levers', 'Levers'], ['report', 'Report'], ['history', 'History'], ['log', 'Log']];
+  const panels = [['levers', 'Levers'], ['report', 'Report'], ['history', 'History'], ['log', 'Log'], ['voices', 'Voices']];
   ui.tabs = panels.map(([k, n]) => h('button', { onclick: () => { panel = panel === k ? null : k; sound.touch(panel ? 'open' : 'close'); if (panel && innerWidth < 760) flyout(null); drawPanel(); } }, icon(k), n));
   ui.panelKeys = panels.map((p) => p[0]);
   $('tabs').append(...ui.tabs);
@@ -567,6 +572,8 @@ function buildPanels() {
   ui.levers = levers(cat, (i) => stats.levers[i], (i, v, done, from) => send({ t: 'lever', i, v, from }), () => stats.trials.strain);
   ui.history = history(store);
   ui.log = log(store, go);
+  voices ??= new Voices(cat, () => stats, send, (who) => { prefs.company = who; keep(); send({ t: 'invite', who }); });
+  voices.forget();
   drawPanel();
 }
 const go = (lon, lat) => { view.fly_to(lon, lat, Math.max(view.zoom(), 5.5)); pings.push({ lon, lat, at: performance.now(), hue: '#ffe9b0' }); };
@@ -580,6 +587,7 @@ function drawPanel(keepScroll = false) {
   if (panel === 'levers') { box.replaceChildren(ui.levers.root); ui.levers.update(stats); }
   if (panel === 'report') { if (!keepScroll) send({ t: 'biomes' }); box.replaceChildren(reports(cat, stats, ui.biomes, go)); }
   if (panel === 'history') { ui.history.tick(stats.tick); box.replaceChildren(ui.history.root); ui.history.draw(); }
+  if (panel === 'voices') box.replaceChildren(voices.root);
   if (panel === 'log') { box.replaceChildren(ui.log.root); ui.log.draw(); }
   box.scrollTop = top;
 }
@@ -613,6 +621,7 @@ setInterval(() => {
   }
   ui.sun.hidden = !(stats.hoops[2][0] > 0);
   ui.trouble(stats);
+  voices?.update(playing && !hush);
   drawCosts();
   ribbon();
   if (panel === 'levers') ui.levers.update(stats);
@@ -861,7 +870,7 @@ const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `No
   view.set_projection(prefs.projection);
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV) window.game = { cat, on, look, sun, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get ui() { return ui; } };
+  if (import.meta.env.DEV) window.game = { cat, on, look, sun, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get voices() { return voices; }, get ui() { return ui; } };
   newWorld();
   opened.then(() => { if (store.mode === 'memory' || store.mode === 'none') toast(store.note, '', 9000); });
 })();

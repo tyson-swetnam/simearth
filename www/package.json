@@ -9,7 +9,7 @@
     "dev": "npm run wasm && npm run lake && vite",
     "build": "npm run wasm && npm run lake && vite build",
     "preview": "vite preview",
-    "test": "node test/climate.mjs && node test/browser.mjs"
+    "test": "node test/minds.mjs && node test/climate.mjs && node test/browser.mjs"
   },
   "dependencies": {
     "@duckdb/duckdb-wasm": "1.33.1-dev136.0",

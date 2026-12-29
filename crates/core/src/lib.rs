@@ -14,6 +14,7 @@ pub mod hoops;
 pub mod life;
 pub mod mirror;
 pub mod moon;
+pub mod others;
 pub mod params;
 pub mod petal;
 pub mod rivers;

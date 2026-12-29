@@ -98,6 +98,9 @@
    {"key": "blight", "title": "A blight", "cues": ["event.blight"], "feeling": "Something small, everywhere", "motif": "D4/1 Eb4/.5 D4/.5 | Ab3/4", "voices": ["dry clicking from ear to ear", "cello, sour"], "seconds": 9},
    {"key": "weathered", "title": "Come through it", "cues": ["event.weathered"], "feeling": "Breath let out", "motif": "D4/1 A4/1 B4/1 F#4/1 | A4/3 D5/4", "voices": ["warm strings opening", "celesta", "bell"], "seconds": 9},
    {"key": "toll", "title": "The toll", "cues": ["event.toll"], "feeling": "What it cost", "motif": "D4/3 C4/3 | Bb3/3 A3/5", "voices": ["one low bell", "cello alone", "a hum under it"], "seconds": 12},
+   {"key": "wick", "title": "Wick lends a hand", "cues": ["play.wick"], "feeling": "A light coming on", "motif": "D5/1 F#5/1 | A5/2", "voices": ["celesta", "one small bell"], "seconds": 4},
+   {"key": "cinder", "title": "Cinder at play", "cues": ["play.cinder"], "feeling": "A grin in the dark", "motif": "D4/.5 Eb4/.5 G#4/1 | A4/2", "voices": ["plucked and sly", "sparks crackling"], "seconds": 4},
+   {"key": "truce", "title": "A while of peace", "cues": ["play.peace"], "feeling": "Two rivals sitting down", "motif": "F#4/2 E4/2 | D4/4", "voices": ["warm strings", "celesta answers"], "seconds": 7},
    {"key": "goal", "title": "Goal reached", "cues": ["play.goal"], "feeling": "Well done", "motif": "D4/.5 F#4/.5 A4/.5 D5/.5 B4/1 A4/1 D5/4", "voices": ["full theme of the present world in brass"], "seconds": 12}
   ]
  },

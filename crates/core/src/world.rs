@@ -237,6 +237,8 @@ pub struct World {
     pub flux: f32,
     /// What has gone wrong with the planet and how the player is coping: see `trials`.
     pub trials: crate::trials::Trials,
+    /// Wick and Cinder, if they are here: see `others`.
+    pub others: [crate::others::Other; 2],
     pub works: Vec<Work>,
     pub won: bool,
     // Derived
@@ -365,6 +367,7 @@ impl World {
             kindled: 0,
             flux: 400.0,
             trials: Default::default(),
+            others: Default::default(),
             works: vec![],
             won: false,
             stats: Stats::default(),
@@ -475,6 +478,7 @@ impl World {
         self.works_step();
         self.measure();
         crate::trials::step(self);
+        crate::others::step(self);
         self.income();
         if !self.won {
             if let Some((goal, done)) = self.goal() {

@@ -226,6 +226,11 @@
    {"key": "weathered", "title": "Come through it", "cues": ["event.weathered"], "show": "A rainbow over a green valley, a house with its lamps lit."},
    {"key": "toll", "title": "The toll", "cues": ["event.toll"], "show": "Roofless houses, three small cairns, crows in the evening."}
   ]},
+  {"key": "voices", "title": "Voices", "size": [640, 400], "where": "The Voices panel, notices and the log", "items": [
+   {"key": "wick", "title": "Wick", "cues": ["play.wick"], "show": "A small oil lamp on a windowsill at night, a kind face in its flame, the valley asleep behind."},
+   {"key": "cinder", "title": "Cinder", "cues": ["play.cinder"], "show": "A tall, crowned spark with a crooked grin over a dark volcano."},
+   {"key": "peace", "title": "A while of peace", "cues": ["play.peace"], "show": "The lamp and the spark side by side on a wall, a bowl of bright coins between them."}
+  ]},
   {"key": "geology", "title": "Geology and sky", "size": [640, 400], "where": "Geological notices, the event log, Ground and Sky tools", "items": [
    {"key": "volcano", "title": "Eruption", "cues": ["event.volcano", "tool.volcano"], "show": "REFERENCE, already drawn. A stratovolcano erupting at night."},
    {"key": "quake", "title": "Earthquake", "cues": ["event.quake", "tool.quake"], "show": "A plain torn along a fault, one side dropped by a tree-height, a river falling over the new step."},

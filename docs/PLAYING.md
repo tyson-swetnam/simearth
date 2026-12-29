@@ -14,6 +14,7 @@ living, and they answer to one another. This guide covers what everything does a
    The **seed** decides the shape of invented worlds.
 4. **Troubles** is how much the planet will ask of you: *Calm* (nothing goes wrong by itself), *Steward* (the usual) or *Stern*. You
    can change it later under **?**.
+5. **Company** is who else is here: nobody, *Wick*, *Cinder* or both. See *Wick and Cinder* below. You can change this too, under **Voices**.
 
 Time runs from the top bar: pause, one step, *Slow*, *Steady*, *Fast*, *Flat out*. A step is not a fixed length. It
 is two million years while the crust cools and a month once there are computers. *Steady* is three steps a second. The present length is shown under the date.
@@ -118,6 +119,24 @@ harvests fail, cities empty, and peoples slip back towards an earlier age; befor
 failure after another is worse. While a trouble lasts, peoples learn at a third of their usual speed.
 
 **Cures have side effects.** When the star recovers, the carbon you added is still in the air. Bury it, or the next hot spell starts from there.
+
+## Wick and Cinder
+
+Two others can take a hand in your world. Open **Voices** to ask them in, talk to them, or send them away.
+
+- **Wick** is on your side. It has a small purse of Flux of its own, puts right what it can afford, and gives you some when you are short.
+  It cannot do your work for you: one carbon stack takes it a few minutes to save up for. *What should I do?* gets advice, *Help me now* gets help.
+- **Cinder** is not. It has a purse too, and spends it on storms, quakes and sickness, on bringing the next trouble sooner, and on
+  taking away some of the time you have for the present one. A nation it picks on loses heart and a little of what it knew. A hundred
+  Flux buys about fifty seconds of peace at *Steady*, if it is in the mood.
+
+**Giving them minds.** Chrome 148 and later can run a small language model, Gemini Nano, inside the browser on many desktop computers
+(Windows, macOS, Linux and Chromebook Plus; it wants 22 GB of free disk space, and either a graphics card with more than 4 GB of memory or
+16 GB of main memory). With it, Wick and Cinder choose their own moves and you can type to them. Ask Wick to do something, or talk Cinder into a truce.
+Chrome downloads the model once. The game asks before starting that; if you already have it, it is used at once. What you write is not sent anywhere.
+
+A model can only choose among moves the game offers, with Flux it really has. It can still say things that are wrong, so trust the
+Report for facts. In any other browser the two follow simple rules and speak from a short script.
 
 ## Levers
 

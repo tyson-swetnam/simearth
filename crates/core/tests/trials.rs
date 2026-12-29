@@ -104,3 +104,47 @@ fn a_world_left_alone_stands_still() {
     }
     assert!(calm.trials.now.kind == 0 && calm.trials.fell == 0 && lever_cost(&calm, 8, 1.0, 1.1) == 0.0);
 }
+
+/// Wick and Cinder pay their own way, use only their own tools, and keep their word.
+#[test]
+fn others_keep_to_their_purse() {
+    use tellurion_core::others::*;
+    let mut w = create(1, 7, 256);
+    let far = |w: &World| (0..w.grid.n()).find(|&c| w.civ[c] > 0.0).unwrap();
+    let c = far(&w);
+    assert!(act(&mut w, CINDER, tool("storm"), c, 0.1, "").is_err(), "nobody was asked in");
+    invite(&mut w, 3);
+    for _ in 0..200 {
+        w.tick();
+    }
+    let (mine, before) = (w.flux, w.others[CINDER].flux);
+    w.events.clear();
+    act(&mut w, CINDER, tool("storm"), c, 0.1, "\"Let us\n see  your roofs.\"").unwrap();
+    assert_eq!(w.flux, mine, "the player paid for it");
+    assert_eq!(w.others[CINDER].flux, before - 30.0);
+    assert_eq!(w.events.last().unwrap().text, "Cinder: Great storm. “Let us see your roofs.”");
+    assert!(act(&mut w, CINDER, tool("storm"), c, 0.1, "").is_err(), "twice at once");
+    assert!(act(&mut w, WICK, tool("plague"), c, 0.1, "").is_err() && act(&mut w, WICK, tool("moon"), c, 0.1, "").is_err());
+    // It can bring a trouble on, and then take time away from it.
+    (w.others[CINDER].wait, w.others[CINDER].flux) = (0.0, 250.0);
+    assert!(stir(&mut w, "").is_err(), "a calm world has nothing to stir");
+    (w.trials.care, w.trials.rest) = (1, 1e6);
+    stir(&mut w, "").unwrap();
+    for _ in 0..60 {
+        w.tick();
+    }
+    assert!(w.trials.now.kind != 0);
+    let left = w.trials.now.left;
+    w.others[CINDER].flux = 100.0;
+    stir(&mut w, "Tick, tock.").unwrap();
+    assert_eq!(w.trials.now.left, left - HASTE);
+    let mine = w.flux;
+    let gift = share(&mut w).unwrap();
+    assert!(gift >= 20.0 && w.flux == mine + gift);
+    make_peace(&mut w).unwrap();
+    for _ in 0..60 {
+        w.tick();
+    }
+    assert!(act(&mut w, CINDER, tool("storm"), c, 0.1, "").is_err(), "the peace was broken");
+    assert!(World::load(&w.save()).unwrap().others == w.others);
+}

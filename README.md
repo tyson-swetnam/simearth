@@ -59,6 +59,8 @@ after Watson and Lovelock.
 - **Moons.** Tides, day length, axial tilt and tidal heat follow from real orbits. Moons drift away, or fall and become rings.
 - **Troubles.** A living planet needs looking after. When it cools, put up carbon; when it warms, set off volcanoes and let their sulphur
   shade it. Drought, bad air and blight have answers too, and a time limit. Left alone, peoples slip back an age.
+- **Company.** Wick helps and Cinder meddles, each with a purse of its own. In Chrome they can think and talk with the language model built into the
+  browser, Gemini Nano, on your own computer; elsewhere they follow simple rules.
 - **Rings.** With quantum computing, and rarely, a people stays and knits its stations into a ring round the planet. A ring can be lost,
   crumble into rubble or be brought down in a war. The last of them, round the sun, takes the outer planets to build and makes a Type II civilization.
 - **Fire and fuel.** Fire needs oxygen and something to burn. Peoples who have it open the forest, thin the big animals,
