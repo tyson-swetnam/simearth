@@ -95,6 +95,24 @@ try {
     });
     check('a town has a picture of its state and its own plan', /squares\/(town|deep)-[1-8a-z]/.test(town.art) && town.plan, town);
 
+    // Something goes wrong sooner or later, and the card for it offers tools that can be paid for.
+    for (let i = 0; i < 25 && !(await page.evaluate(() => game.stats.trials.kind)); i++) await step(20);
+    await page.waitForFunction(() => !document.getElementById('trial').hidden).catch(() => {});
+    const trouble = await page.evaluate(() => { const b = document.getElementById('trial'); return { kind: game.stats.trials.kind, shown: !b.hidden, art: b.querySelector('.art')?.src ?? '', tools: b.querySelectorAll('.remedies button .cost').length, says: b.textContent }; });
+    check('trouble comes, and says how to answer it', trouble.kind && trouble.shown && /troubles\//.test(trouble.art) && trouble.tools && !/undefined|NaN|null/.test(trouble.says), trouble);
+    const dear = await page.evaluate(async () => {
+      const el = document.querySelector('[aria-label="Greenhouse effect"]') ?? (game.ui.tabs[0].click(), document.querySelector('[aria-label="Greenhouse effect"]'));
+      const i = game.cat.levers.findIndex((l) => l.key === 'greenhouse');
+      const was = game.stats.flux;
+      el.value = 3;
+      el.dispatchEvent(new Event('input'));
+      el.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 2500));
+      game.ui.tabs[0].click();
+      return { lever: game.stats.levers[i], flux: game.stats.flux - was };
+    });
+    check('a lever that cannot be paid for stays where it was', dear.lever === 1 && dear.flux >= 0, dear);
+
     // Nothing touches a list while it stands open, or the browser builds it again under the pointer.
     const size = page.viewportSize();
     await page.setViewportSize({ width: 1500, height: 800 }); // the goal, and the list with it, is only there in a wide window

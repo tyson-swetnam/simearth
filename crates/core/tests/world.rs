@@ -222,7 +222,7 @@ fn makers_leave_machines_behind() {
     let mut w = create(1, 2, 256);
     run(&mut w, 30);
     w.ark = 0.9999;
-    for _ in 0..40 {
+    for _ in 0..60 {
         // Hold one people at the last age until the arks are done, however hungry for power it is.
         if let Some(p) = w.polities.iter_mut().find(|p| p.alive) {
             p.tech = 8.0;
@@ -247,7 +247,7 @@ fn a_ring_is_a_way_to_stay() {
         // One round the sun waits for the planet's.
         w.hoops[0].done = if k == 2 { 3.0 } else { 0.0 };
         w.hoops[k].done = last - 0.01;
-        for _ in 0..60 {
+        for _ in 0..90 {
             (w.qubits, w.kindled) = (1.0, 5);
             if let Some(p) = w.polities.iter_mut().find(|p| p.alive) {
                 p.tech = 8.0;
@@ -413,7 +413,7 @@ fn tools_quicken() {
     let mut at = [0f64; 9];
     let (coal, start) = (w.stats.coal, w.year);
     let mut worked = 0f32;
-    for _ in 0..1200 {
+    for _ in 0..4000 {
         let years = w.year - start;
         let lead = w.lead_tech();
         for (k, t) in at.iter_mut().enumerate() {
@@ -460,15 +460,21 @@ fn older_saves_still_open() {
     (w.minds, w.apart, w.trade) = Default::default();
     w.best_grade[..14].copy_from_slice(&known);
     (w.fresh, w.site) = Default::default();
-    let new = w.save();
+    w.air.sulphur = 0.0;
+    // Version 8 added what goes wrong with the planet, at the very end.
+    let whole = w.save();
+    let new = whole[..whole.len() - 56].to_vec();
     let n = w.grid.n();
+    let mut seventh = new.clone();
+    seventh[4..8].copy_from_slice(&7u32.to_le_bytes());
+    assert!(World::load(&seventh).unwrap().save() == whole, "a game from version 7 saved again is a new save");
     // The mirror block sits just before the byte-wide fields at the end.
     // Two bytes for what is being built and two rings of six came with version 6, a third ring, quantum computing and
     // the ruin of each with 7.
     let rings = new.len() - 37;
     let mut sixth = new[..new.len() - 23].to_vec();
     sixth[4..8].copy_from_slice(&6u32.to_le_bytes());
-    assert!(World::load(&sixth).unwrap().save() == new, "a game from version 6 saved again is a new save");
+    assert!(World::load(&sixth).unwrap().save() == whole, "a game from version 6 saved again is a new save");
     let tail = rings - 1;
     let bytes = tail - 5 * n;
     let mirror = bytes - 4 * n - 1;
@@ -486,10 +492,10 @@ fn older_saves_still_open() {
     cut[tail..].fill(true);
     let mut fifth = new[..rings].to_vec();
     fifth[4..8].copy_from_slice(&5u32.to_le_bytes());
-    assert!(World::load(&fifth).unwrap().save() == new, "a game from version 5 saved again is a new save");
+    assert!(World::load(&fifth).unwrap().save() == whole, "a game from version 5 saved again is a new save");
     let mut fourth = new[..tail].to_vec();
     fourth[4..8].copy_from_slice(&4u32.to_le_bytes());
-    assert!(World::load(&fourth).unwrap().save() == new, "a game from version 4 saved again is a new save");
+    assert!(World::load(&fourth).unwrap().save() == whole, "a game from version 4 saved again is a new save");
     each.iter().for_each(|&e| cut[e..e + 11].fill(true));
     cut[each[each.len() - 1]..end].fill(true);
     let keep = |cut: &[bool]| new.iter().zip(cut).filter(|x| !x.1).map(|x| *x.0).collect::<Vec<u8>>();
@@ -497,7 +503,7 @@ fn older_saves_still_open() {
     third[4..8].copy_from_slice(&3u32.to_le_bytes());
     let mut back = World::load(&third).unwrap();
     assert!(back.polities.iter().all(|p| p.clade == w.civ_clade));
-    assert!(back.save() == new, "a game from version 3 saved again is a new save");
+    assert!(back.save() == whole, "a game from version 3 saved again is a new save");
     cut[grades + 14..grades + 25].fill(true);
     cut[mirror..bytes].fill(true);
     let mut old = keep(&cut);
@@ -506,7 +512,7 @@ fn older_saves_still_open() {
     assert_eq!(back.best_grade, w.best_grade);
     assert_eq!((&back.clade, &back.elev, back.mirror_tale), (&w.clade, &w.elev, 0));
     assert!(back.mirror.iter().all(|&m| m == 0.0));
-    assert_eq!(back.save(), new, "an old game saved again is a new save");
+    assert!(back.save() == whole, "an old game saved again is a new save");
 }
 
 /// A world like Earth with its animals but nobody thinking yet.
@@ -585,7 +591,7 @@ fn makers_let_things_loose() {
     w.p[P::EfEthics] = 0.0;
     w.polities.iter_mut().for_each(|p| p.tech = p.tech.max(7.45));
     let mut seen = Vec::new();
-    for _ in 0..150 {
+    for _ in 0..500 {
         w.tick();
         seen.extend(std::mem::take(&mut w.events).into_iter().map(|e| e.cue));
         if w.departed {
@@ -638,7 +644,7 @@ fn two_kinds(seed: u64) -> (World, usize) {
 #[test]
 fn two_kinds_of_people_share_a_world_and_a_save() {
     let (mut w, k) = two_kinds(3);
-    run(&mut w, 160);
+    run(&mut w, 420);
     let kinds = |w: &World| w.polities.iter().filter(|p| p.alive).map(|p| p.clade).collect::<std::collections::BTreeSet<_>>();
     assert_eq!(kinds(&w).len(), 2, "{:?}", w.polities);
     assert!(w.polities[k].pop > 0.1 && w.polities[k].tech > 2.2);

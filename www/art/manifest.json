@@ -217,6 +217,15 @@
    {"key": "dead-sea", "title": "Sea without breath", "cues": ["climate.dead-sea"], "show": "Under water: purple murk below a sharp line, still black floor, small shells lying open."},
    {"key": "smog", "title": "Smog", "cues": ["climate.smog", "tool.smog"], "show": "A brown lid of haze over low hills, only the highest peaks and tower tops above it."}
   ]},
+  {"key": "troubles", "title": "Troubles", "size": [640, 400], "where": "The card at the top while something is wrong, notices and the log", "items": [
+   {"key": "cooling", "title": "The planet cools", "cues": ["event.cooling"], "show": "A small pale sun over a snowed-in village, frost and drift ice coming down the river."},
+   {"key": "warming", "title": "The planet warms", "cues": ["event.warming"], "show": "A swollen, flaring sun over the cracked bed of a lake, a small boat lying where it was left."},
+   {"key": "drought", "title": "The rains fail", "cues": ["event.drought"], "show": "One dead tree by a dry river bed, and an empty bucket."},
+   {"key": "choking", "title": "The air goes bad", "cues": ["event.choking"], "show": "Green gas rising out of a purple sea, fish on their sides along the shore."},
+   {"key": "blight", "title": "A blight", "cues": ["event.blight"], "show": "A field of grain, gold on the left, going black from the right."},
+   {"key": "weathered", "title": "Come through it", "cues": ["event.weathered"], "show": "A rainbow over a green valley, a house with its lamps lit."},
+   {"key": "toll", "title": "The toll", "cues": ["event.toll"], "show": "Roofless houses, three small cairns, crows in the evening."}
+  ]},
   {"key": "geology", "title": "Geology and sky", "size": [640, 400], "where": "Geological notices, the event log, Ground and Sky tools", "items": [
    {"key": "volcano", "title": "Eruption", "cues": ["event.volcano", "tool.volcano"], "show": "REFERENCE, already drawn. A stratovolcano erupting at night."},
    {"key": "quake", "title": "Earthquake", "cues": ["event.quake", "tool.quake"], "show": "A plain torn along a fault, one side dropped by a tree-height, a river falling over the new step."},

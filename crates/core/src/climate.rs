@@ -80,7 +80,7 @@ pub fn uniforms(w: &World) -> Uniforms {
         tau_w: g * broad * 0.66,
         cloud_form: w.p[P::CloudFormation],
         cloud_alb: 0.465 * w.p[P::CloudAlbedo],
-        rain: w.p[P::Rainfall],
+        rain: w.p[P::Rainfall] * crate::trials::rainfall(w),
         sea_air: w.p[P::SeaAirExchange],
         heat: w.magma * 3000.0,
         lapse: 6.5 * a.pressure().clamp(0.0, 1.0),
@@ -124,7 +124,7 @@ pub fn sunlight(w: &mut World) {
     let star = if w.preset == crate::petal::PRESET { 1.0 } else { star(w.year) };
     // Dust settles within years, so averaged over a geological step it can only dim the sun a little.
     let veil = if w.dt > 0.01 { w.air.dust.min(0.25) } else { w.air.dust };
-    let s0 = 1361.0 * star * w.p[P::Solar] * (-veil).exp();
+    let s0 = 1361.0 * star * w.p[P::Solar] * (1.0 + w.trials.sun) * (-veil - w.air.sulphur).exp();
     let tilt = p2(w.tilt().to_radians().cos());
     for j in 0..w.grid.h {
         w.insol[j] = 0.25 * s0 * (1.0 - 0.625 * tilt * p2(w.grid.lat[j].sin()));

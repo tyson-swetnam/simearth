@@ -376,8 +376,9 @@ pub fn erupt(w: &mut World, c: usize, size: f32) {
         w.civ[k] *= 1.0 - f;
     }
     w.air.dust += 0.10 * size;
+    w.air.sulphur = (w.air.sulphur + 0.022 * size).min(0.4);
     w.air.co2 += 0.00004 * size;
-    w.event(Kind::Geology, 1, Some(c), "event.volcano", "A great volcano has erupted. Ash dims the sun.".into());
+    w.event(Kind::Geology, 1, Some(c), "event.volcano", "A great volcano has erupted. Its sulphur haze will dim the sun for years.".into());
 }
 
 /// Where a continent wants to float. Its stretched margins lie awash as shelves, rivers build

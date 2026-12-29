@@ -10,6 +10,7 @@ import { Pins } from './pins.js';
 import { Wild } from './wild.js';
 import { FALL, Sky } from './space.js';
 import { SunView } from './sunview.js';
+import { TROUBLES, trouble } from './trouble.js';
 import { levers, reports, history, log } from './panels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +18,8 @@ const canvas = $('planet');
 const marks = $('marks');
 const store = new Store();
 const FLOWS = [['No flow lines', 0], ['Winds', 0.045], ['Ocean currents', 0.13], ['Plate motion', 0.05]];
-const SPEEDS = [['Slow', 2], ['Steady', 8], ['Fast', 30], ['Flat out', Infinity]];
+const CARES = [['Calm', 'Nothing goes wrong by itself'], ['Steward', 'The planet needs you now and then'], ['Stern', 'Troubles come often and hit hard']];
+const SPEEDS = [['Slow', 1], ['Steady', 3], ['Fast', 10], ['Flat out', Infinity]];
 const TOOL_GROUPS = [['look', 'Look'], ['ground', 'Ground'], ['sky', 'Sky'], ['life', 'Life'], ['people', 'Peoples'], ['works', 'Works']];
 const AUTOSAVE_MS = 120e3;
 const SOME = ['koppen', 'biome']; // maps with so many kinds that the legend lists only those there are
@@ -25,7 +27,7 @@ const SOME = ['koppen', 'biome']; // maps with so many kinds that the legend lis
 const saved = JSON.parse(localStorage.getItem('tellurion') ?? '{}');
 // Day and night became the usual way to see a planet once there were cities to light it.
 if ((saved.version ?? 1) < 2) delete saved.night;
-const prefs = Object.assign({ projection: 2, flow: 1, graticule: true, clouds: true, night: true, turning: false, towns: true, wild: true, pinLife: true, pinFolk: true, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto', room: 250 }, saved, { version: 2 });
+const prefs = Object.assign({ care: 1, projection: 2, flow: 1, graticule: true, clouds: true, night: true, turning: false, towns: true, wild: true, pinLife: true, pinFolk: true, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto', room: 250 }, saved, { version: 2 });
 const keep = () => localStorage.setItem('tellurion', JSON.stringify(prefs));
 
 let cat = null;
@@ -125,6 +127,7 @@ const on = {
       const far = e.cue.startsWith('civ.sun-') ? () => sun.show(true) : null;
       if (e.level >= 3 || far) toast(e.text, 'big', 9000, face(e), where, far);
       else if (e.kind !== 0 && e.level === 2) toast(e.text, '', 6000, face(e), where);
+      if (TROUBLES.includes(e.cue) && speed > 1) { speed = 1; ui.drawSpeed(); setPlaying(playing); }
       if (e.cue === 'civ.departure') departure();
       if (e.cue === 'civ.ring-fall') ringfall(rings?.[0]);
       if (e.cue === 'civ.sun-ring') { still(26000); setTimeout(() => sun.show(true, true), 2500); }
@@ -140,6 +143,7 @@ const on = {
   saved(m) { replies.get(m.id)?.(m); replies.delete(m.id); },
   biomes(m) { ui.biomes = m.data; if (SOME.includes(cat.layers[layer].key)) legend(); if (panel === 'report') drawPanel(true); },
   applied(m) { sound.tool(cat.tools[m.tool].key, { pan: side(m.lon, m.lat), clade, part: 'down' }); pings.push({ lon: m.lon, lat: m.lat, at: performance.now(), hue: '#ffe9b0' }); if (place) look(place.lon, place.lat); },
+  levered(m) { store.lever(stats.tick, cat.levers[m.i].key, m.v); },
   refused(m) { sound.touch('refused'); toast(m.text, 'bad'); },
   toast(m) { toast(m.text); },
   failed(m) { toast(`That save could not be opened: ${m.text}`, 'bad'); pending = null; },
@@ -222,7 +226,7 @@ async function begin(preset, seed, width) {
   sound.preview = preset;
   $('dialog').close();
   pending = {};
-  send({ t: 'new', preset, seed, width, gpu: wantsGpu(width) });
+  send({ t: 'new', preset, seed, width, gpu: wantsGpu(width), care: prefs.care });
   send({ t: 'flow', kind: prefs.flow });
   setLayer(preset === 6 || cat.layers[layer].key === 'pale' ? 0 : layer);
   view.fly_to(preset === 2 ? -100 : 10, 18, 1);
@@ -278,6 +282,7 @@ async function newWorld() {
   const seed = h('input', { type: 'number', min: 1, max: 999999, value: 1 + Math.floor(Math.random() * 99999) });
   const grid = select([[256, '256 × 128 (quick)'], [512, '512 × 256'], [1024, '1024 × 512 (heavy)']], prefs.grid, (v) => { prefs.grid = +v; keep(); });
   const detail = select([1024, 2048, 4096].filter((d) => d <= view.max_detail()).map((d) => [d, `${d} × ${d / 2}`]), prefs.detail, (v) => { prefs.detail = +v; keep(); });
+  const care = select(CARES.map(([n, says], i) => [i, `${n}: ${says[0].toLowerCase()}${says.slice(1)}`]), prefs.care, (v) => { prefs.care = +v; keep(); });
   const cards = cat.presets.map((p, i) => h('button.card', { 'aria-pressed': i === pick, onclick: () => { pick = i; sound.preview = i; cards.forEach((c, k) => c.setAttribute('aria-pressed', k === i)); }, ondblclick: () => go() },
     h('img', { src: `${import.meta.env.BASE_URL}worlds/${p.key}.webp`, alt: '' }), h('h3', p.name), h('small', p.tag), h('p', p.blurb), h('p.aim', p.goal)));
   const go = () => begin(pick, Math.max(1, +seed.value || 1), prefs.grid);
@@ -285,7 +290,7 @@ async function newWorld() {
   dialog(h('header', h('div', h('h2.brand', 'Tellurion'), h('p.dim', 'A planet to raise, from magma to machines.')), closer()),
     recent,
     h('section', h('h3', { style: { 'margin-bottom': '9px' } }, 'Choose a world'), h('div.worlds', cards),
-      h('div.options', h('label.field', h('small', 'Seed'), seed), h('label.field', h('small', 'Simulation grid'), grid), h('label.field', h('small', 'Surface detail'), detail), h('button.primary', { onclick: go }, 'Begin'))));
+      h('div.options', h('label.field', h('small', 'Seed'), seed), h('label.field', h('small', 'Simulation grid'), grid), h('label.field', h('small', 'Troubles'), care), h('label.field', h('small', 'Surface detail'), detail), h('button.primary', { onclick: go }, 'Begin'))));
   if (stats) return;
   await opened;
   const s = await store.saves().catch(() => []);
@@ -343,7 +348,9 @@ async function saves() {
 function help() {
   const keys = [['Drag', 'Turn the planet'], ['Scroll, pinch, + −', 'Zoom'], ['Click a pin or a message', 'Fly to where it is'], ['Right-drag', 'Tilt and turn'], ['Shift-drag', 'Turn while a brush is chosen'], ['Space', 'Pause or play'], ['1 to 4', 'Speed'], ['.', 'One step'], ['Esc', 'Put the tool down'], ['P', 'Next projection'], ['S', 'Saves'], ['M', 'Sound on or off']];
   dialog(h('header', h('h2', 'How this works'), closer()),
-    h('p', 'You spend Flux, the energy a planet can spare. It refills as the world warms, lives and learns. Tools on the left spend it. Levers on the right cost nothing, but the climate, oceans, rocks and living things all answer to each other, so expect side effects.'),
+    h('p', 'You spend Flux, the energy a planet can spare. It refills as the world warms, lives and learns. Tools on the left spend it. Levers on the right move the planet itself, for a price; how peoples share out their work is free. The climate, oceans, rocks and living things all answer to each other, so expect side effects.'),
+    h('p', 'A living planet does not look after itself. When something goes wrong a card at the top says what, how long there is, and which tools would help. Leave it, and life or civilization is set back.'),
+    stats && h('label.field', h('small', 'Troubles on this planet'), select(CARES.map(([n, says], i) => [i, `${n}: ${says[0].toLowerCase()}${says.slice(1)}`]), stats.trials.care, (v) => send({ t: 'care', care: +v }))),
     h('section', h('h3', 'Controls'), h('div.keys', { style: { 'margin-top': '8px' } }, keys.flatMap(([k, d]) => [h('kbd', k), h('span', d)]))),
     h('section', h('h3', 'Sound'), h('div.volumes', VOLUMES.map(([k, name]) => h('label.field', h('small', name), h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: prefs[k],
       oninput: (e) => { prefs[k] = +e.target.value; keep(); sound.level(k, prefs[k]); if (!prefs.sound) hear(true); } })))),
@@ -422,6 +429,10 @@ function build() {
     const r = track[Math.floor(e.offsetX / ui.stripes.clientWidth * track.length)];
     ui.stripes.title = r ? `${date(r.year, r.phase)}: ${r.temp.toFixed(1)} °C` : '';
   };
+  ui.trouble = trouble($('trial'), cat, {
+    use: (i) => { const t = cat.tools[i]; if (t.global) send({ t: 'apply', tool: i, lon: 0, lat: 0, radius, arg: 0 }); else { choose(i); toast(`${t.label} is in hand. Click the planet to use it.`); } },
+    go: (lon, lat) => go(lon, lat),
+  });
   legend();
   options();
   choose(0);
@@ -553,7 +564,7 @@ function drawPlace() {
 
 // ---------- drawer ----------
 function buildPanels() {
-  ui.levers = levers(cat, (i) => stats.levers[i], (i, v, done) => { send({ t: 'lever', i, v }); if (done) store.lever(stats.tick, cat.levers[i].key, v); });
+  ui.levers = levers(cat, (i) => stats.levers[i], (i, v, done, from) => send({ t: 'lever', i, v, from }), () => stats.trials.strain);
   ui.history = history(store);
   ui.log = log(store, go);
   drawPanel();
@@ -601,6 +612,7 @@ setInterval(() => {
     if (+ui.wish.value !== stats.wish) ui.wish.value = stats.wish;
   }
   ui.sun.hidden = !(stats.hoops[2][0] > 0);
+  ui.trouble(stats);
   drawCosts();
   ribbon();
   if (panel === 'levers') ui.levers.update(stats);

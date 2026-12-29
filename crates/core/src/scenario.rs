@@ -195,7 +195,7 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
             w.plumes = [(-155.5, 19.5), (-18.0, 64.5), (55.5, -21.0), (-110.5, 44.5), (-91.0, -0.5)]
                 .iter().map(|p| unit(p.0, p.1)).collect();
             w.year = 4.54e9;
-            w.air = Air { n2: 0.78, o2: 0.21, co2: 0.00027, ch4: 7e-7, dust: 0.0 };
+            w.air = Air { n2: 0.78, o2: 0.21, co2: 0.00027, ch4: 7e-7, dust: 0.0, sulphur: 0.0 };
             w.guilds = 0xff;
             w.oxidised = 21;
             w.moons = vec![Moon::new("Luna", 1.0, 60.3, 5.1)];
@@ -204,7 +204,7 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
         2 => {
             real_crust(&mut w, MARS);
             w.year = 4.5e9;
-            w.air = Air { n2: 0.0002, o2: 0.00001, co2: 0.006, ch4: 0.0, dust: 0.0 };
+            w.air = Air { n2: 0.0002, o2: 0.00001, co2: 0.006, ch4: 0.0, dust: 0.0, sulphur: 0.0 };
             w.p[P::Solar] = 0.43;
             w.p[P::AxialTilt] = 25.2;
             w.chem = dry_chem();
@@ -224,7 +224,7 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
         3 => {
             real_crust(&mut w, VENUS);
             w.year = 4.5e9;
-            w.air = Air { n2: 3.2, o2: 0.0, co2: 88.0, ch4: 0.0, dust: 0.0 };
+            w.air = Air { n2: 3.2, o2: 0.0, co2: 88.0, ch4: 0.0, dust: 0.0, sulphur: 0.0 };
             w.chem = dry_chem();
             w.rock.fill(0);
             w.p[P::Solar] = 1.91;
@@ -241,7 +241,7 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
         4 => {
             geo::init(&mut w, 0.9);
             w.year = 3.6e9;
-            w.air = Air { n2: 0.7, o2: 0.17, co2: 0.003, ch4: 1e-6, dust: 0.0 };
+            w.air = Air { n2: 0.7, o2: 0.17, co2: 0.003, ch4: 1e-6, dust: 0.0, sulphur: 0.0 };
             w.guilds = 0xff;
             w.oxidised = 21;
             w.p[P::Solar] = 1.7;
@@ -261,7 +261,7 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
         5 => {
             geo::init(&mut w, 0.24);
             w.year = 2.9e9;
-            w.air = Air { n2: 0.9, o2: 0.06, co2: 0.0009, ch4: 0.0, dust: 0.0 };
+            w.air = Air { n2: 0.9, o2: 0.06, co2: 0.0009, ch4: 0.0, dust: 0.0, sulphur: 0.0 };
             w.guilds = 0x1f;
             w.p[P::Solar] = 0.66;
             w.core_heat = 0.30;
@@ -276,7 +276,7 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
         6 => {
             geo::init(&mut w, 0.85);
             w.year = 4.6e9;
-            w.air = Air { n2: 0.8, o2: 0.2, co2: 0.03, ch4: 0.0, dust: 0.0 };
+            w.air = Air { n2: 0.8, o2: 0.2, co2: 0.03, ch4: 0.0, dust: 0.0, sulphur: 0.0 };
             w.chem = dry_chem();
             w.p[P::Solar] = 0.82;
             w.p[P::CloudFormation] = 0.0;
@@ -297,7 +297,7 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
             w.steam = 1.0;
             w.day_len = 7.0;
             w.water = w.rng.range(2000.0, 2700.0);
-            w.air = Air { n2: 0.7, o2: 0.0, co2: 1.4, ch4: 0.0, dust: 0.0 };
+            w.air = Air { n2: 0.7, o2: 0.0, co2: 1.4, ch4: 0.0, dust: 0.0, sulphur: 0.0 };
             w.zonal.fill(1300.0);
             w.cl.fill([1300.0, 1300.0, 5.0, 0.0]);
             w.lava.fill(1.0);

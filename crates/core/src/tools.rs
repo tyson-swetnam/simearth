@@ -24,28 +24,28 @@ pub const TOOLS: [Tool; 28] = [
     t("inspect", "Inspect", "look", 0.0, false, false, "Read the conditions at a point."),
     t("raise", "Raise land", "ground", 6.0, true, false, "Thicken the crust under the brush."),
     t("lower", "Lower land", "ground", 6.0, true, false, "Thin the crust under the brush."),
-    t("volcano", "Volcano", "ground", 60.0, false, false, "New land, CO₂ and an ash winter."),
+    t("volcano", "Volcano", "ground", 60.0, false, false, "New land, and a sulphur haze that cools the whole planet for a while."),
     t("quake", "Earthquake", "ground", 40.0, false, false, "Breaks ground and cities. Under the sea it raises a wave."),
     t("wave", "Tidal wave", "ground", 45.0, false, false, "Set it off at sea; it scours every low coast nearby."),
-    t("storm", "Great storm", "sky", 30.0, false, false, "A cyclone: wrecks coasts, stirs the sea, brings rain."),
+    t("storm", "Great storm", "sky", 30.0, false, false, "A cyclone: wrecks coasts, stirs the sea, brings rain to the whole planet for a while."),
     t("asteroid", "Asteroid", "sky", 120.0, false, false, "A crater, dust, and extinction nearby."),
     t("comet", "Ice comet", "sky", 90.0, false, false, "An impact that delivers water."),
     t("moon", "Capture moon", "sky", 700.0, false, true, "Bring a wandering body into orbit. Tides follow."),
     t("seed", "Seed life", "life", 80.0, false, false, "Plant the chosen clade where it can survive."),
     t("spores", "Spread spores", "life", 40.0, true, false, "Scatter microbes and hardy plants."),
     t("spark", "Spark", "life", 220.0, false, false, "Life here advances thirty times faster for 150 ticks. Set it among people, again and again, and they begin to think of rings."),
-    t("cull", "Cull", "life", 15.0, true, false, "Clear animals and settlements under the brush."),
-    t("fire", "Wildfire", "life", 25.0, false, false, "Runs through dry vegetation as far as it can."),
+    t("cull", "Cull", "life", 15.0, true, false, "Clear animals and settlements under the brush. Stops a blight."),
+    t("fire", "Wildfire", "life", 25.0, false, false, "Runs through dry vegetation as far as it can. Stops a blight."),
     t("plague", "Plague", "life", 40.0, false, false, "Sickens animals and peoples in a wide circle."),
     t("move", "Relocate", "life", 20.0, false, false, "Pick up what lives in one place and set it down in another."),
     t("settle", "Found a people", "people", 350.0, false, false, "A tribe of the chosen clade, with the leading know-how of the day."),
     t("test", "Atomic test", "people", 90.0, false, false, "One warhead. Fallout lingers."),
     t("smog", "Smog", "people", 20.0, true, false, "Foul the air under the brush."),
-    t("co2", "Carbon stack", "works", 150.0, false, false, "Vents CO₂ for 200 ticks."),
-    t("sink", "Carbon sink", "works", 150.0, false, false, "Buries CO₂ for 200 ticks."),
+    t("co2", "Carbon stack", "works", 150.0, false, false, "Vents CO₂ for 200 ticks. The planet warms."),
+    t("sink", "Carbon sink", "works", 150.0, false, false, "Buries CO₂ for 200 ticks. The planet cools."),
     t("o2", "Oxygen loom", "works", 180.0, false, false, "Splits oxygen from rock for 200 ticks."),
     t("n2", "Nitrogen kiln", "works", 180.0, false, false, "Thickens the air for 200 ticks."),
-    t("mist", "Mist engine", "works", 180.0, false, false, "Draws deep water to the surface for 200 ticks."),
+    t("mist", "Mist engine", "works", 180.0, false, false, "Draws deep water to the surface for 200 ticks. More rain everywhere."),
     t("grove", "Grove engine", "works", 150.0, false, false, "Plants whatever can grow around it for 200 ticks."),
     t("sling", "Sling moon away", "sky", 300.0, false, true, "Move the nearest moon a quarter farther out."),
     t("mirror", "Mirror stone", "sky", 400.0, false, false, "A meteorite carrying life of the opposite hand. Nothing here can eat it. Drop it in the sea."),
@@ -83,7 +83,10 @@ impl World {
             }
             "volcano" => geo::erupt(self, c, 1.0),
             "asteroid" => geo::impact(self, c, 1.2, false),
-            "comet" => geo::impact(self, c, 1.0, true),
+            "comet" => {
+                geo::impact(self, c, 1.0, true);
+                self.trials.aid = (self.trials.aid + 0.15).min(0.6);
+            }
             "moon" => {
                 if self.moons.len() >= 4 {
                     return Err("The sky is full: four moons is the limit");
@@ -152,7 +155,10 @@ impl World {
                 }
                 wave(self, c);
             }
-            "storm" => storm(self, c),
+            "storm" => {
+                storm(self, c);
+                self.trials.aid = (self.trials.aid + 0.07).min(0.6);
+            }
             "fire" => {
                 if self.flora[c] < 0.08 {
                     return Err("Nothing here will burn");
@@ -227,6 +233,10 @@ impl World {
                 }
                 self.works.push(Work { kind, cell: c as u32, left: 200.0 });
             }
+        }
+        // Bare or burned ground stops a blight.
+        if matches!(t.key, "cull" | "fire") {
+            crate::trials::clear(self, c, if t.key == "fire" { 0.1 } else { radius });
         }
         self.flux -= t.cost;
         Ok(())

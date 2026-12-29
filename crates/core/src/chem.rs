@@ -446,6 +446,8 @@ pub fn step(w: &mut World, dt: f32) {
     let make = if w.guilds & 1 != 0 { w.stats.micro.max(0.05) * w.p[P::Co2Release] } else { 0.0 };
     let gas = make * (if algae { 0.0016 } else { 0.0022 } * anoxic + 2.4e-6);
     w.air.ch4 += (gas - w.air.ch4) * 0.1;
+    // Sulphur washes out of the high air slowly, and one eruption is seldom the last.
+    w.air.sulphur *= 0.992;
     w.air.dust *= if dt > 0.01 { 0.40 } else if dt > 5e-6 { 0.55 } else { 0.80 };
     lithify(w, dt);
 }
