@@ -85,7 +85,7 @@ pub fn found(w: &mut World, c: usize, tech: f32) {
     w.polities = vec![p];
     w.polity[c] = 1;
     w.civ[c] = 0.01;
-    w.event(Kind::Civ, 3, Some(c), msg);
+    w.event(Kind::Civ, 3, Some(c), if CLADES[w.civ_clade as usize].realm == Realm::Sea { "sea.fire" } else { "civ.fire" }, msg);
 }
 
 /// From clever to sapient, about a quarter of a million years, then some tens of thousands
@@ -111,7 +111,7 @@ fn dawn(w: &mut World) {
     let name = CLADES[id as usize].name;
     let Some(c) = best else {
         (w.dawn_clade, w.dawn) = (0, 0.0);
-        w.event(Kind::Life, 2, None, format!("The last of the toolmaking {name} have died. The stones they shaped lie where they fell."));
+        w.event(Kind::Life, 2, None, "life.dawn-lost", format!("The last of the toolmaking {name} have died. The stones they shaped lie where they fell."));
         return;
     };
     if w.dawn < 1.0 {
@@ -123,7 +123,7 @@ fn dawn(w: &mut World) {
                 }
             }
             w.best_grade[id as usize] = SAPIENT;
-            w.event(Kind::Life, 3, Some(c), format!("{name} are looking back at the stars. Sapience has arrived."));
+            w.event(Kind::Life, 3, Some(c), "life.sapience", format!("{name} are looking back at the stars. Sapience has arrived."));
         }
     } else {
         // No flame without air to feed it and something dry to burn. Sea peoples use hot vents.
@@ -139,7 +139,7 @@ fn dawn(w: &mut World) {
                 }
                 w.best_grade[id as usize] = SAPIENT - 1;
                 (w.dawn_clade, w.dawn) = (0, 0.0);
-                w.event(Kind::Life, 2, Some(c), format!("The {name} had the wit for it, but nothing on this world will hold a flame. Without fire, big brains cost too much to feed."));
+                w.event(Kind::Life, 2, Some(c), "life.no-flame", format!("The {name} had the wit for it, but nothing on this world will hold a flame. Without fire, big brains cost too much to feed."));
             }
         }
     }
@@ -216,11 +216,11 @@ pub fn step(w: &mut World) {
             w.polities[k].war = 0;
             let msg = format!("The {} are gone. Only ruins keep their name.", w.polities[k].name);
             let home = w.polities[k].home as usize;
-            w.event(Kind::Civ, 2, Some(home), msg);
+            w.event(Kind::Civ, 2, Some(home), "civ.gone", msg);
         }
     }
     if w.polities.iter().all(|p| !p.alive) {
-        w.event(Kind::Civ, 3, None, "Civilization has ended. The wild is moving back in.".into());
+        w.event(Kind::Civ, 3, None, "civ.fallen", "Civilization has ended. The wild is moving back in.".into());
         collapse(w);
         return;
     }
@@ -279,7 +279,7 @@ fn spread(w: &mut World, c: usize, id: u8, tech: f32, sea_people: bool) {
                 let msg = format!("The {} have broken away to found a nation of their own.", p.name);
                 w.polities.push(p);
                 w.polity[nb] = w.polities.len() as u8;
-                w.event(Kind::Civ, 1, Some(nb), msg);
+                w.event(Kind::Civ, 1, Some(nb), "civ.colony", msg);
             }
         }
         return;
@@ -314,7 +314,7 @@ fn economy(w: &mut World) {
     if tech > 5.0 {
         for (i, what) in [(2, "The coal is giving out. Seams that took an age to form are gone in a few lifetimes."), (3, "The oil is giving out. The easy wells are dry.")] {
             if had[i] >= 0.15 && fuel[i] < 0.15 {
-                w.event(Kind::Civ, 2, None, what.into());
+                w.event(Kind::Civ, 2, None, if i == 2 { "civ.coal-out" } else { "civ.oil-out" }, what.into());
             }
         }
     }
@@ -384,6 +384,7 @@ fn progress(w: &mut World) {
             * gate
             // Whoever is behind learns from whoever is ahead.
             + (lead - p.tech) * years / span[lead as usize] * (0.15 + 0.85 * research);
+        let root = if CLADES[w.civ_clade as usize].realm == Realm::Sea { "sea" } else { "civ" };
         let old = p.tech as usize;
         // A tick can carry a people into the next age but never past it.
         let new = (p.tech + v).min(old as f32 + 1.0);
@@ -398,15 +399,15 @@ fn progress(w: &mut World) {
             ][new as usize];
             let msg = format!("The {} {what}", w.polities[k].name);
             let home = w.polities[k].home as usize;
-            w.event(Kind::Civ, 3, Some(home), msg);
+            w.event(Kind::Civ, 3, Some(home), format!("{root}.age.{}", new as usize), msg);
         }
         if new > lead {
             let sea = CLADES[w.civ_clade as usize].realm == Realm::Sea;
-            for (at, what) in if sea { SEA_MILESTONES } else { MILESTONES } {
+            for (n, (at, what)) in if sea { SEA_MILESTONES } else { MILESTONES }.into_iter().enumerate() {
                 if lead < at && new >= at {
                     let msg = format!("The {} {what}", w.polities[k].name);
                     let home = w.polities[k].home as usize;
-                    w.event(Kind::Civ, 2, Some(home), msg);
+                    w.event(Kind::Civ, 2, Some(home), format!("{root}.mark.{}", n + 1), msg);
                 }
             }
             let p_ = k;
@@ -478,7 +479,7 @@ fn politics(w: &mut World) {
                 w.polities[k].war = 0;
                 w.polities[f].war = 0;
                 let msg = format!("The {} and the {} have made peace.", w.polities[k].name, w.polities[f].name);
-                w.event(Kind::Civ, 1, None, msg);
+                w.event(Kind::Civ, 1, None, "civ.peace", msg);
             } else if w.polities[k].tech >= 6.0
                 && w.polities[f].tech >= 6.0
                 && w.rng.chance(0.03 * pace * w.p.share(P::EnNuclear, P::EnBiomass, P::EnNuclear) * 5.0 * (1.6 - ethics).max(0.02))
@@ -498,7 +499,7 @@ fn politics(w: &mut World) {
                     w.polities[k].war = o as u8;
                     w.polities[o - 1].war = k as u8 + 1;
                     let msg = format!("The {} have gone to war with the {}.", w.polities[k].name, w.polities[o - 1].name);
-                    w.event(Kind::Civ, 2, Some(c), msg);
+                    w.event(Kind::Civ, 2, Some(c), "civ.war", msg);
                     break;
                 }
             }
@@ -525,7 +526,7 @@ fn secede(w: &mut World, k: usize) {
         }
     }
     w.polities[k].unrest *= 0.4;
-    w.event(Kind::Civ, 2, Some(c), msg);
+    w.event(Kind::Civ, 2, Some(c), "civ.revolt", msg);
 }
 
 /// One warhead's worth of damage around a cell.
@@ -555,7 +556,7 @@ fn nuclear_war(w: &mut World, a: usize, b: usize) {
     w.polities[a].war = 0;
     w.polities[b].war = 0;
     let msg = format!("The {} and the {} have used their worst weapons. Soot is shutting out the sun.", w.polities[a].name, w.polities[b].name);
-    w.event(Kind::Civ, 3, None, msg);
+    w.event(Kind::Civ, 3, None, "civ.nuclear", msg);
 }
 
 fn plague(w: &mut World) {
@@ -572,7 +573,7 @@ fn plague(w: &mut World) {
                 w.civ[x] *= 1.0 - toll * f.sqrt();
             }
             let who = w.polities[w.polity[c] as usize - 1].name.clone();
-            w.event(Kind::Civ, 2, Some(c), format!("Plague has broken out among the {who}."));
+            w.event(Kind::Civ, 2, Some(c), "civ.plague", format!("Plague has broken out among the {who}."));
             return;
         }
     }
@@ -586,7 +587,7 @@ fn launch(w: &mut World) {
     w.ark = (w.ark + 0.008 * w.econ.met).min(1.0);
     if w.ark >= 1.0 {
         w.departed = true;
-        w.event(Kind::Civ, 3, None, "The arks have lifted. They leave the planet as a garden, and take its memory with them.".into());
+        w.event(Kind::Civ, 3, None, "civ.departure", "The arks have lifted. They leave the planet as a garden, and take its memory with them.".into());
         // The caretaker machines are left running, and nobody told them to stop.
         let cities: Vec<usize> = (0..w.grid.n()).filter(|&c| w.civ[c] > 0.0 && w.elev[c] >= w.sea).collect();
         collapse(w);
@@ -596,7 +597,7 @@ fn launch(w: &mut World) {
                 life::seed_clade(w, life::MACHINES, c, 0.03);
             }
             w.best_grade[life::MACHINES as usize] = 1;
-            w.event(Kind::Life, 2, None, "Among the empty cities something still moves. The Wrights are mending themselves.".into());
+            w.event(Kind::Life, 2, None, "civ.wrights", "Among the empty cities something still moves. The Wrights are mending themselves.".into());
         }
         w.flux += 2000.0;
     }

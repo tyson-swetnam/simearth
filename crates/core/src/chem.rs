@@ -434,7 +434,7 @@ pub fn step(w: &mut World, dt: f32) {
     }
     if w.oxidised == 20 {
         w.oxidised = 21;
-        w.event(Kind::Life, 3, None, "Oxygen is outrunning the volcanoes. The sky is turning blue, and for most of the living it is poison.".into());
+        w.event(Kind::Life, 3, None, "life.oxygen", "Oxygen is outrunning the volcanoes. The sky is turning blue, and for most of the living it is poison.".into());
     }
     w.air.n2 += 1.0e-5 * w.volcanic * dt;
 
@@ -494,7 +494,7 @@ pub fn evolve_guilds(w: &mut World) {
         if r && !has(k) && w.rng.chance(odds) {
             w.guilds |= 1 << k;
             let (name, what) = GUILDS[k];
-            w.event(Kind::Life, 3, None, format!("{name} have evolved. They {what}."));
+            w.event(Kind::Life, 3, None, format!("life.guild.{k}"), format!("{name} have evolved. They {what}."));
             return;
         }
     }

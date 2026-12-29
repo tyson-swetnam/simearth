@@ -25,11 +25,12 @@ export const SERIES = [
 const TABLES = {
   worlds: 'id VARCHAR, name VARCHAR, preset UTINYINT, seed DOUBLE, width USMALLINT, parent VARCHAR, fork_tick BIGINT, created TIMESTAMP',
   telemetry: `world VARCHAR, tick BIGINT, year DOUBLE, phase UTINYINT, ${SERIES.map(([c]) => `${c} DOUBLE`).join(', ')}, clades FLOAT[], supply FLOAT[]`,
-  events: 'world VARCHAR, tick BIGINT, year DOUBLE, phase UTINYINT, kind UTINYINT, level UTINYINT, lon FLOAT, lat FLOAT, text VARCHAR',
+  events: 'world VARCHAR, tick BIGINT, year DOUBLE, phase UTINYINT, kind UTINYINT, level UTINYINT, lon FLOAT, lat FLOAT, text VARCHAR, cue VARCHAR',
   levers: 'world VARCHAR, tick BIGINT, lever VARCHAR, value FLOAT',
   checkpoints: 'id VARCHAR, world VARCHAR, tick BIGINT, year DOUBLE, kind VARCHAR, label VARCHAR, created TIMESTAMP, summary VARCHAR, bytes BIGINT, data BLOB',
 };
 
+const columns = (cols) => cols.split(', ').map((c) => c.split(' '));
 const lit = (v) => {
   if (v === null || v === undefined) return 'NULL';
   if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'NULL';
@@ -135,8 +136,10 @@ export class Store {
     await this.#q('USE lake');
     for (const [name, cols] of Object.entries(TABLES)) await this.#q(`CREATE TABLE IF NOT EXISTS ${name}(${cols})`);
     // Lakes made by earlier versions lack the newer columns.
-    const have = new Set((await this.#q('DESCRIBE telemetry')).map((r) => r.column_name));
-    for (const [c] of SERIES) if (!have.has(c)) await this.#q(`ALTER TABLE telemetry ADD COLUMN ${c} DOUBLE`);
+    for (const [name, cols] of Object.entries(TABLES)) {
+      const have = new Set((await this.#q(`DESCRIBE ${name}`)).map((r) => r.column_name));
+      for (const [c, type] of columns(cols)) if (!have.has(c)) await this.#q(`ALTER TABLE ${name} ADD COLUMN ${c} ${type}`);
+    }
     if (this.mode === 'lake' && hadFile) await this.#adoptFile(own);
     navigator.storage?.persist?.().catch(() => {});
     this.#timer = setInterval(() => this.flush().catch((e) => console.warn(e)), 8000);
@@ -202,7 +205,7 @@ export class Store {
     this.#lastTick = s.tick;
     this.#rows.push(row([this.world, s.tick, s.year, s.phase, ...SERIES.map(([, k]) => s[k]), s.clades, s.supply]));
   }
-  event(e, phase) { this.#events.push(row([this.world, e.tick, e.year, phase, e.kind, e.level, e.lon, e.lat, e.text])); }
+  event(e, phase) { this.#events.push(row([this.world, e.tick, e.year, phase, e.kind, e.level, e.lon, e.lat, e.text, e.cue])); }
   lever(tick, key, v) { this.#levers.push(row([this.world, tick, key, v])); }
 
   async flush() {
@@ -211,7 +214,7 @@ export class Store {
     if (!jobs.length) return;
     [this.#rows, this.#events, this.#levers] = [[], [], []];
     const n = jobs.reduce((a, [, r]) => a + r.length, 0);
-    await this.#do(() => this.#commit(`History up to tick ${this.#lastTick} (${n} rows)`, jobs.map(([t, r]) => `INSERT INTO ${t} VALUES ${r.join(',')}`)));
+    await this.#do(() => this.#commit(`History up to tick ${this.#lastTick} (${n} rows)`, jobs.map(([t, r]) => `INSERT INTO ${t}(${columns(TABLES[t]).map(([c]) => c)}) VALUES ${r.join(',')}`)));
   }
 
   /** Store a full copy of the simulation. `kind` is 'auto' or 'manual'. */

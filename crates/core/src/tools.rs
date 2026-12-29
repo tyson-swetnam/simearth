@@ -89,7 +89,7 @@ impl World {
                 }
                 let name = moon_name(self);
                 let (mass, dist, incl) = (self.rng.range(0.2, 1.4), self.rng.range(22.0, 70.0), self.rng.range(0.0, 25.0));
-                self.event(Kind::Player, 3, None, format!("{name} has been caught and circles the planet."));
+                self.event(Kind::Player, 3, None, "play.moon", format!("{name} has been caught and circles the planet."));
                 self.moons.push(Moon { name, mass, dist, incl, phase: 0.0 });
             }
             "sling" => {
@@ -107,7 +107,7 @@ impl World {
                 }
                 life::seed_clade(self, id, c, radius.max(0.04));
                 self.best_grade[id as usize] = self.best_grade[id as usize].max(1);
-                self.event(Kind::Player, 1, Some(c), format!("{} set loose.", CLADES[id as usize].name));
+                self.event(Kind::Player, 1, Some(c), "play.seed", format!("{} set loose.", CLADES[id as usize].name));
             }
             "spores" => {
                 if self.flora_stage == 0 && self.air.o2 > 0.02 {
@@ -121,7 +121,7 @@ impl World {
             }
             "spark" => {
                 self.sparks.push((c as u32, 150.0));
-                self.event(Kind::Player, 2, Some(c), "A spark has been set. Minds quicken around it.".into());
+                self.event(Kind::Player, 2, Some(c), "play.spark", "A spark has been set. Minds quicken around it.".into());
             }
             "quake" => quake(self, c),
             "wave" => {
@@ -142,7 +142,7 @@ impl World {
                     self.pop[k] *= 1.0 - 0.75 * f.sqrt();
                     self.civ[k] *= 1.0 - 0.55 * f.sqrt();
                 }
-                self.event(Kind::Player, 2, Some(c), "A sickness is spreading.".into());
+                self.event(Kind::Player, 2, Some(c), "play.plague", "A sickness is spreading.".into());
             }
             "move" => return Err("Choose where to take it"),
             "settle" => {
@@ -174,13 +174,13 @@ impl World {
                     self.polities.push(p);
                     self.polity[c] = self.polities.len() as u8;
                     self.civ[c] = (0.5 * room).max(0.01);
-                    self.event(Kind::Player, 2, Some(c), msg);
+                    self.event(Kind::Player, 2, Some(c), "play.settle", msg);
                 }
             }
             "test" => {
                 civ::blast(self, c);
                 self.air.dust += 0.01;
-                self.event(Kind::Player, 2, Some(c), "A second sun has risen and gone out.".into());
+                self.event(Kind::Player, 2, Some(c), "play.test", "A second sun has risen and gone out.".into());
             }
             "smog" => {
                 for (k, f) in self.grid.disc(c, radius) {
@@ -251,7 +251,7 @@ fn quake(w: &mut World, c: usize) {
     }
     geo::refresh_elevation(w);
     geo::solve_sea(w);
-    w.event(Kind::Geology, 2, Some(c), "The ground has torn along a fault.".into());
+    w.event(Kind::Geology, 2, Some(c), "event.quake", "The ground has torn along a fault.".into());
     if w.elev[c] < w.sea {
         wave(w, c);
     }
@@ -267,7 +267,7 @@ fn wave(w: &mut World, c: usize) {
             w.flora[k] *= 1.0 - 0.4 * hit.min(1.0);
         }
     }
-    w.event(Kind::Geology, 2, Some(c), "The sea has drawn back from the shore. The wave comes after.".into());
+    w.event(Kind::Geology, 2, Some(c), "event.wave", "The sea has drawn back from the shore. The wave comes after.".into());
 }
 
 fn storm(w: &mut World, c: usize) {
@@ -283,7 +283,7 @@ fn storm(w: &mut World, c: usize) {
             w.haze[k] *= 1.0 - 0.8 * f;
         }
     }
-    w.event(Kind::Geology, 1, Some(c), "A great storm is turning.".into());
+    w.event(Kind::Geology, 1, Some(c), "event.storm", "A great storm is turning.".into());
 }
 
 /// Fire as percolation: each burning cell lights neighbours that are green and dry enough.
@@ -311,7 +311,7 @@ fn fire(w: &mut World, c: usize) {
         }
     }
     w.air.co2 += 2.0e-6 * burnt as f32 * 32768.0 / w.grid.n() as f32 / 50.0;
-    w.event(Kind::Life, if burnt > 60 { 2 } else { 1 }, Some(c), format!("Fire has burned through {} of the land.",
+    w.event(Kind::Life, if burnt > 60 { 2 } else { 1 }, Some(c), "event.wildfire", format!("Fire has burned through {} of the land.",
         if burnt > 400 { "a continent" } else if burnt > 60 { "a wide stretch" } else { "a corner" }));
 }
 

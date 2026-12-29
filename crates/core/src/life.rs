@@ -193,7 +193,7 @@ pub fn step(w: &mut World) {
                 if (-2500.0..0.0).contains(&h) && (5.0..80.0).contains(&t) {
                     w.micro[c] = 0.3;
                     w.guilds |= 1;
-                    w.event(Kind::Life, 3, Some(c), "Something in a warm shallow sea has begun to copy itself. The planet is alive.".into());
+                    w.event(Kind::Life, 3, Some(c), "life.origin", "Something in a warm shallow sea has begun to copy itself. The planet is alive.".into());
                     break;
                 }
             }
@@ -403,14 +403,14 @@ fn fauna(w: &mut World, c: usize, repro: f32) {
                 w.dawn_clade = id;
                 w.dawn = 0.0;
                 w.era = w.year;
-                w.event(Kind::Life, 2, Some(c), format!("Some {} have begun to shape stones. Their brains are growing.", k.name));
+                w.event(Kind::Life, 2, Some(c), "life.dawn", format!("Some {} have begun to shape stones. Their brains are growing.", k.name));
                 return;
             }
             w.grade[c] = grade + 1;
             if grade + 1 > w.best_grade[id as usize] {
                 w.best_grade[id as usize] = grade + 1;
                 let msg = format!("{} have become {}.", k.name, GRADES[grade as usize + 1].to_lowercase());
-                w.event(Kind::Life, 1, Some(c), msg);
+                w.event(Kind::Life, 1, Some(c), "life.grade", msg);
             }
         }
     }
@@ -472,7 +472,7 @@ fn plants_advance(w: &mut World) {
                 "Seeds have freed the forests from the wet lowlands.",
                 "The first flowers have opened.",
             ][w.flora_stage as usize - 1];
-            w.event(Kind::Life, 2, None, msg.into());
+            w.event(Kind::Life, 2, None, format!("life.flora.{}", w.flora_stage), msg.into());
         }
     }
 }
@@ -511,7 +511,7 @@ fn speciate(w: &mut World) {
                 let seen = w.best_grade[id as usize] > 0;
                 w.best_grade[id as usize] = w.best_grade[id as usize].max(1);
                 let msg = if seen { format!("{} have evolved a second time.", d.name) } else { format!("A new clade: {}. {}.", d.name, d.blurb) };
-                w.event(Kind::Life, if seen { 1 } else { 2 }, Some(nb), msg);
+                w.event(Kind::Life, if seen { 1 } else { 2 }, Some(nb), if seen { "life.again".to_string() } else { format!("clade.{id}") }, msg);
                 break;
             }
         }

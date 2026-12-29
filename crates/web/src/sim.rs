@@ -217,7 +217,7 @@ impl Sim {
     pub fn events(&mut self) -> String {
         let w = &mut self.w;
         let out = list(w.events[self.seen_events.min(w.events.len())..].iter().map(|e| {
-            let o = Obj::new().num("tick", e.tick as f64).num("year", e.year).num("kind", e.kind as u8).num("level", e.level).str("text", &e.text);
+            let o = Obj::new().num("tick", e.tick as f64).num("year", e.year).num("kind", e.kind as u8).num("level", e.level).str("cue", &e.cue).str("text", &e.text);
             match e.cell {
                 Some(c) => {
                     let (lon, lat) = w.grid.lonlat(c as usize);
@@ -261,7 +261,7 @@ impl Sim {
         let mut o = Obj::new()
             .num("cell", c as u32).num("lon", lon).num("lat", lat).bool("sea", sea).num("elev", w.elev[c] - w.sea).num("temp", t)
             .num("seaTemp", w.cl[c][1]).num("rain", w.cl[c][3]).num("cloud", layers::cloud(w, c)).num("sun", w.sunlight(c)).num("ice", w.ice[c])
-            .str("biome", life::BIOMES[life::biome(w, c) as usize].0).str("rock", chem::ROCKS[w.rock[c].min(4) as usize].0)
+            .str("biome", life::BIOMES[life::biome(w, c) as usize].0).num("biomeId", life::biome(w, c) as u8).str("rock", chem::ROCKS[w.rock[c].min(4) as usize].0)
             .num("plate", w.plate[c] + 1).num("age", w.age[c]).num("thick", w.thick[c]).num("weath", w.weath[c]).num("peat", w.peat[c]).num("ooze", w.ooze[c]).num("coal", w.coal[c]).num("oil", w.oil[c]).num("worked", w.worked[c])
             .num("micro", w.micro[c]).num("flora", w.flora[c]).num("fungi", w.fungi[c]).num("npp", w.npp[c]).num("haze", w.haze[c]);
         if !sea && w.flora_stage > 0 {
@@ -271,7 +271,7 @@ impl Sim {
         if id > 0 {
             let kd = &life::CLADES[id as usize];
             let kg = 10f32.powf(w.mass[c]);
-            o = o.str("clade", kd.name).str("cladeBlurb", kd.blurb).str("grade", life::GRADES[w.grade[c] as usize]).num("pop", w.pop[c])
+            o = o.str("clade", kd.name).num("cladeId", id).str("cladeBlurb", kd.blurb).str("grade", life::GRADES[w.grade[c] as usize]).num("pop", w.pop[c])
                 .num("mass", kg).num("watts", bio::metabolic_rate(kg, t, kd.endotherm))
                 .num("generation", bio::generation_years(kg, t, kd.endotherm))
                 .num("density", w.pop[c] * bio::density(w.npp[c], kg, t, kd.endotherm));

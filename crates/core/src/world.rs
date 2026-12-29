@@ -27,6 +27,8 @@ pub struct Event {
     /// 1 note, 2 notable, 3 landmark.
     pub level: u8,
     pub cell: Option<u32>,
+    /// What happened, for pictures and sound: see `www/art/manifest.json` and `www/audio/manifest.json`.
+    pub cue: String,
     pub text: String,
 }
 
@@ -302,9 +304,9 @@ impl World {
         }
     }
 
-    pub fn event(&mut self, kind: Kind, level: u8, cell: Option<usize>, text: String) {
+    pub fn event(&mut self, kind: Kind, level: u8, cell: Option<usize>, cue: impl Into<String>, text: String) {
         let cell = cell.map(|c| c as u32);
-        self.events.push(Event { tick: self.tick, year: self.year, kind, level, cell, text });
+        self.events.push(Event { tick: self.tick, year: self.year, kind, level, cell, cue: cue.into(), text });
     }
     /// Cooling with height above the sea, °C.
     pub fn lapse_drop(&self, c: usize) -> f32 {
@@ -401,7 +403,7 @@ impl World {
             if let Some((goal, done)) = self.goal() {
                 if done >= 1.0 {
                     self.won = true;
-                    self.event(Kind::Player, 3, None, format!("Goal reached: {goal}"));
+                    self.event(Kind::Player, 3, None, "play.goal", format!("Goal reached: {goal}"));
                 }
             }
         }

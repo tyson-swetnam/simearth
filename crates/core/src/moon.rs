@@ -78,7 +78,7 @@ pub fn step(w: &mut World, dt: f32) {
         let m = w.moons.remove(k);
         w.ring = (w.ring + 0.3 + m.mass).min(1.0);
         let msg = format!("{} has crossed the Roche limit and torn apart. A ring circles the world, and pieces are falling.", m.name);
-        w.event(Kind::Geology, 3, None, msg);
+        w.event(Kind::Geology, 3, None, "event.moonfall", msg);
         for _ in 0..(2.0 + 5.0 * m.mass.min(1.0)) as usize {
             let c = w.rng.below(w.grid.n());
             crate::geo::impact(w, c, 0.5 + 0.7 * m.mass.min(1.0), false);
@@ -93,7 +93,7 @@ pub fn step(w: &mut World, dt: f32) {
         w.moons.push(Moon { name, mass, dist: 14.0, incl: w.rng.range(0.0, 20.0), phase: 0.0 });
         w.day_len = 9.0;
         w.magma = (w.magma + 0.4).min(1.2);
-        w.event(Kind::Geology, 3, None, msg);
+        w.event(Kind::Geology, 3, None, "event.moonbirth", msg);
     }
 }
 

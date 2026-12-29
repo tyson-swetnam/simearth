@@ -2,6 +2,7 @@
 import { h, short, pct, people, date } from './dom.js';
 import { lineChart, table, bars } from './charts.js';
 import { SERIES } from './store.js';
+import { art, picture, climateState } from './art.js';
 
 const GROUPS = {
   geosphere: ['Ground', 'The engine under the crust.'],
@@ -51,7 +52,9 @@ export function reports(cat, s, biomes, go) {
   const gas = [['Nitrogen', s.n2], ['Oxygen', s.o2], ['Carbon dioxide', s.co2], ['Methane', s.ch4]];
   const bar = (v) => (v >= 0.1 ? `${short(v)} bar` : v >= 1e-5 ? `${short(v * 1e6)} µbar` : v > 0 ? `${short(v * 1e6, 2)} µbar` : 'none');
   const animals = cat.clades.map((c, i) => ({ ...c, i, share: s.clades[i], best: s.best[i] })).filter((c) => c.i && (c.share > 0 || c.best)).sort((a, b) => b.share - a.share);
+  const state = climateState(s);
   return h('div.reports',
+    h('figure', art(state), h('figcaption', picture(state)?.title)),
     sect('Climate', facts([
       ['Mean temperature', `${s.temp.toFixed(1)} °C`], ['Rainfall', `${short(s.rain)} mm/yr`], ['Cloud cover', pct(s.cloud)],
       ['Ice cover', pct(s.ice)], ['Land', pct(s.land)], ['Sea surface', `${s.seaTemp.toFixed(1)} °C`],
@@ -75,10 +78,10 @@ export function reports(cat, s, biomes, go) {
     sect('Moons and tides', s.moons.length ? table(['Moon', 'Distance', 'Month', 'Tide'], s.moons.map((m) => [m.name, `${short(m.dist)} radii`, m.period > 48 ? `${short(m.period / 24)} days` : `${short(m.period)} h`, `×${short(m.tide)}`])) : h('p.dim', 'No moon. Tides from the star alone are weak.'),
       s.tidalHeat > 0.03 && h('p.dim', `Tidal kneading warms the interior by ×${short(s.tidalHeat)}.`)),
     biomes && sect('Biomes', bars(biomes.filter((b) => b.share > 0.002).sort((a, b) => b.share - a.share).map((b) => ({ name: b.name, value: b.share, color: b.color })), (v) => pct(v, v < 0.1 ? 1 : 0))),
-    sect('Microbes and fungi', s.guilds ? h('ul.guilds', cat.guilds.map(([n, d], i) => (s.guilds >> i) & 1 ? h('li', h('b', n), ' ', d) : null)) : h('p.dim', 'Nothing lives here yet.')),
+    sect('Microbes and fungi', s.guilds ? h('ul.guilds', cat.guilds.map(([n, d], i) => (s.guilds >> i) & 1 ? h('li', art(`life.guild.${i}`), h('span', h('b', n), ' ', d)) : null)) : h('p.dim', 'Nothing lives here yet.')),
     sect('Plants', facts([['Most advanced', cat.floraStages[s.floraStage]], ['Cover on land', pct(s.flora)], ['Land production', `${short(s.nppLand)} Pg C/yr`], ['Sea production', `${short(s.nppSea)} Pg C/yr`]])),
     sect('Animals', animals.length ? h('ul.clades', animals.map((c) => h('li', { title: `${c.blurb}. Best near ${c.topt} °C. Spreads by: ${c.dispersal.toLowerCase()}.` },
-      h('i', { style: { background: c.color } }), h('b', c.name), h('span', c.share > 0 ? cat.grades[c.best] : 'extinct'), h('small', c.share > 0 ? pct(c.share, 1) : ''))))
+      art(`clade.${c.i}`), h('b', h('i', { style: { background: c.color } }), c.name), h('span', c.share > 0 ? cat.grades[c.best] : 'extinct'), h('small', c.share > 0 ? pct(c.share, 1) : ''))))
       : h('p.dim', 'None yet. Animals need oxygen: about 0.4% for the first, 10% for the largest.')),
     (s.coal > 1e-4 || s.oil > 1e-4 || s.peat > 1e-4) && sect('Buried sunlight', facts([
       s.peat > 1e-4 && ['Peat', fuel(s.peat)],
@@ -203,7 +206,7 @@ export function log(store, go) {
       ...KINDS.map((k, i) => h('button.chip', { 'aria-pressed': kind === i, onclick: () => { kind = kind === i ? null : i; draw(); } }, k)));
     const rows = await store.log({ level, kind });
     list.replaceChildren(...(rows.length ? rows.map((e) => h('li', { className: `lv${e.level} k${e.kind}` }, h('time', date(e.year, e.phase)),
-      Number.isFinite(e.lon) ? h('button', { onclick: () => go(e.lon, e.lat) }, e.text) : h('span', e.text))) : [h('li.empty', 'Nothing yet.')]));
+      art(e.cue) ?? h('i'), Number.isFinite(e.lon) ? h('button', { onclick: () => go(e.lon, e.lat) }, e.text) : h('span', e.text))) : [h('li.empty', 'Nothing yet.')]));
   }
   return { root: h('div', chips, list), draw };
 }

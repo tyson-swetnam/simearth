@@ -377,7 +377,7 @@ pub fn erupt(w: &mut World, c: usize, size: f32) {
     }
     w.air.dust += 0.10 * size;
     w.air.co2 += 0.00004 * size;
-    w.event(Kind::Geology, 1, Some(c), "A great volcano has erupted. Ash dims the sun.".into());
+    w.event(Kind::Geology, 1, Some(c), "event.volcano", "A great volcano has erupted. Ash dims the sun.".into());
 }
 
 /// Where a continent wants to float. Its stretched margins lie awash as shelves, rivers build
@@ -489,7 +489,7 @@ pub fn impact(w: &mut World, c: usize, size: f32, icy: bool) {
         (false, true) => "A huge asteroid has struck. Dust is choking the sky.",
         (false, false) => "An asteroid has struck.",
     };
-    w.event(Kind::Geology, if size > 1.1 { 3 } else { 1 }, Some(c), what.into());
+    w.event(Kind::Geology, if size > 1.1 { 3 } else { 1 }, Some(c), if icy { "event.comet" } else if size > 1.1 { "event.impact" } else { "event.asteroid" }, what.into());
 }
 
 /// Find the sea level that holds the planet's liquid water.

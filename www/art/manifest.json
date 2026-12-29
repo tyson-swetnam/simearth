@@ -43,7 +43,7 @@
    {"key": "flowers", "title": "The first flowers", "cues": ["life.flora.4"], "show": "One low branch of simple open flowers, large in front, a green forest behind, pollen in the light."},
    {"key": "coal-swamp", "title": "Coal in the making", "cues": ["fuel.peat"], "show": "Section view: living swamp above, fallen trunks in black peat, then thin shining coal seams pressed between stone."},
    {"key": "black-ooze", "title": "Oil in the making", "cues": ["fuel.ooze"], "show": "Section view of a still shallow sea: green surface bloom, a slow snow of plankton, black ooze on the floor, brass droplets gathering in the rock beneath."},
-   {"key": "evolved", "title": "A leap", "cues": ["life.grade", "life.again", "play.seed"], "show": "A line of five animal silhouettes along a ridge at sunrise, each more elaborate than the last, none of them a living Earth animal."},
+   {"key": "evolved", "title": "A leap", "cues": ["life.grade", "life.again", "play.seed", "tool.seed"], "show": "A line of five animal silhouettes along a ridge at sunrise, each more elaborate than the last, none of them a living Earth animal."},
    {"key": "dawn", "title": "Shaping stones", "cues": ["life.dawn"], "show": "Chipped stone blades and flakes scattered on a flat boulder at dusk, one freshly struck and catching light. No maker in view."},
    {"key": "sapience", "title": "Looking back at the stars", "cues": ["life.sapience"], "show": "A small group of ambiguous low silhouettes on a hill crest under a vast star river; two points of reflected light where eyes look up."},
    {"key": "dawn-lost", "title": "The last toolmakers", "cues": ["life.dawn-lost"], "show": "Worked stones half buried in drifting snow or sand, no tracks."},
@@ -68,7 +68,7 @@
    {"key": "rainforest", "title": "Rainforest", "cues": ["biome.14"], "show": "Layered giant leaves in front, buttressed trunks, vapour between layers."},
    {"key": "wetland", "title": "Wetland", "cues": ["biome.15"], "show": "Reed islands and winding water at evening, reflections."}
   ]},
-  {"key": "climate", "title": "Climate", "size": [640, 400], "where": "Climate line in the report; notices when the planet changes state", "items": [
+  {"key": "climate", "title": "Climate", "size": [640, 400], "where": "Head of the climate section in the report", "items": [
    {"key": "temperate", "title": "Mild world", "cues": ["climate.temperate"], "show": "Curve of a planet from low orbit: blue sea, green and tan land, white cloud bands, thin bright rim of air."},
    {"key": "icehouse", "title": "Ice age", "cues": ["climate.icehouse"], "show": "Curve of a planet from low orbit with ice sheets reaching far down over the land, sea still open round the middle."},
    {"key": "snowball", "title": "Snowball", "cues": ["climate.snowball"], "show": "The whole curve of the planet white and cracked from pole to equator, one volcano smoking through the ice."},
@@ -149,8 +149,8 @@
    {"key": "dry-well", "title": "Dry well", "cues": ["civ.dry-well"], "show": "A derrick over a long drill line in section that ends in blank stone."},
    {"key": "coal-out", "title": "Coal giving out", "cues": ["civ.coal-out"], "show": "A vast stepped open pit, empty, rain pooling at the bottom, one idle digger."},
    {"key": "oil-out", "title": "Oil giving out", "cues": ["civ.oil-out"], "show": "Rusting pump jacks in a dry field, one still nodding."},
-   {"key": "colony", "title": "A new nation", "cues": ["civ.colony", "play.settle", "tool.settle"], "show": "Small boats or sledges drawn up below a fresh ring of lit shelters under a new banner with a plain shape on it."},
-   {"key": "gone", "title": "A people gone", "cues": ["civ.gone"], "show": "Broken pillars in long grass, a fallen banner."},
+   {"key": "colony", "title": "A new nation", "cues": ["civ.colony", "play.settle", "tool.settle", "tool.move"], "show": "Small boats or sledges drawn up below a fresh ring of lit shelters under a new banner with a plain shape on it."},
+   {"key": "gone", "title": "A people gone", "cues": ["civ.gone", "tool.cull"], "show": "Broken pillars in long grass, a fallen banner."},
    {"key": "fallen", "title": "Civilization ends", "cues": ["civ.fallen"], "show": "A dead city of towers taken by forest, no lights, birdlike specks turning above."},
    {"key": "war", "title": "War", "cues": ["civ.war"], "show": "Two walls of banners facing each other over a dark valley, smoke columns behind. No bodies."},
    {"key": "peace", "title": "Peace", "cues": ["civ.peace"], "show": "A long bridge being joined in the middle between two unlike banks, dawn."},

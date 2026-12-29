@@ -61,7 +61,7 @@ pub fn step(w: &mut World) {
         w.height[c] = 0.3 * w.flora[c];
     }
     if was >= 0.01 && w.grid_flora() < 0.01 {
-        w.event(Kind::Life, 3, None, "The last petals have fallen. Nothing holds the temperature now.".into());
+        w.event(Kind::Life, 3, None, "life.petals-lost", "The last petals have fallen. Nothing holds the temperature now.".into());
     }
 }
 

@@ -158,7 +158,7 @@ pub fn strike(w: &mut World, who: &str, home: usize, k: usize, found: bool) {
         (_, true) => format!("The {who} have struck oil: a sea's worth of plankton, {ago:.0} million years in the ground."),
         (_, false) => format!("The {who} have drilled deep and found no oil."),
     };
-    w.event(Kind::Civ, 2, Some(home), msg);
+    w.event(Kind::Civ, 2, Some(home), ["civ.coal", "civ.no-coal", "civ.oil", "civ.dry-well"][2 * k + !found as usize], msg);
 }
 
 /// The great fields of the real Earth: longitude, latitude, radius in degrees, richness.

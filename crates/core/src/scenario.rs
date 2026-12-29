@@ -119,7 +119,7 @@ pub fn create(preset: u8, seed: u64, w: usize) -> World {
         6 => "On a grey plain, two flowers have opened: one dark, one pale.",
         _ => "The ice groans as the moon passes over.",
     };
-    world.event(Kind::Player, 2, None, opening.into());
+    world.event(Kind::Player, 2, None, "play.open", opening.into());
     world
 }
 

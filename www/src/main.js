@@ -1,5 +1,6 @@
 import './style.css';
 import init, { View, projections } from '../pkg/tellurion_web.js';
+import { art, pictures } from './art.js';
 import { h, icon, short, pct, people, date, step, clock } from './dom.js';
 import { Store } from './store.js';
 import { levers, reports, history, log } from './panels.js';
@@ -88,8 +89,8 @@ const on = {
     if (track.length > 4000) track = track.filter((_, i) => i % 2 === 0 || i === track.length - 1);
     for (const e of m.events) {
       store.event(e, stats.phase);
-      if (e.level >= 3) toast(e.text, 'big');
-      else if (e.kind === 3 && e.level === 2) toast(e.text);
+      if (e.level >= 3) toast(e.text, 'big', 7000, e.cue);
+      else if (e.kind !== 0 && e.level === 2) toast(e.text, '', 4500, e.cue);
       if (Number.isFinite(e.lon) && e.level >= 2) pings.push({ lon: e.lon, lat: e.lat, at: performance.now(), hue: ['#ff9b5e', '#8fd694', '#ffd76e', '#cfe6ff'][e.kind] });
     }
     ui.tickMs = m.tickMs;
@@ -122,10 +123,10 @@ async function topography(key, fresh, forPlanet) {
 }
 
 // ---------- toasts ----------
-function toast(text, cls = '', ms = cls === 'big' ? 7000 : 4500) {
+function toast(text, cls = '', ms = cls === 'big' ? 7000 : 4500, cue = null) {
   const box = $('toasts');
   if ([...box.children].some((c) => c.textContent === text)) return;
-  const t = h('div', { className: `toast ${cls}` }, text);
+  const t = h('div', { className: `toast ${cls}` }, art(cue), h('span', text));
   box.append(t);
   while (box.children.length > 3) box.firstChild.remove();
   setTimeout(() => t.remove(), ms);
@@ -368,7 +369,7 @@ function flyout(g) {
       if (t.global) { send({ t: 'apply', tool: i, lon: 0, lat: 0, radius, arg: 0 }); return; }
       choose(tool === i ? 0 : i);
       flyout(g);
-    } }, h('b', t.label), h('span.cost', short(t.cost)), h('small', t.help));
+    } }, art(t.key === 'seed' ? `clade.${clade}` : `tool.${t.key}`), h('b', t.label), h('span.cost', short(t.cost)), h('small', t.help));
     b.dataset.cost = t.cost;
     return b;
   });
@@ -379,7 +380,7 @@ function flyout(g) {
     kids.push(h('label.field', h('span', 'Brush radius ', out), h('input', { type: 'range', min: 0.02, max: 0.35, step: 0.005, value: radius, oninput: (e) => { radius = +e.target.value; out.textContent = `${Math.round(radius * 6371)} km`; } })));
   }
   if (sel.group === g && (sel.key === 'seed' || sel.key === 'settle')) {
-    const s = select(cat.clades.map((c, i) => [i, c.name]).slice(1), clade, (v) => { clade = +v; note.textContent = about(); });
+    const s = select(cat.clades.map((c, i) => [i, c.name]).slice(1), clade, (v) => { clade = +v; flyout(g); });
     const about = () => { const c = cat.clades[clade]; return `${c.blurb}. ${c.sea ? 'Sea' : 'Land'}, best near ${c.topt} °C, needs ${pct(c.o2, 1)} oxygen.`; };
     const note = h('small', about());
     kids.push(h('label.field', h('span', 'Clade'), s, note));
@@ -419,6 +420,7 @@ function drawPlace() {
   box.hidden = false;
   const deg = (v, a, b) => `${Math.abs(v).toFixed(1)}° ${v >= 0 ? a : b}`;
   box.replaceChildren(
+    art(`biome.${d.biomeId}`, 'banner') ?? '',
     h('header', h('div', h('h3', d.biome), h('small', `${deg(d.lat, 'N', 'S')}, ${deg(d.lon, 'E', 'W')}`)), h('button.icon', { 'aria-label': 'Close', onclick: () => { place = null; box.hidden = true; } }, icon('close'))),
     h('section', facts([
       [d.sea ? 'Depth' : 'Height', `${short(Math.abs(Math.round(d.elev)))} m`], ['Temperature', `${d.temp.toFixed(1)} °C`], d.sea ? ['Water', `${d.seaTemp.toFixed(1)} °C`] : ['Rain', `${short(Math.round(d.rain))} mm/yr`],
@@ -432,7 +434,7 @@ function drawPlace() {
       ['Cover', pct(d.flora)], ['Canopy', `${short(d.canopy, 2)} m`], ['Tallest it could be', `${short(d.canopyMax, 2)} m`, 'Where sap flow through the xylem, scaling as the fourth power of vessel width, can no longer feed the leaves'],
       ['Held back by', d.limit || 'nothing much'], ['Fungi', pct(d.fungi)],
     ])),
-    d.clade && h('section', h('h3', d.clade), h('p.dim', `${d.cladeBlurb}. ${d.grade}.`), facts([
+    d.clade && h('section', h('div.who', art(`clade.${d.cladeId}`), h('div', h('h3', d.clade), h('p.dim', `${d.cladeBlurb}. ${d.grade}.`))), facts([
       ['Body', mass(d.mass)], ['Burns', watts(d.watts), 'Metabolic rate rises with the three-quarter power of body mass'], ['Generation', d.generation < 1 ? `${short(d.generation * 12, 2)} months` : `${short(d.generation, 2)} years`],
       ['Density', d.density < 1 ? `1 per ${short(1 / Math.max(d.density, 1e-9), 2)} km²` : `${short(d.density, 2)} per km²`],
     ])),
@@ -695,7 +697,7 @@ const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `No
   view.set_projection(prefs.projection);
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV) window.game = { view, store, send, begin, get stats() { return stats; }, get ui() { return ui; } };
+  if (import.meta.env.DEV) window.game = { view, store, send, begin, pictures, get stats() { return stats; }, get ui() { return ui; } };
   newWorld();
   opened.then(() => { if (store.mode === 'memory' || store.mode === 'none') toast(store.note, '', 9000); });
 })();

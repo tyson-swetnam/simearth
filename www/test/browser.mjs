@@ -114,9 +114,21 @@ try {
   await page.waitForFunction((t) => game.stats.tick === t, at[0]).catch(() => {});
   check('a planet survives export and import', JSON.stringify(await page.evaluate(() => [game.stats.tick, game.stats.temp])) === JSON.stringify(at), at);
 
+  // A lake from an earlier version gains the newer columns, and rows still land in the right ones.
+  await page.evaluate(async () => { for (const q of ['ALTER TABLE telemetry DROP COLUMN worked', 'ALTER TABLE events DROP COLUMN cue']) await game.store.sql(q); });
   await start();
   saves = await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 0)); return (await game.store.saves()).map((s) => s.id); });
   check('saves outlive a reload', saves.includes(id), saves);
+  await begin(2);
+  await step(6);
+  const moved = await page.evaluate(async () => {
+    await game.store.flush();
+    const one = async (q) => (await game.store.sql(q)).rows[0];
+    return { sim: [game.stats.worked, game.stats.dayLen], lake: await one('SELECT worked, day_len FROM telemetry ORDER BY tick DESC, worked NULLS LAST LIMIT 1'), cue: await one("SELECT cue, text FROM events WHERE cue = 'play.open' LIMIT 1") };
+  });
+  check('older lakes are brought up to date', Math.abs(moved.lake[1] - moved.sim[1]) < 1 && moved.lake[0] !== null && !!moved.cue, moved);
+  const blank = await page.evaluate(async () => (await Promise.all(Object.values(game.pictures).map((src) => fetch(src).then((r) => (/svg/.test(r.headers.get('content-type')) ? null : src))))).filter(Boolean));
+  check('every picture loads', blank.length === 0, blank);
   check('no page errors', errors.length === 0, errors);
 } catch (e) {
   check('ran to the end', false, e.message);
