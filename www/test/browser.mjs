@@ -72,6 +72,22 @@ try {
     await page.evaluate(async () => { window.told?.click(); let t = performance.now(); for (let i = 0; i < 14; i++) { game.view.render((t += 500)); await new Promise((r) => setTimeout(r, 400)); } });
     check('and leads there, close up', await page.waitForFunction(() => game.view.zoom() > 5 && !document.getElementById('place').hidden).then(() => true, () => false), await page.evaluate(() => game.view.zoom()));
 
+    // The card for a place says only what there is to say, wherever it is.
+    const cards = await page.evaluate(async () => {
+      const said = [];
+      let faces = 0;
+      for (const [lon, lat] of [[0, 0], [-150, 0], [-150, -60], [10, 20], [100, 40], [0, -88], [-60, -5], [135, -25], [-40, 75]]) {
+        document.getElementById('place').hidden = true;
+        await game.look(lon, lat);
+        const text = document.getElementById('place').textContent;
+        if (!/Temperature/.test(text) || /undefined|null|NaN|false/.test(text)) said.push([lon, lat, text.slice(0, 200)]);
+        const who = document.querySelector('#place .who');
+        if (who) { faces++; if (!who.querySelector('img')?.src.endsWith('.svg')) said.push([lon, lat, 'no picture of the animal']); }
+      }
+      return faces ? said : ['no animals anywhere'];
+    });
+    check('the card for a place has no gaps', !cards.length, cards);
+
     // Charts and questions work while time runs.
     await page.evaluate(() => game.send({ t: 'rate', rate: 8 }));
     await press('#tabs button', 'History');
@@ -188,6 +204,60 @@ try {
     await start();
     saves = await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 0)); return (await game.store.saves()).map((s) => s.id); });
     check('saves outlive a reload', saves.includes(id), saves);
+    // Reloads come in rows: a log that is read back and then written over is only missed the time after.
+    const count = async () => (await game.store.sql('SELECT (SELECT count(*) FROM telemetry), (SELECT count(*) FROM worlds), (SELECT count(*) FROM checkpoints), (SELECT count(*) FROM events)')).rows[0];
+    const kept = [];
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(async () => {
+        game.store.startWorld({ name: 'Again', preset: 1, seed: 1, width: 256 });
+        game.store.event({ tick: 1, year: 1, kind: 0, level: 1, text: 'Something', cue: '' }, 1);
+        await game.store.flush();
+      });
+      kept.push(await page.evaluate(count));
+      await start();
+      await page.evaluate(() => game.store.saves());
+      kept.push(await page.evaluate(count));
+    }
+    check('and several in a row', kept[0][1] > 0 && kept.every((k, i) => !i || k.every((v, j) => v >= kept[i - 1][j])), kept);
+    // Closing the browser ends a visit: only what was saved by name stays, for a week, within the limit.
+    const cleared = await page.evaluate(async () => {
+      const { store } = game;
+      const bytes = new Uint8Array(3e6);
+      for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
+      const put = (kind, label) => store.checkpoint(kind, label, bytes.slice(), { ...game.stats, name: 'Limit', tick: 5, preset: 1 });
+      store.startWorld({ name: 'Limit', preset: 1, seed: 1, width: 256 });
+      for (const [k, l] of [['auto', 'a1'], ['manual', 'm1'], ['auto', 'a2'], ['manual', 'm2'], ['manual', 'week']]) await put(k, l);
+      await store.sql("UPDATE checkpoints SET created = created - INTERVAL 8 DAY WHERE label = 'week'");
+      const labels = async () => (await store.saves()).map((s) => s.label).filter((l) => /^(a1|a2|m1|m2|m3|week)$/.test(l)).sort().join(' ');
+      const before = await labels();
+      const free = await store.usage();
+      await store.setLimit(free - 4e6); // two saves have to go: first the oldest autosaves
+      const after = await labels();
+      const within = await store.usage() <= free - 4e6;
+      store.limit = 250e6;
+      await put('auto', 'a3');
+      return { before, after, within };
+    });
+    check('keeps within its limit', cleared.within && cleared.before === 'a1 a2 m1 m2 week' && /m2/.test(cleared.after) && !/a1/.test(cleared.after), cleared);
+    const visit = await page.evaluate(() => sessionStorage.getItem('tellurion'));
+    await page.evaluate(() => sessionStorage.clear()); // what closing the tab does
+    await start();
+    const left = await page.evaluate(async () => ({ saves: (await game.store.saves()).map((s) => [s.kind, s.label]), stale: (await game.store.sql("SELECT (SELECT count(*) FROM worlds WHERE name = 'Again'), (SELECT count(*) FROM events WHERE text = 'Something')")).rows[0] }));
+    check('forgets autosaves and old saves after closing', visit === 'here' && left.saves.some((s) => s[1] === 'm2') && !left.saves.some((s) => s[0] === 'auto' || s[1] === 'week') && left.stale.every((n) => n === 0), left);
+    const hurt = await page.evaluate(async () => {
+      const { store } = game;
+      const rows = async () => (await store.sql('SELECT count(*) FROM telemetry')).rows[0][0];
+      const before = await rows();
+      // A save from before worlds had files of their own.
+      await store.sql("INSERT INTO checkpoints SELECT 'old-one', world, tick, year, 'manual', 'Old', created, summary, 3, from_hex('4B0400') FROM checkpoints LIMIT 1");
+      const old = (await store.restore('old-one')).bytes.length;
+      await store.remove('old-one');
+      // Run the database out of memory; it should start again by itself and lose nothing.
+      const why = await store.sql("SET memory_limit = '1MB'").then(() => store.sql('SELECT count(*) FROM (SELECT list(i) FROM range(9000000) t(i) GROUP BY i % 7)')).then(() => '', (e) => e.message);
+      return { before, after: await rows(), mode: store.mode, limit: (await store.sql("SELECT current_setting('memory_limit')")).rows[0][0], old, why, charts: (await store.history(['temp'])).length };
+    });
+    check('starts again when memory runs out', hurt.mode === 'lake' && hurt.after >= hurt.before && hurt.before > 0 && !/ 0 bytes|1000.0 KiB|976/.test(hurt.limit), hurt);
+    check('opens saves kept inside the lake', hurt.old === 1, hurt);
     await begin(2);
     await step(6);
     const moved = await page.evaluate(async () => {

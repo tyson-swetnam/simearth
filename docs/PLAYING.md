@@ -177,8 +177,8 @@ best chances. Which one gets there first is different on every world.
 
 ### Towns, roads and trade
 
-The first towns come with farming, then the wheel, a market and paved roads. Each people builds in its own shape: pyramids,
-square blocks, pentagons or domes. Roads turn into rails, and then into fast ones. Rivers show where towns will want to be: at a river's mouth, along its banks, on a
+The first towns come with farming, then the wheel, a market and paved roads. Seen from above, each kind builds in
+a style of its own, from reefs and webs to foundries, in its nation's colours. Roads turn into rails, and then into fast ones. Rivers show where towns will want to be: at a river's mouth, along its banks, on a
 sheltered bay, where cold water full of fish wells up off a coast (west-facing shores in the dry latitudes), and on flat ground with good
 rain. Forest makes poor farmland until it has been burned off. Roads run straight over open country and bend round mountains; railways
 may tunnel under them. Ships take the shortest way by water. Goods go by cart, sailing ship, steam train,
@@ -221,10 +221,39 @@ Once a nation reaches the Starward age, arks are built as fast as the energy sup
 You can watch it. Satellites appear late in the Atom age, then rockets rise from the great cities, and a light shows on the moon. The arks
 are built in orbit and beside the moon, a frame at first and then a hull, and when they are ready they leave one after another. Time waits for them.
 
+### Rings
+
+Some peoples would rather stay, and build a ring. It starts with **quantum computing**, late in the Current age: no ring can be
+flown without it, and paying for research brings it sooner. Then stations gather from all round the planet, take their places and
+are knitted together. A closed ring is later given ground and rain, and at last cities and further rings across it. A moon can have
+one too. Every kind builds its own sort.
+
+Left to themselves, hardly any peoples do this: about one in a hundred. You can change that.
+
+- **Spark.** Each *Spark* on a people that already has minds widens what they can imagine, and the chance climbs steeply with each.
+- **Made minds.** Wrights and Vatkin start as if they had been sparked three times.
+- **The list beside the goal** appears in the Current age and asks for arks, a ring or a ring round the moon. What a people cannot
+  yet imagine is greyed, with the number of sparks still needed. A planet's or a moon's ring needs two, the sun's needs five.
+
+A ring has to be flown. If the people who can do that are gone, it hangs dark, sheds pieces, and in time is a band of rubble such as
+Saturn has. Anyone who learns to fly it again before then can mend it. War is worse: a ring can be **brought down**. It falls all
+along the equator as a string of impacts, ends whatever stood there, and throws life back a very long way.
+
+### The ring round the sun
+
+The last thing there is to build. A people with a finished ring of its own takes the asteroid belt apart, then the outer
+planets, and lays a ring round the sun itself. **Ring round the sun** appears among the view buttons as soon as it is begun. There you can turn the
+whole system by dragging, watch the planets go, and, when the ring has closed, stand on it. It has music that is heard nowhere else.
+
+The report gives a **civilization type** from the first ships on. It creeps towards one while a people learns to use its planet. On the
+day the ring round the sun closes it is **Type II**, a stellar civilization, and there is nothing further to reach.
+
 ## Reading the planet
 
 - **Climate zones** in the map list are the thirty classes of the Köppen system, worked out from each month's warmth and rain. Click
   the ground for the name of its zone and its year in a chart. A world outside those limits, such as Venus, has none.
+- **Fields.** Where farming has taken over, the place card, the *Biomes* map and the report name the main crop, which follows from the
+  climate zone: rice where it is warm and wet, wheat on the plains, olives where summers are dry. The card still says what grew there before.
 - **Report**: climate, air, sea chemistry, life, peoples and energy, as they are now.
 - **History**: charts of the whole past, as lines or a table. *Ask the history in SQL* lets you put your own questions to it.
 - **Log**: every event, with a picture. Click one to go there.
@@ -232,11 +261,13 @@ are built in orbit and beside the moon, a frame at first and then a hull, and wh
 
 ## Saves
 
-The game saves every two minutes while time runs, when you leave the tab, and before starting another world. Press `S` to
-save by name, open an earlier moment, or export. Opening an old save starts a **branch**; what you did before is kept.
+The game saves every two minutes while time runs and before starting another world. These autosaves outlive a reload but not
+closing the browser. Press `S` to save by name, open an earlier moment, or export. Saves made there are kept for **a week**, together with
+the history of their world. The same dialog sets the most space the game may use, 250 MB unless you change it. When that is full the oldest autosaves go
+first, then the oldest saves. Opening an old save starts a **branch**; what you did before is kept.
 
 Everything is stored in this browser on this computer, and nothing is uploaded. Clearing the browser's site data deletes
-it, so use **Export this planet** for anything you care about. **Export history (DuckDB)** gives you the records as a
+it, so use **Export this planet** for anything you want to keep for longer. **Export history (DuckDB)** gives you the records as a
 database file.
 
 ## Sound

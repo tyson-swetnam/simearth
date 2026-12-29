@@ -464,6 +464,16 @@ fn random_impacts(w: &mut World, dt: f32) {
 }
 
 pub fn impact(w: &mut World, c: usize, size: f32, icy: bool) {
+    crater(w, c, size, icy);
+    let what = match (icy, size > 1.1) {
+        (true, _) => "A comet has struck, bringing fresh water.",
+        (false, true) => "A huge asteroid has struck. Dust is choking the sky.",
+        (false, false) => "An asteroid has struck.",
+    };
+    w.event(Kind::Geology, if size > 1.1 { 3 } else { 1 }, Some(c), if icy { "event.comet" } else if size > 1.1 { "event.impact" } else { "event.asteroid" }, what.into());
+}
+/// What an impact does, without telling anybody.
+pub fn crater(w: &mut World, c: usize, size: f32, icy: bool) {
     let r = 0.05 * size;
     for (k, f) in w.grid.disc(c, r * 2.2) {
         // Raised rim, excavated bowl.
@@ -487,12 +497,6 @@ pub fn impact(w: &mut World, c: usize, size: f32, icy: bool) {
         w.air.co2 += 0.0001 * size;
     }
     w.impacts += 1;
-    let what = match (icy, size > 1.1) {
-        (true, _) => "A comet has struck, bringing fresh water.",
-        (false, true) => "A huge asteroid has struck. Dust is choking the sky.",
-        (false, false) => "An asteroid has struck.",
-    };
-    w.event(Kind::Geology, if size > 1.1 { 3 } else { 1 }, Some(c), if icy { "event.comet" } else if size > 1.1 { "event.impact" } else { "event.asteroid" }, what.into());
 }
 
 /// Find the sea level that holds the planet's liquid water.

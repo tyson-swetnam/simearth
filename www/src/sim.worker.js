@@ -112,6 +112,7 @@ const handlers = {
   layer(m) { layer = m.i; dirty = true; },
   flow(m) { flow = m.kind; flowDirty = true; dirty = true; },
   lever(m) { sim.set_lever(m.i, m.v); dirty = true; },
+  wish(m) { sim.set_wish(m.i); dirty = true; },
   name(m) { sim.set_name(m.name); dirty = true; },
   apply(m) {
     try {

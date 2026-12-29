@@ -4,11 +4,12 @@ import { art, pictures, portrait } from './art.js';
 import { Atlas } from './atlas.js';
 import { zoneYear } from './charts.js';
 import { Sound } from './audio/sound.js';
-import { h, icon, short, pct, people, date, step, clock } from './dom.js';
+import { h, fill, icon, short, pct, people, date, step, clock } from './dom.js';
 import { Store } from './store.js';
 import { Pins } from './pins.js';
 import { Wild } from './wild.js';
-import { Sky } from './space.js';
+import { FALL, Sky } from './space.js';
+import { SunView } from './sunview.js';
 import { levers, reports, history, log } from './panels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,11 +20,12 @@ const FLOWS = [['No flow lines', 0], ['Winds', 0.045], ['Ocean currents', 0.13],
 const SPEEDS = [['Slow', 2], ['Steady', 8], ['Fast', 30], ['Flat out', Infinity]];
 const TOOL_GROUPS = [['look', 'Look'], ['ground', 'Ground'], ['sky', 'Sky'], ['life', 'Life'], ['people', 'Peoples'], ['works', 'Works']];
 const AUTOSAVE_MS = 120e3;
+const SOME = ['koppen', 'biome']; // maps with so many kinds that the legend lists only those there are
 
 const saved = JSON.parse(localStorage.getItem('tellurion') ?? '{}');
 // Day and night became the usual way to see a planet once there were cities to light it.
 if ((saved.version ?? 1) < 2) delete saved.night;
-const prefs = Object.assign({ projection: 2, flow: 1, graticule: true, clouds: true, night: true, turning: false, towns: true, wild: true, pinLife: true, pinFolk: true, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto' }, saved, { version: 2 });
+const prefs = Object.assign({ projection: 2, flow: 1, graticule: true, clouds: true, night: true, turning: false, towns: true, wild: true, pinLife: true, pinFolk: true, sound: true, music: 0.7, events: 0.8, place: 0.7, touches: 0.5, labels: true, detail: matchMedia('(pointer: coarse)').matches ? 1024 : 2048, grid: 256, gpu: 'auto', room: 250 }, saved, { version: 2 });
 const keep = () => localStorage.setItem('tellurion', JSON.stringify(prefs));
 
 let cat = null;
@@ -40,6 +42,7 @@ let playing = false;
 const atlas = new Atlas();
 const wild = new Wild();
 const sky = new Sky();
+let sun = null; // the view of the ring round the sun, once there is one
 const pins = new Pins($('pins'), (lon, lat) => { go(lon, lat); choose(0); look(lon, lat); }, (e) => wheel(e));
 let hush = 0; // when the arks have gone and time may run again
 let grabbed = null; // first end of a relocation
@@ -94,6 +97,7 @@ const on = {
     } finally {
       send({ t: 'ack' });
     }
+    const rings = stats?.hoops;
     stats = m.stats;
     if (m.towns) atlas.set(m.towns);
     if (m.wild) wild.set(m.wild);
@@ -118,9 +122,12 @@ const on = {
     for (const e of m.events) {
       store.event(e, stats.phase);
       const where = Number.isFinite(e.lon) ? [e.lon, e.lat] : null;
-      if (e.level >= 3) toast(e.text, 'big', 9000, face(e), where);
+      const far = e.cue.startsWith('civ.sun-') ? () => sun.show(true) : null;
+      if (e.level >= 3 || far) toast(e.text, 'big', 9000, face(e), where, far);
       else if (e.kind !== 0 && e.level === 2) toast(e.text, '', 6000, face(e), where);
       if (e.cue === 'civ.departure') departure();
+      if (e.cue === 'civ.ring-fall') ringfall(rings?.[0]);
+      if (e.cue === 'civ.sun-ring') { still(26000); setTimeout(() => sun.show(true, true), 2500); }
       if (Number.isFinite(e.lon) && e.level >= 2) pings.push({ lon: e.lon, lat: e.lat, at: performance.now(), hue: ['#ff9b5e', '#8fd694', '#ffd76e', '#cfe6ff'][e.kind] });
     }
     sound.events(m.events, (e) => side(e.lon, e.lat));
@@ -131,7 +138,7 @@ const on = {
   },
   place(m) { replies.get(m.id)?.(m.data); replies.delete(m.id); },
   saved(m) { replies.get(m.id)?.(m); replies.delete(m.id); },
-  biomes(m) { ui.biomes = m.data; if (cat.layers[layer].key === 'koppen') legend(); if (panel === 'report') drawPanel(true); },
+  biomes(m) { ui.biomes = m.data; if (SOME.includes(cat.layers[layer].key)) legend(); if (panel === 'report') drawPanel(true); },
   applied(m) { sound.tool(cat.tools[m.tool].key, { pan: side(m.lon, m.lat), clade, part: 'down' }); pings.push({ lon: m.lon, lat: m.lat, at: performance.now(), hue: '#ffe9b0' }); if (place) look(place.lon, place.lat); },
   refused(m) { sound.touch('refused'); toast(m.text, 'bad'); },
   toast(m) { toast(m.text); },
@@ -160,14 +167,34 @@ const face = (e) => (e.cue === 'life.dawn' && e.clade ? `clade.${e.clade}.clever
 function departure() {
   sky.leave(performance.now());
   view.fly_to(view.center()[0], 12, 0.85);
-  hush = performance.now() + 20000;
+  still(20000);
+}
+/** Hold time for so long, so that something can be watched. */
+function still(ms) {
+  hush = performance.now() + ms;
   send({ t: 'rate', rate: 0 });
 }
-function toast(text, cls = '', ms = cls === 'big' ? 7000 : 4500, cue = null, where = null) {
+function ringfall(was) {
+  if (!was) return;
+  const [done, clade, nation] = was;
+  sun.show(false);
+  sky.fall(performance.now(), { done, clade, nation });
+  view.fly_to(view.center()[0], 14, 0.8);
+  still(FALL + 1500);
+}
+/** Arks or a ring: the choice of what to build at the last age. */
+function wishes(label) {
+  const s = select(cat.builds.map((b, i) => [i, i ? b : 'Let them choose']), stats?.wish ?? 0, (v) => { send({ t: 'wish', i: +v }); s.blur(); });
+  s.setAttribute('aria-label', label);
+  s.title = label;
+  s.classList.add('wish');
+  return s;
+}
+function toast(text, cls = '', ms = cls === 'big' ? 7000 : 4500, cue = null, where = null, act = null) {
   const box = $('toasts');
   if ([...box.children].some((c) => c.textContent === text)) return;
-  const t = where
-    ? h('button', { className: `toast ${cls} goes`, title: 'Go there', onclick: () => { go(...where); choose(0); look(...where); t.remove(); } }, art(cue), h('span', text), icon('look'))
+  const t = where || act
+    ? h('button', { className: `toast ${cls} goes`, title: 'Go there', onclick: () => { if (act) act(); else { go(...where); choose(0); look(...where); } t.remove(); } }, art(cue), h('span', text), icon('look'))
     : h('div', { className: `toast ${cls}` }, art(cue), h('span', text));
   box.append(t);
   while (box.children.length > 3) box.firstChild.remove();
@@ -187,7 +214,7 @@ function setLayer(i) {
   layer = i;
   if (!i) view.upload_overlay(new Uint8Array(), false, 0);
   send({ t: 'layer', i });
-  if (cat.layers[i].key === 'koppen' && stats) send({ t: 'biomes' });
+  if (SOME.includes(cat.layers[i].key) && stats) send({ t: 'biomes' });
   legend();
 }
 async function begin(preset, seed, width) {
@@ -238,7 +265,7 @@ function pickFile() {
 // ---------- dialogs ----------
 function dialog(...kids) {
   const d = $('dialog');
-  d.replaceChildren(...kids);
+  fill(d, ...kids);
   if (!d.open) { d.showModal(); sound.touch('open'); }
   d.scrollTop = 0;
 }
@@ -285,6 +312,9 @@ async function saves() {
   await opened;
   const list = h('ul.saves');
   const snaps = h('ul');
+  const used = h('small');
+  const measure = () => store.usage().then((b) => { used.textContent = `${short(b / 1e6, 2)} MB in use`; }, () => {});
+  const room = select([[100, '100 MB'], [250, '250 MB'], [500, '500 MB'], [1000, '1 GB']], prefs.room, async (v) => { prefs.room = +v; keep(); await store.setLimit(prefs.room * 1e6).catch((e) => console.warn(e)); draw(); });
   const label = h('input', { type: 'text', placeholder: 'Name this moment', maxLength: 60 });
   const draw = async () => {
     const rows = await store.saves().catch(() => []);
@@ -297,10 +327,13 @@ async function saves() {
     const sn = await store.snapshots().catch(() => []);
     snaps.replaceChildren(...sn.map((x) => h('li', h('small', `#${x.snapshot_id} · ${ago(x.at)} · `), x.commit_message ?? '')));
     snaps.parentElement.hidden = !sn.length;
+    measure();
   };
   dialog(h('header', h('div', h('h2', 'Saves'), h('p.dim', MODES[store.mode] || store.note)), closer()),
     stats && h('div.row', label, h('button.primary', { onclick: async () => { await save('manual', label.value.trim()); label.value = ''; draw(); } }, 'Save now')),
     h('section', list),
+    h('p.dim', { style: { margin: '10px 0' } }, 'Autosaves last until you close the browser. Saves you make here are kept for a week. To keep a planet for longer, export it.'),
+    h('div.row', h('label.field', h('small', 'Most space to use'), room), used),
     h('p.dim', { style: { margin: '10px 0' } }, 'Opening a save starts a new branch. The history of the old one stays as it was.'),
     h('section.row', stats && h('button', { onclick: () => save('file') }, 'Export this planet'), h('button', { onclick: pickFile }, 'Import a planet'),
       h('button', { onclick: async () => { try { download(await store.export(), 'tellurion-history.duckdb'); } catch (e) { toast(`Export failed: ${e.message ?? e}`, 'bad'); } } }, 'Export history (DuckDB)')),
@@ -349,11 +382,14 @@ function build() {
   ui.income = h('small');
   ui.goal = h('small');
   ui.goalBar = h('div');
+  sun = new SunView(cat, () => stats, () => ui.dirty = true);
+  ui.sun = h('button.chip.sunward', { hidden: true, onclick: () => sun.show(true) }, 'Ring round the sun');
+  ui.wish = wishes('What peoples of the last age should build');
   $('top').append(
     h('div.pod.world', ui.name, h('div', ui.date, ui.phase)),
     h('div.pod.clock', ui.play, h('button.icon', { 'aria-label': 'One step', onclick: () => { setPlaying(false); send({ t: 'step', n: 1 }); } }, icon('step')), ui.speed),
     h('div.pod', h('div.flux', { title: 'Energy for tools' }, h('small', 'Flux'), h('span', ui.flux, ' ', ui.income))),
-    h('div.pod.goal', { title: 'The goal of this world' }, ui.goal, h('div.meter', ui.goalBar)),
+    h('div.pod.goal', { title: 'The goal of this world' }, ui.goal, h('div.meter', ui.goalBar), ui.wish),
     h('div.pod', h('button.icon', { 'aria-label': 'New world', title: 'New world', onclick: newWorld }, icon('planet')), h('button.icon', { 'aria-label': 'Saves', title: 'Saves', onclick: saves }, icon('save')), ui.sound, h('button.icon', { 'aria-label': 'Help and settings', title: 'Help and settings', onclick: help }, icon('help'))));
   drawSpeed();
   setPlaying(false);
@@ -377,7 +413,7 @@ function build() {
   flow.setAttribute('aria-label', 'Flow lines');
   $('view').append(
     h('div.pod.legend-pod', ui.layer, ui.legend),
-    h('div.pod', { style: { 'flex-wrap': 'wrap' } }, ui.projection, flow, toggle('graticule', 'Meridians'), toggle('clouds', 'Clouds'), toggle('night', 'Night'), toggle('turning', 'Turning'), toggle('wild', 'Rivers and fires'), toggle('towns', 'Towns'), toggle('labels', 'Names'), toggle('pinLife', 'Species pins'), toggle('pinFolk', 'People pins')),
+    h('div.pod', { style: { 'flex-wrap': 'wrap' } }, ui.projection, flow, toggle('graticule', 'Meridians'), toggle('clouds', 'Clouds'), toggle('night', 'Night'), toggle('turning', 'Turning'), toggle('wild', 'Rivers and fires'), toggle('towns', 'Towns'), toggle('labels', 'Names'), toggle('pinLife', 'Species pins'), toggle('pinFolk', 'People pins'), ui.sun),
     h('div.pod', h('button.icon', { 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, icon('minus')), h('button.icon', { 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, icon('plus')), h('button.icon', { 'aria-label': 'Tilt', title: 'Tilt', onclick: () => view.tilt(view.tilt_now() > 0.9 ? -2 : 0.35) }, icon('tilt'))));
   ui.stripes = h('canvas');
   ui.span = h('div');
@@ -400,7 +436,7 @@ function legend() {
   if (l.stops) {
     ui.legend.append(h('div.ramp', { style: { background: `linear-gradient(90deg, ${l.stops.join(',')})` } }),
       h('div.scale', h('span', short(l.lo)), h('span', `${l.unit}${l.log ? ', log scale' : ''}`), h('span', short(l.hi))));
-  } else if (l.classes?.length) ui.legend.append(h('div.classes', l.classes.filter((_, i) => l.key !== 'koppen' || !ui.biomes || ui.biomes.zones[i] > 0.001).map(([n, c]) => h('span', h('i', { style: { background: c } }), n))));
+  } else if (l.classes?.length) ui.legend.append(h('div.classes', l.classes.filter((_, i) => !SOME.includes(l.key) || !ui.biomes || (l.key === 'koppen' ? ui.biomes.zones[i] : ui.biomes.biomes[i].share) > 0.001).map(([n, c]) => h('span', h('i', { style: { background: c } }), n))));
 }
 
 // ---------- tools ----------
@@ -489,9 +525,9 @@ function drawPlace() {
   if (group) return;
   box.hidden = false;
   const deg = (v, a, b) => `${Math.abs(v).toFixed(1)}° ${v >= 0 ? a : b}`;
-  box.replaceChildren(
-    art(`biome.${d.biomeId}`, 'banner') ?? '',
-    h('header', h('div', h('h3', d.biome), h('small', `${deg(d.lat, 'N', 'S')}, ${deg(d.lon, 'E', 'W')}`)), h('button.icon', { 'aria-label': 'Close', onclick: () => { place = null; box.hidden = true; } }, icon('close'))),
+  fill(box,
+    art(d.farm ? `farm.${d.farmId}` : `biome.${d.biomeId}`, 'banner'),
+    h('header', h('div', h('h3', d.farm ?? d.biome), h('small', `${deg(d.lat, 'N', 'S')}, ${deg(d.lon, 'E', 'W')}`)), h('button.icon', { 'aria-label': 'Close', onclick: () => { place = null; box.hidden = true; } }, icon('close'))),
     d.nation && h('section', h('h3', d.nation), facts([['Age', d.age], ['Living here', people(d.people)], ...standing(d.nation)])),
     d.clade && h('section', h('div.who', portrait(d.cladeId, d.gradeId, d.tech), h('div', h('h3', d.clade), h('p.dim', `${d.cladeBlurb}. ${d.grade}.`))), facts([
       ['Body', mass(d.mass), d.way === 'green' ? 'One body, however many stems or strands it has' : null], d.watts !== undefined && ['Burns', watts(d.watts), 'Metabolic rate rises with the three-quarter power of body mass'], d.watts !== undefined && ['Generation', d.generation < 1 ? `${short(d.generation * 12, 2)} months` : `${short(d.generation, 2)} years`],
@@ -501,7 +537,7 @@ function drawPlace() {
     h('section', facts([
       [d.sea ? 'Depth' : 'Height', `${short(Math.abs(Math.round(d.elev)))} m`], ['Temperature', `${d.temp.toFixed(1)} °C`], d.sea ? ['Water', `${d.seaTemp.toFixed(1)} °C`] : ['Rain', `${short(Math.round(d.rain))} mm/yr`],
       ['Sunlight', `${Math.round(d.sun)} W/m²`], d.ice > 1 && ['Ice', `${short(Math.round(d.ice))} m thick`],
-      ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
+      d.farm && ['Before the plough', d.biome], d.crops && ['Grown here', d.crops], ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
       !d.sea && d.weath > 0 && ['Weathering', `×${short(d.weath)} Earth's mean`], d.mirror > 0.01 && ['Mirror-handed', pct(d.mirror), 'Share of the microbes and plants here that are built the other way round. Ordinary animals cannot eat them'], d.haze > 0.01 && ['Pollution', pct(Math.min(1, d.haze))], d.worked > 0.01 && ['Worked land', pct(d.worked), 'Kept open by burning, grazing or the plough'],
       d.peat > 0.02 && ['Peat', pct(d.peat), 'Drowned plants, on the way to becoming coal'], d.coal > 0.02 && ['Coal', pct(d.coal), 'Share of a great field: ten metres of seams'],
       d.ooze > 0.02 && ['Black ooze', pct(d.ooze), 'Sunken plankton, on the way to becoming oil'], d.oil > 0.02 && ['Oil and gas', pct(d.oil), 'Share of a great field'],
@@ -545,8 +581,14 @@ setInterval(() => {
   ui.phase.textContent = `${cat.phases[stats.phase]} age, ${step(stats.dt)} a step`;
   ui.flux.textContent = short(Math.floor(stats.flux));
   ui.income.textContent = `+${short(stats.income, 2)}`;
-  ui.goal.textContent = stats.won ? `Done: ${stats.goal}` : stats.goal;
+  ui.goal.textContent = stats.standing >= 2 ? 'Type II: a stellar civilization' : stats.won ? `Done: ${stats.goal}` : stats.goal;
   ui.goalBar.style.width = `${Math.min(1, stats.won ? 1 : stats.done) * 100}%`;
+  // From the Current age on, a world can be told what to build when it is able to.
+  ui.wish.hidden = !(stats.tech >= 7 && stats.polities.length);
+  // What a people cannot imagine it cannot be asked for. Sparks widen that.
+  [...ui.wish.options].forEach((o, i) => { const short = cat.asks[i] - stats.reach; o.disabled = short > 0; o.textContent = (i ? cat.builds[i] : 'Let them choose') + (short > 0 ? ` (${short} more ${short > 1 ? 'sparks' : 'spark'})` : ''); });
+  ui.sun.hidden = !(stats.hoops[2][0] > 0);
+  if (document.activeElement !== ui.wish) ui.wish.value = stats.wish;
   drawCosts();
   ribbon();
   if (panel === 'levers') ui.levers.update(stats);
@@ -598,7 +640,7 @@ function overlay(now) {
   if (prefs.wild) wild.draw(g, view, now, { u, still });
   if (prefs.towns) {
     atlas.draw(g, view, now, { u, playing, still, nations: cat.nations });
-    sky.draw(g, view, now, { u, stats, playing });
+    sky.draw(g, view, now, { u, stats, playing, nations: cat.nations });
   }
   pins.draw(view, ratio, { life: prefs.pinLife, folk: prefs.pinFolk });
   g.lineJoin = 'round';
@@ -731,7 +773,6 @@ addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && stats && stats.tick > lastSave.tick) save('auto'); });
 
 function resize() {
   ratio = Math.min(devicePixelRatio || 1, 2);
@@ -764,6 +805,7 @@ function frame(now) {
   // Tests on a software renderer ask for fewer frames.
   if (import.meta.env.DEV && window.calm && now - drawn < window.calm) return;
   drawn = now;
+  if (sun?.open) { sun.draw(now, ratio); if (hush && now > hush) { hush = 0; if (playing) send({ t: 'rate', rate: SPEEDS[speed][1] }); } return; }
   const t = cat.tools[tool];
   const w = t.brush && pointer ? view.pick(...pointer) : null;
   view.set_brush(w?.[0] ?? 0, w?.[1] ?? 0, w ? radius : 0);
@@ -773,6 +815,7 @@ function frame(now) {
 
 // ---------- start ----------
 const sorry = (title, text) => dialog(h('header', h('h2', title)), h('p', text));
+store.limit = prefs.room * 1e6;
 const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `Nothing can be saved in this browser. (${e.message ?? e})`; });
 (async () => {
   resize();
@@ -794,7 +837,7 @@ const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `No
   view.set_projection(prefs.projection);
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV) window.game = { cat, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get ui() { return ui; } };
+  if (import.meta.env.DEV) window.game = { cat, on, look, sun, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get ui() { return ui; } };
   newWorld();
   opened.then(() => { if (store.mode === 'memory' || store.mode === 'none') toast(store.note, '', 9000); });
 })();

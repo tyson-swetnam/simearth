@@ -2,7 +2,7 @@ use tellurion_core::chem;
 use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::PRESETS;
 use tellurion_core::tools::TOOLS;
-use tellurion_core::{World, bio, civ, create, geo, life, mirror, petal};
+use tellurion_core::{World, bio, civ, create, geo, hoops, life, mirror, petal};
 
 fn run(w: &mut World, n: usize) {
     for _ in 0..n {
@@ -237,6 +237,138 @@ fn makers_leave_machines_behind() {
     assert!(w.clade.contains(&life::MACHINES));
 }
 
+/// Those who build a ring instead of arks stay, reach the goal, and it is all kept in a save.
+#[test]
+fn a_ring_is_a_way_to_stay() {
+    for (wish, k, last) in [(civ::RING, 0, 1.0), (civ::RING, 0, 2.0), (civ::MOON_RING, 1, 1.0), (civ::SUN_RING, 2, 1.0)] {
+        let mut w = create(1, 2, 256);
+        run(&mut w, 30);
+        w.wish = wish;
+        // One round the sun waits for the planet's.
+        w.hoops[0].done = if k == 2 { 3.0 } else { 0.0 };
+        w.hoops[k].done = last - 0.01;
+        for _ in 0..60 {
+            (w.qubits, w.kindled) = (1.0, 5);
+            if let Some(p) = w.polities.iter_mut().find(|p| p.alive) {
+                p.tech = 8.0;
+            }
+            run(&mut w, 1);
+            if w.hoops[k].done >= last {
+                break;
+            }
+        }
+        let h = w.hoops[k];
+        assert!(h.done >= last && h.clade != 0, "{h:?}");
+        assert!(!w.departed && w.ark == 0.0 && w.civ_clade != 0, "they left all the same");
+        assert_eq!(w.goal().unwrap().1, 1.0);
+        let r = tellurion_core::World::load(&w.save()).unwrap();
+        assert_eq!((r.hoops, r.wish, r.build, r.qubits), (w.hoops, w.wish, w.build, w.qubits));
+    }
+}
+/// No quantum computing, no ring. With it, one that is left alone goes from stations to gardens to cities to the sun.
+#[test]
+fn quantum_computing_leads_to_the_sun() {
+    let mut w = create(1, 2, 256);
+    run(&mut w, 30);
+    (w.wish, w.build, w.kindled) = (0, civ::RING, 5);
+    let mut cues = vec![];
+    for i in 0..4000 {
+        if let Some(p) = w.polities.iter_mut().find(|p| p.alive) {
+            p.tech = 8.0;
+        }
+        w.tick();
+        if w.qubits < 0.3 {
+            assert_eq!(w.hoops[0].done, 0.0, "a ring without quantum computing");
+        }
+        cues.extend(w.events.drain(..).map(|e| e.cue).filter(|c| c.contains("ring") || c.contains("sun")));
+        if w.hoops[2].done >= 1.0 {
+            println!("closed after {i} steps");
+            break;
+        }
+    }
+    assert_eq!(cues, ["civ.ring-gather", "civ.ring", "civ.ring-garden", "civ.ring-crown", "civ.sun-begin", "civ.sun-giants", "civ.sun-ring"]);
+}
+/// With nobody to fly it a ring goes dark, sheds pieces and ends as rubble. Caught in time it can be mended.
+#[test]
+fn a_ring_left_alone_falls_to_rubble() {
+    let mut w = create(1, 2, 256);
+    run(&mut w, 30);
+    w.hoops[0] = tellurion_core::world::Hoop { done: 2.0, clade: w.civ_clade, nation: 0, ruin: 0.0 };
+    let mut cues = vec![];
+    let mut mended = w.save();
+    for i in 0..500 {
+        w.tick();
+        cues.extend(w.events.drain(..).map(|e| e.cue).filter(|c| c.starts_with("civ.ring")));
+        if i == 40 {
+            mended = w.save();
+        }
+        if w.hoops[0].ruin >= 1.0 {
+            break;
+        }
+    }
+    assert_eq!(cues, ["civ.ring-dark", "civ.ring-rubble"]);
+    assert_eq!((w.hoops[0].ruin, w.hoops[0].whole()), (1.0, 0.0));
+    let mut w = World::load(&mended).unwrap();
+    assert!(w.hoops[0].ruin > 0.0 && w.hoops[0].ruin < 1.0);
+    for _ in 0..120 {
+        w.polities.iter_mut().find(|p| p.alive).unwrap().tech = 7.5;
+        run(&mut w, 1);
+    }
+    assert_eq!(w.hoops[0].whole(), 2.0);
+}
+/// Brought down in a war it ends every people near the equator and sets life back a very long way.
+#[test]
+fn a_falling_ring_burns_the_equator() {
+    let mut w = create(1, 2, 256);
+    run(&mut w, 60);
+    let living = |w: &World| w.pop.iter().zip(&w.grid.area.iter().flat_map(|&a| vec![a; w.grid.w]).collect::<Vec<_>>()).map(|(p, a)| p * a).sum::<f32>();
+    let (was, stage, peaks) = (living(&w), w.flora_stage, w.best_grade.iter().filter(|&&g| g >= 4).count());
+    let other = w.polities.iter().skip(1).position(|p| p.alive).map_or(0, |i| i + 1);
+    w.hoops[0] = tellurion_core::world::Hoop { done: 3.0, clade: w.civ_clade, nation: 0, ruin: 0.0 };
+    hoops::fall(&mut w, 0, other);
+    let gw = w.grid.w;
+    let tropics = |c: usize| (((c / gw) as f32 + 0.5) / w.grid.h as f32 * 180.0 - 90.0).abs() < 20.0;
+    assert!((0..w.grid.n()).filter(|&c| tropics(c)).all(|c| w.civ[c] == 0.0), "somebody is still there");
+    assert!(living(&w) < was * 0.45, "{} of {was} left", living(&w));
+    assert!(w.flora_stage < stage && w.best_grade.iter().filter(|&&g| g >= 4).count() < peaks);
+    assert!(w.air.dust > 2.0 && w.hoops[0].whole() == 0.0 && w.hoops[0].ruin == 1.0);
+    run(&mut w, 200);
+    check(&w, "after the ring fell");
+    assert!(w.stats.micro > 0.0, "a dead planet");
+}
+/// Left to themselves nearly all peoples leave. Sparks change that, and so does having been made.
+#[test]
+fn rings_are_rare_unless_kindled() {
+    let base = { let mut w = create(1, 2, 256); run(&mut w, 30); w.save() };
+    let stay = |sparks: u8, clade: Option<u8>| (0..16).filter(|&s| {
+        let mut w = World::load(&base).unwrap();
+        w.rng = tellurion_core::rng::Rng::new(s);
+        (w.qubits, w.kindled) = (1.0, sparks);
+        let k = w.polities.iter().position(|p| p.alive).unwrap();
+        w.polities[k].tech = 8.0;
+        if let Some(c) = clade {
+            w.polities[k].clade = c;
+        }
+        run(&mut w, 1);
+        assert!(w.build != 0 || clade.is_some());
+        w.build > civ::ARKS
+    }).count();
+    let (alone, kindled, made) = (stay(0, None), stay(5, None), stay(0, Some(life::MACHINES)));
+    assert!(alone <= 1 && kindled >= 5 && made >= 4, "{alone} {kindled} {made} of 16");
+    // Asking is not enough.
+    let mut w = World::load(&base).unwrap();
+    w.wish = civ::SUN_RING;
+    w.polities.iter_mut().find(|p| p.alive).unwrap().tech = 8.0;
+    run(&mut w, 1);
+    assert_ne!(w.build, civ::SUN_RING);
+    // A spark set among them counts.
+    let c = (0..w.grid.n()).max_by(|&a, &b| w.civ[a].total_cmp(&w.civ[b])).unwrap();
+    w.flux = 1e6;
+    let t = TOOLS.iter().position(|t| t.key == "spark").unwrap();
+    w.apply(t, c, 0.05, 0).unwrap();
+    assert_eq!(w.kindled, 1);
+}
+
 /// Hundreds of millions of years of weathering, burial and brightening sun must leave a
 /// living ocean near neutral, not a bath of soda or acid.
 #[test]
@@ -331,7 +463,13 @@ fn older_saves_still_open() {
     let new = w.save();
     let n = w.grid.n();
     // The mirror block sits just before the byte-wide fields at the end.
-    let tail = new.len() - 1;
+    // Two bytes for what is being built and two rings of six came with version 6, a third ring, quantum computing and
+    // the ruin of each with 7.
+    let rings = new.len() - 37;
+    let mut sixth = new[..new.len() - 23].to_vec();
+    sixth[4..8].copy_from_slice(&6u32.to_le_bytes());
+    assert!(World::load(&sixth).unwrap().save() == new, "a game from version 6 saved again is a new save");
+    let tail = rings - 1;
     let bytes = tail - 5 * n;
     let mirror = bytes - 4 * n - 1;
     let grades = new.windows(25).position(|x| x[..14] == known && x[14..].iter().all(|&b| b == 0)).unwrap();
@@ -345,10 +483,13 @@ fn older_saves_still_open() {
     let end = last + name.len() + 22 + 11 + 4 * (w.minds.len() + 2 * w.apart.as_flattened().len());
     let mut cut = vec![false; new.len()];
     // One byte says whether the rivers were surveyed.
-    cut[tail] = true;
+    cut[tail..].fill(true);
+    let mut fifth = new[..rings].to_vec();
+    fifth[4..8].copy_from_slice(&5u32.to_le_bytes());
+    assert!(World::load(&fifth).unwrap().save() == new, "a game from version 5 saved again is a new save");
     let mut fourth = new[..tail].to_vec();
     fourth[4..8].copy_from_slice(&4u32.to_le_bytes());
-    assert_eq!(World::load(&fourth).unwrap().save(), new, "a game from version 4 saved again is a new save");
+    assert!(World::load(&fourth).unwrap().save() == new, "a game from version 4 saved again is a new save");
     each.iter().for_each(|&e| cut[e..e + 11].fill(true));
     cut[each[each.len() - 1]..end].fill(true);
     let keep = |cut: &[bool]| new.iter().zip(cut).filter(|x| !x.1).map(|x| *x.0).collect::<Vec<u8>>();
@@ -356,7 +497,7 @@ fn older_saves_still_open() {
     third[4..8].copy_from_slice(&3u32.to_le_bytes());
     let mut back = World::load(&third).unwrap();
     assert!(back.polities.iter().all(|p| p.clade == w.civ_clade));
-    assert_eq!(back.save(), new, "a game from version 3 saved again is a new save");
+    assert!(back.save() == new, "a game from version 3 saved again is a new save");
     cut[grades + 14..grades + 25].fill(true);
     cut[mirror..bytes].fill(true);
     let mut old = keep(&cut);

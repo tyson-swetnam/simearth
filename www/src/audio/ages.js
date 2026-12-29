@@ -189,4 +189,58 @@ export const AGES = {
       almost: { bars: 8, chords: 'D3+A3+D4+F#4/4 | A2+E3+C#4/4 | B2+F#3+D4/4 | G2+D3+B3/4 | E3+B3+G4/4 | A2+E3+C#4/4 | A2+E3+D4/4 | ./4', parts: { strings: { chords: true, v: 0.9 }, choir: { chords: true, v: 0.9 }, high: { line: 'D5/1 A5/1 B5/1 F#6/1 | E6/4 | D6/2 B5/2 | G5/2 B5/2 | G5/1 B5/1 E6/2 | C#6/2 E6/2 | E6/4 | ./4', v: 0.9 }, horn: { line: 'D4/1 A4/1 B4/2 | C#5/2 A4/2 | F#4/2 B4/2 | D5/4 | B4/2 G4/2 | A4/2 C#5/2 | A4/4', v: 0.8 }, pulse: { root: true, oct: -1, v: 0.7 }, drum: { key: 'D2', beat: 'X..xx.x.X..xx.x.X..xx.x.X..xx.x.X..xx.x.X..xx.x.X.x.xxxx........', v: 0.75 } } },
     },
   },
+
+  // ---------- rings ----------
+  // The people of a ring: a round, of course. Each voice comes in a bar behind the last, as the stations did.
+  'ring-people': {
+    key: 2, bpm: 126, bar: 3, gain: 0.72, hall: [4.4, 0.5],
+    parts: {
+      harp: { voice: 'harp', gain: 0.55, wet: 0.45, pan: -0.35 }, one: { voice: 'flute', gain: 0.7, wet: 0.5, pan: -0.5 }, two: { voice: 'fiddle', gain: 0.45, wet: 0.5 }, three: { voice: 'celesta', gain: 0.6, wet: 0.6, pan: 0.5 },
+      strings: { voice: 'warm', gain: 0.5, wet: 0.5 }, bass: { voice: 'cello', gain: 0.45, wet: 0.2 }, synth: { voice: 'synth', gain: 0.35, wet: 0.4, pan: 0.3 }, drum: { voice: 'frame', gain: 0.3, wet: 0.25, level: (s) => ramp(s.hoops?.[0]?.[0] ?? 1, 1.5, 3) },
+    },
+    order: (s, lap) => (lap % 2 ? ['turn', 'round', 'over', 'round'] : ['turn', 'round', 'round', 'over']),
+    sections: {
+      turn: { bars: 8, chords: 'E3+B3+G#4/6 | C#3+G#3+E4/6 | A2+E3+C#4/6 | B2+F#3+D#4/6', parts: { harp: { arp: [0, 2, 1, 3, 2, 4], rate: 0.5, oct: 1, v: 0.6 }, strings: { chords: true, v: 0.5 }, synth: { arp: [0, null, 1, null, 2, null], rate: 0.5, v: 0.4 } } },
+      round: { bars: 16, chords: 'E3+B3+G#4/6 | C#3+G#3+E4/6 | A2+E3+C#4/6 | B2+F#3+D#4/6 | E3+B3+G#4/6 | C#3+G#3+E4/6 | A2+E3+C#4/6 | B2+F#3+D#4/6', parts: {
+        harp: { arp: [0, 2, 1, 3, 2, 4], rate: 0.5, oct: 1, v: 0.45 }, strings: { chords: true, v: 0.6 }, bass: { root: true, v: 0.6 }, drum: { key: 'E3', beat: 'X..x.x', rate: 0.5, v: 0.6 },
+        one: { line: 'E5/1 B5/1 C#6/1 | G#5/2 F#5/1 | E5/1 G#5/1 B5/1 | A5/2 F#5/1 | E5/1 C#5/1 E5/1 | A5/2 G#5/1 | F#5/1 B5/1 A5/1 | F#5/3 | E5/1 B5/1 C#6/1 | G#5/2 F#5/1 | E5/1 G#5/1 B5/1 | C#6/2 B5/1 | A5/1 C#6/1 E6/1 | C#6/2 A5/1 | B5/1 F#5/1 D#5/1 | E5/3', v: 0.75 },
+        two: { line: './6 | E4/1 B4/1 C#5/1 | G#4/2 F#4/1 | E4/1 A4/1 B4/1 | A4/2 E4/1 | F#4/1 B4/1 D#5/1 | B4/3 | ./3 | E4/1 B4/1 C#5/1 | G#4/2 F#4/1 | E4/1 G#4/1 C#5/1 | A4/2 E4/1 | C#5/1 A4/1 E4/1 | F#4/2 A4/1 | G#4/3', v: 0.7 },
+        three: { line: './12 | E5/1 B5/1 C#6/1 | G#5/2 E5/1 | ./6 | E5/1 B5/1 C#6/1 | G#5/2 F#5/1 | ./6 | E5/1 A5/1 C#6/1 | E6/2 C#6/1 | B5/1 F#5/1 A5/1 | G#5/3', v: 0.6 } } },
+      over: { bars: 8, chords: 'A2+E3+C#4/6 | E3+B3+G#4/6 | F#2+C#3+A3/6 | B2+F#3+D#4/6', parts: { strings: { chords: true, v: 0.9 }, bass: { root: true, v: 0.6 }, harp: { arp: [0, 1, 2, 3, 4, 5], rate: 0.5, oct: 1, v: 0.5 }, two: { line: 'C#5/3 | E5/2 C#5/1 | B4/3 | G#4/3 | A4/2 C#5/1 | F#5/3 | D#5/2 B4/1 | F#5/3', v: 0.8 }, one: { line: './3 | A5/2 E5/1 | ./3 | B5/2 G#5/1 | ./3 | C#6/2 A5/1 | ./3 | B5/3', v: 0.6 }, drum: { key: 'E3', beat: 'X.....', rate: 0.5, v: 0.5 } } },
+    },
+  },
+  // Taking worlds apart. Slow, huge and not altogether happy; the machines never miss a beat.
+  'sun-work': {
+    key: -2, bpm: 63, bar: 4, gain: 0.8, hall: [6.5, 0.6],
+    tempo: (s) => 60 + 12 * ramp(s.hoops?.[2]?.[0] ?? 0, 0, 1),
+    parts: {
+      low: { voice: 'lowbrass', gain: 0.6, wet: 0.5 }, sub: { voice: 'sub', gain: 0.8, wet: 0.1 }, drum: { voice: 'deepdrum', gain: 0.5, wet: 0.5 }, works: { voice: 'synth', gain: 0.4, wet: 0.35, pan: -0.3 }, iron: { voice: 'iron', gain: 0.5, wet: 0.7, pan: 0.4 },
+      strings: { voice: 'strings', gain: 0.5, wet: 0.55 }, choir: { voice: 'choir', gain: 0.45, wet: 0.7, level: (s) => 0.2 + 0.8 * ramp(s.hoops?.[2]?.[0] ?? 0.5, 0.3, 0.9) }, horn: { voice: 'horn', gain: 0.75, wet: 0.6, pan: 0.15 },
+    },
+    order: (s, lap) => (lap % 2 ? ['haul', 'fall', 'haul'] : ['open', 'haul', 'fall']),
+    sections: {
+      open: { bars: 4, chords: 'B1+F#2+B2/8 | G1+D2+B2/8', parts: { sub: { root: true, v: 0.7 }, works: { arp: [0, 1, 2, 1, 0, 1, 2, 3], rate: 0.25, oct: 1, v: 0.5 }, drum: { key: 'B1', beat: 'X...x...', v: 0.6 }, iron: { line: './4 F#4/4 | ./4 D4/4', v: 0.6 } } },
+      haul: { bars: 8, chords: 'B2+F#3+D4/4 | G2+D3+B3/4 | E2+B2+G3/4 | F#2+C#3+A3/4 | B2+F#3+D4/4 | D3+A3+F#4/4 | G2+D3+B3/4 | F#2+C#3+A#3/4', parts: {
+        sub: { root: true, oct: -1, v: 0.7 }, works: { arp: [0, 1, 2, 1, 0, 1, 2, 3], rate: 0.25, v: 0.45 }, drum: { key: 'B1', beat: 'X..xx...', v: 0.7 }, strings: { chords: true, v: 0.6 }, low: { chords: true, oct: -1, v: 0.45 },
+        horn: { line: 'B3/1 F#4/1 G4/1 D4/1 | C#4/3 B3/1 | G4/2 E4/2 | F#4/4 | B3/1 F#4/1 B4/1 A4/1 | F#4/3 D4/1 | G4/1 B4/1 D5/2 | C#5/4', v: 0.8 } } },
+      fall: { bars: 8, chords: 'G2+D3+B3/8 | E2+B2+G3/8 | C#3+G3+B3/8 | F#2+C#3+A#3/8', parts: { sub: { root: true, oct: -1, v: 0.7 }, choir: { line: 'B4/4 | D5/4 | B4/4 | G4/4 | E5/4 | C#5/4 | C#5/4 | A#4/4', v: 0.8 }, strings: { chords: true, v: 0.8 }, iron: { line: 'D4/8 | B3/8 | G4/8 | F#4/8', v: 0.6 }, drum: { key: 'B1', beat: 'X.......', v: 0.6 } } },
+    },
+  },
+  // The one piece in which the tune gets home. D A B F# E has been left hanging since the planet was molten; here it is
+  // followed at last by its D, and the end of each section is the start of the next, so it never has to stop.
+  'sun-ring': {
+    key: 0, bpm: 76, bar: 4, gain: 0.68, hall: [7, 0.55],
+    parts: {
+      strings: { voice: 'strings', gain: 0.45, wet: 0.5 }, high: { voice: 'strings', gain: 0.85, wet: 0.55, pan: 0.2 }, horn: { voice: 'horn', gain: 0.8, wet: 0.55, pan: -0.2 }, brass: { voice: 'lowbrass', gain: 0.5, wet: 0.45 }, choir: { voice: 'aah', gain: 0.5, wet: 0.65 },
+      harp: { voice: 'harp', gain: 0.5, wet: 0.5, pan: 0.4 }, bell: { voice: 'bell', gain: 0.4, wet: 0.7, pan: -0.4 }, sub: { voice: 'sub', gain: 0.75, wet: 0.1 }, drum: { voice: 'deepdrum', gain: 0.45, wet: 0.45 }, voice: { voice: 'voice', gain: 0.6, wet: 0.7 }, glass: { voice: 'glass', gain: 0.4, wet: 0.8, pan: 0.4 },
+    },
+    order: (s, lap) => (lap % 2 ? ['light', 'home', 'around', 'home'] : ['home', 'around', 'light', 'home']),
+    sections: {
+      light: { bars: 8, chords: 'D3+A3+F#4/4 | A2+E3+C#4/4 | B2+F#3+D4/4 | G2+D3+B3/4 | D3+A3+F#4/4 | E3+B3+G#4/4 | G2+D3+B3/4 | A2+E3+C#4/4', parts: { harp: { arp: [0, 1, 2, 3, 4, 5, 4, 3], rate: 0.5, oct: 1, v: 0.6 }, strings: { chords: true, v: 0.45 }, voice: { line: 'D4/1 A4/1 B4/1 F#4/1 | E4/3 D4/1 | D5/1 B4/1 F#4/2 | B4/2 A4/2 | F#4/1 A4/1 D5/1 E5/1 | B4/3 G#4/1 | B4/2 D5/2 | C#5/4', v: 0.7 }, glass: { line: './2 F#6/2 | ./4 | ./2 D6/2 | ./4 | ./2 A6/2 | ./4 | ./2 B5/2 | E6/4', v: 0.6 }, sub: { root: true, oct: -1, v: 0.5 } } },
+      home: { bars: 8, chords: 'D3+A3+F#4/4 | A2+E3+C#4/4 | B2+F#3+D4/4 | F#2+C#3+A3/4 | G2+D3+B3/4 | D3+A3+F#4/4 | E3+B3+G4/2 A2+E3+C#4/2 | D3+A3+F#4/4', parts: {
+        strings: { chords: true, v: 0.85 }, brass: { chords: true, oct: -1, v: 0.55 }, choir: { chords: true, v: 0.75 }, harp: { arp: [0, 1, 2, 3, 4, 5, 4, 3], rate: 0.5, oct: 1, v: 0.5 }, sub: { root: true, oct: -1, v: 0.7 }, drum: { key: 'D2', beat: 'X.....x.X..xx.x.', v: 0.7 },
+        high: { line: 'D5/1 A5/1 B5/1 F#5/1 | E5/3 A5/1 | D5/1 F#5/1 B5/1 D6/1 | C#6/3 A5/1 | B5/1 D6/1 E6/1 B5/1 | A5/2 F#5/2 | G5/1 B5/1 A5/1 E5/1 | D5/4', v: 0.95 }, horn: { line: 'D4/4 | E4/2 C#4/2 | D4/2 F#4/2 | A4/4 | G4/2 B4/2 | A4/4 | B4/1 G4/1 E4/1 C#4/1 | D4/4', v: 0.75 }, bell: { line: 'D5/4 | ./4 | B4/4 | ./4 | G5/4 | ./4 | ./4 | D5/4', v: 0.8 } } },
+      around: { bars: 8, chords: 'G2+D3+B3/4 | D3+A3+F#4/4 | E3+B3+G4/4 | B2+F#3+D4/4 | G2+D3+B3/4 | F#2+D3+A3/4 | E2+B2+G3/4 | A2+E3+C#4/4', parts: { strings: { chords: true, v: 0.75 }, choir: { line: 'B4/4 | A4/4 | G4/2 B4/2 | F#4/4 | D5/4 | D5/2 A4/2 | B4/2 E5/2 | C#5/4', v: 0.8 }, horn: { line: 'D4/1 A4/1 B4/1 F#4/1 | E4/1 D4/3 | E4/1 B4/1 D5/1 G4/1 | F#4/4 | D4/1 A4/1 B4/1 G4/1 | F#4/1 D4/3 | E4/1 G4/1 B4/1 E5/1 | C#5/4', v: 0.85 }, high: { line: './4 | D5/1 A5/1 B5/1 F#5/1 | E5/4 | D5/1 F#5/1 B5/1 F#5/1 | G5/4 | D5/1 A5/1 D6/1 A5/1 | G5/4 | A5/1 C#6/1 E6/2', v: 0.7 }, harp: { arp: [0, 2, 1, 3, 2, 4, 3, 5], rate: 0.5, oct: 1, v: 0.5 }, sub: { root: true, oct: -1, v: 0.6 }, drum: { key: 'D2', beat: 'X...x...', v: 0.5 } } },
+    },
+  },
 };

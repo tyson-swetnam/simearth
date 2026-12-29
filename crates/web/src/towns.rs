@@ -26,7 +26,7 @@ const RAILS: f32 = 5.25;
 struct Town {
     id: u32,
     cell: usize,
-    style: u8,
+    clade: u8,
     polity: u8,
     capital: bool,
     tech: f32,
@@ -59,9 +59,6 @@ pub struct Atlas {
     sprawl: Vec<f32>,
 }
 
-pub fn style(clade: u8, polity: usize) -> u8 {
-    ((clade as usize + polity) % 4) as u8
-}
 fn angle(w: &World, a: usize, b: usize) -> f32 {
     dot(w.grid.dir[a], w.grid.dir[b]).clamp(-1.0, 1.0).acos()
 }
@@ -144,6 +141,10 @@ impl Atlas {
         self.towns.retain_mut(|t| {
             t.capital = false;
             t.polity = w.polity[t.cell];
+            // A town taken by another kind is rebuilt in their way.
+            if t.polity != 0 {
+                t.clade = w.polities[t.polity as usize - 1].clade;
+            }
             t.tech = tech(t.cell);
             t.size = dense(t.cell);
             t.polity != 0 && t.tech >= 1.0 && t.size > 0.012
@@ -154,7 +155,7 @@ impl Atlas {
             let clade = w.polities[polity as usize - 1].clade;
             let realm = CLADES[clade as usize].realm;
             let port = if realm == Realm::Sea { None } else { harbour(w, cell) };
-            towns.push(Town { id: self.next, cell, style: style(clade, polity as usize - 1), polity, capital, tech: tech(cell), size, realm, port });
+            towns.push(Town { id: self.next, cell, clade, polity, capital, tech: tech(cell), size, realm, port });
         };
         for (i, p) in w.polities.iter().enumerate().filter(|p| p.1.alive && p.1.tech >= 1.0) {
             let home = p.home as usize;
@@ -293,7 +294,7 @@ impl Atlas {
             let size = if t.tech < 3.85 { size.min(2.4) } else { size.min(4.0) };
             let lit = if t.tech >= 5.5 { power } else { 1.0 };
             // Steps coarse enough that the map is not sent again for every birth.
-            list([fine(lon), fine(lat), num(t.style), num((size * 4.0).round() as f64 / 4.0), num(t.polity - 1), num(t.capital as u8),
+            list([fine(lon), fine(lat), num(t.clade), num((size * 4.0).round() as f64 / 4.0), num(t.polity - 1), num(t.capital as u8),
                 num((t.tech * 5.0).floor() as f64 / 5.0), num((lit * 5.0).round() as f64 / 5.0)])
         });
         let roads = roads.iter().map(|r| {

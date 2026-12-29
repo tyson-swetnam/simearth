@@ -10,6 +10,53 @@ use crate::moon::Moon;
 use crate::params::P;
 use crate::world::{Air, Kind, World};
 
+/// The other worlds of a sun. `sort` is one of rock, ice, belt, ringed and giant. A ring round the sun is made of all
+/// that are not `spared`, between two points of its building.
+pub struct Sister {
+    pub name: &'static str,
+    pub sort: &'static str,
+    /// Distance from the sun, in the distance from the Earth to its own.
+    pub au: f32,
+    /// How large to draw it, 1 for the Earth.
+    pub size: f32,
+    pub color: &'static str,
+}
+const fn sis(name: &'static str, sort: &'static str, au: f32, size: f32, color: &'static str) -> Sister {
+    Sister { name, sort, au, size, color }
+}
+const SOLAR: [Sister; 9] = [
+    sis("Mercury", "rock", 0.39, 0.45, "#a89a8c"), sis("Venus", "rock", 0.72, 0.95, "#e3c27a"), sis("Earth", "rock", 1.0, 1.0, "#4f86b8"),
+    sis("Mars", "rock", 1.52, 0.6, "#c4673f"), sis("the asteroid belt", "belt", 2.7, 0.2, "#a89c8a"), sis("Jupiter", "giant", 5.2, 3.4, "#d6a878"),
+    sis("Saturn", "ringed", 9.5, 2.8, "#e2cc93"), sis("Uranus", "ice", 19.2, 1.8, "#9fd6d8"), sis("Neptune", "ice", 30.0, 1.75, "#5b7fd6"),
+];
+/// Suns of the invented worlds, nearest first. The home world is the second or third.
+const FAMILIES: [&[Sister]; 4] = [
+    &[sis("Cinder", "rock", 0.5, 0.5, "#b06a4a"), sis("First Light", "rock", 1.0, 1.0, "#6f9fc0"), sis("the Crumbs", "belt", 2.4, 0.2, "#a89c8a"), sis("Old Marrow", "giant", 5.6, 3.3, "#c98d6a"), sis("Hoopla", "ringed", 10.0, 2.7, "#d9c79a"), sis("Hush", "ice", 21.0, 1.7, "#8fb8d8")],
+    &[sis("Anvil", "rock", 0.35, 0.55, "#8f6a58"), sis("Sirocco", "rock", 0.9, 0.9, "#d9a860"), sis("the Gravel Road", "belt", 2.0, 0.2, "#b09a7a"), sis("Tallow", "giant", 4.4, 3.5, "#e0b070"), sis("Broadbrim", "ringed", 8.2, 2.9, "#cfae86"), sis("Far Well", "ice", 17.0, 1.7, "#7fc8c8")],
+    &[sis("Ember", "rock", 0.6, 0.6, "#c0725a"), sis("Rime", "rock", 1.3, 0.9, "#d5e6ef"), sis("the Hail", "belt", 2.9, 0.2, "#b8c6d0"), sis("Great Loaf", "giant", 6.0, 3.2, "#c7b8a0"), sis("Skater", "ringed", 11.0, 2.8, "#b9d0dc"), sis("Lantern", "ice", 20.0, 1.8, "#8f9fe0")],
+    &[sis("Thorn", "rock", 0.5, 0.5, "#a06a70"), sis("Petalworld", "rock", 1.0, 1.0, "#e6e2d8"), sis("the Pollen", "belt", 2.5, 0.2, "#d0c090"), sis("Bumble", "giant", 5.0, 3.4, "#d8b45a"), sis("Ruffle", "ringed", 9.0, 2.8, "#d8a8b8"), sis("Bluebell", "ice", 19.0, 1.7, "#8088d8")],
+];
+/// The worlds round the sun of a preset, and which of them is home.
+pub fn family(preset: u8) -> (&'static [Sister], usize) {
+    match preset {
+        0 => (FAMILIES[0], 1),
+        1 => (&SOLAR, 2),
+        2 => (&SOLAR, 3),
+        3 => (&SOLAR, 1),
+        p => (FAMILIES[(p as usize - 3).min(3)], 1),
+    }
+}
+/// When a world is taken apart for the ring round the sun: rubble first, giants last. The inner worlds are left alone.
+pub fn taken(sort: &str) -> Option<(f32, f32)> {
+    match sort {
+        "belt" => Some((0.02, 0.25)),
+        "ice" => Some((0.2, 0.45)),
+        "ringed" => Some((0.4, 0.7)),
+        "giant" => Some((0.6, 0.97)),
+        _ => None,
+    }
+}
+
 pub struct Preset {
     pub key: &'static str,
     pub name: &'static str,
@@ -25,7 +72,7 @@ pub const PRESETS: [Preset; 7] = [
         goal: "Raise a people who can leave" },
     Preset { key: "earth", name: "Earth", tag: "Real terrain", real: true,
         blurb: "Today's continents, twelve thousand years ago. The first fields are being planted.",
-        goal: "Reach the Starward age and launch the arks" },
+        goal: "Reach the Starward age, then launch arks or build a ring" },
     Preset { key: "mars", name: "Mars", tag: "Real terrain", real: true,
         blurb: "Thin air, buried ice, a dead core. Phobos is slowly falling.",
         goal: "Open water, mean above 5 °C, plants on a tenth of the land" },
@@ -443,7 +490,10 @@ impl World {
         let s = &self.stats;
         let ocean = 1.0 - s.land;
         let done = match self.preset {
-            0 | 1 => if self.departed { 1.0 } else { (self.lead_tech() / 8.0 * 0.9 + self.ark * 0.1).min(0.99) },
+            0 | 1 => {
+                let built = self.hoops.iter().fold(self.ark, |a, h| a.max(h.whole()));
+                if self.departed || self.hoops.iter().any(|h| h.whole() >= 1.0) { 1.0 } else { (self.lead_tech() / 8.0 * 0.9 + built * 0.1).min(0.99) }
+            }
             2 => ((ocean / 0.05).min(1.0) + ((s.temp + 60.0) / 65.0).clamp(0.0, 1.0) + (s.flora_land / 0.1).min(1.0)) / 3.0,
             3 => (((460.0 - s.temp) / 420.0).clamp(0.0, 1.0) + (if self.steam < 0.5 { ocean / 0.1 } else { 0.0 }).min(1.0)) / 2.0,
             4 => (s.flora_land / 0.333).min(1.0),

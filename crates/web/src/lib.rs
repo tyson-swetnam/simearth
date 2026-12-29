@@ -4,6 +4,7 @@ mod climate_gpu;
 mod flow;
 mod json;
 mod layers;
+mod orbit;
 pub mod proj;
 pub mod sim;
 mod towns;

@@ -82,7 +82,7 @@ export function reports(cat, s, biomes, go) {
     sect('Moons and tides', s.moons.length ? table(['Moon', 'Distance', 'Month', 'Tide'], s.moons.map((m) => [m.name, `${short(m.dist)} radii`, m.period > 48 ? `${short(m.period / 24)} days` : `${short(m.period)} h`, `×${short(m.tide)}`])) : h('p.dim', 'No moon. Tides from the star alone are weak.'),
       s.tidalHeat > 0.03 && h('p.dim', `Tidal kneading warms the interior by ×${short(s.tidalHeat)}.`)),
     great?.some((b) => b.value > 0) && sect('Climate zones', h('p.dim', 'Shares of the land. The Climate zones map layer shows all thirty classes.'), bars(great, (v) => pct(v, v < 0.1 ? 1 : 0))),
-    biomes && sect('Biomes', bars(biomes.biomes.filter((b) => b.share > 0.002).sort((a, b) => b.share - a.share).map((b) => ({ name: b.name, value: b.share, color: b.color })), (v) => pct(v, v < 0.1 ? 1 : 0))),
+    biomes && sect('Biomes and fields', bars(biomes.biomes.filter((b) => b.share > 0.002).sort((a, b) => b.share - a.share).map((b) => ({ name: b.name, value: b.share, color: b.color })), (v) => pct(v, v < 0.1 ? 1 : 0))),
     sect('Microbes and fungi', s.guilds ? h('ul.guilds', cat.guilds.map(([n, d], i) => (s.guilds >> i) & 1 ? h('li', art(`life.guild.${i}`), h('span', h('b', n), ' ', d)) : null)) : h('p.dim', 'Nothing lives here yet.')),
     sect('Plants', facts([['Most advanced', cat.floraStages[s.floraStage]], ['Cover on land', pct(s.flora)], ['Land production', `${short(s.nppLand)} Pg C/yr`], ['Sea production', `${short(s.nppSea)} Pg C/yr`]])),
     s.mirror > 0 && sect('Mirror life', facts([['Share of all microbes and plants', pct(s.mirror, 1)], ['Share of land plants', pct(s.mirrorLand, 1)]]), h('p.dim', 'Built the other way round, molecule by molecule. Nothing of one hand can live on the other.')),
@@ -94,7 +94,7 @@ export function reports(cat, s, biomes, go) {
       s.coal > 1e-4 && ['Coal', `${fuel(s.coal)}, ${ago(s.year - s.coalYear)} old`],
       s.oil > 1e-4 && ['Oil and gas', `${fuel(s.oil)}, ${ago(s.year - s.oilYear)} old`],
     ]), h('p.dim', 'Swamp forests make coal; plankton in stagnant shallow seas make oil.')),
-    s.polities.length > 0 && sect('Peoples', facts([['Population', people(s.people)], ['Leading age', cat.ages[Math.min(8, Math.floor(s.tech))]], s.worked > 0.001 && ['Land they work', pct(s.worked, 1)], s.ark > 0 && ['Arks built', pct(s.ark)]]),
+    s.polities.length > 0 && sect('Peoples', facts([['Population', people(s.people)], ['Leading age', cat.ages[Math.min(8, Math.floor(s.tech))]], s.worked > 0.001 && ['Land they work', pct(s.worked, 1)], s.ark > 0 && ['Arks built', pct(s.ark)], s.qubits > 0 && ['Quantum computing', pct(s.qubits)], s.hoops[0][0] > 0 && ['Ring round the planet', hoop(s.hoops[0], ['closing', 'given ground', 'given cities'])], s.hoops[1][0] > 0 && ['Rings round the moons', hoop(s.hoops[1], ['closing'])], s.hoops[2][0] > 0 && ['Ring round the sun', hoop(s.hoops[2], ['closing'])], s.tech >= 3 && ['Civilization type', s.standing >= 2 ? 'II, stellar' : s.standing.toFixed(2)]]),
       h('ul.polities', [...s.polities].sort((a, b) => b.pop - a.pop).map((p) => h('li', h('button', { onclick: () => go(p.lon, p.lat) },
         portrait(p.clade, 6, p.tech), h('i', { style: { background: cat.nations[p.id % 12] } }), h('b', p.name), h('span', cat.ages[Math.min(8, Math.floor(p.tech))]), h('small', people(p.pop)),
         h('small.kin', [cat.clades[p.clade].name, p.trade > 0.05 && 'trading', p.pact > 0 && 'sworn to peace'].filter(Boolean).join(', ')),
@@ -102,6 +102,12 @@ export function reports(cat, s, biomes, go) {
     s.demand > 0 && sect('Power', h('p.dim', `Peoples need ${short(s.demand)} units and get ${pct(s.met)} of it.`), bars(SUPPLY.map((name, i) => ({ name, value: s.supply[i] })))));
 }
 
+/** How a ring is getting on, in words. */
+function hoop([done, , , ruin], stages) {
+  if (ruin >= 1) return 'rubble';
+  if (ruin > 0) return `failing, ${pct(ruin)} lost`;
+  return done >= stages.length ? 'finished' : `being ${stages[Math.floor(done)].replace('closing', 'closed')}, ${pct(done % 1)}`;
+}
 const ppm = (v) => (v >= 1e4 ? `${short(v / 1e4)}%` : short(v));
 const CHARTS = {
   Climate: [
