@@ -1,5 +1,6 @@
 //! Peoples, energy, effort, war, plague and the way out.
 
+use crate::hoops;
 use crate::life::{self, CLADES, NCLADES, Realm, SAPIENT, Way};
 use crate::params::P;
 use crate::world::{Kind, World};
@@ -94,7 +95,7 @@ pub fn capacity_for(w: &World, id: u8, c: usize, tech: f32) -> f32 {
     let size = w.grid.area[j] * 32768.0;
     let site = w.site.get(c).copied().unwrap_or(1.0);
     // With a ring overhead there is room above and power below.
-    let above = 1.0 + 0.25 * (w.hoops[0].done >= 1.0) as u8 as f32 + 0.1 * (w.hoops[1].done >= 1.0) as u8 as f32;
+    let above = 1.0 + 0.1 * w.hoops[0].whole().floor() + 0.1 * w.hoops[1].whole().floor() + 0.4 * w.hoops[2].whole().floor();
     comfort * land * yield_ * farm * size * site * above * (1.0 - 0.5 * w.haze[c].min(1.0))
 }
 
@@ -285,6 +286,7 @@ fn dawn(w: &mut World) {
 
 pub fn step(w: &mut World) {
     let n = w.grid.n();
+    hoops::tend(w);
     if w.civ_clade == 0 {
         for c in 0..n {
             crate::fuel::rest(w, c, w.dt * 1e6);
@@ -517,6 +519,7 @@ fn collapse(w: &mut World) {
     w.polity.fill(0);
     w.civ.fill(0.0);
     w.econ = Economy::default();
+    (w.kindled, w.build) = (0, 0);
     // The survivors' descendants start again from cleverness, not from fire.
     for c in 0..w.grid.n() {
         if w.grade[c] == SAPIENT {
@@ -648,7 +651,7 @@ fn economy(w: &mut World) {
     let own_light = if matches!(CLADES[w.civ_clade as usize].way, Way::Green | Way::Machine) { 0.6 } else { 0.0 };
     let eff = [
         0.9 * fuel[0] * (1.0 - 0.75 * ramp(4.5, 7.0)),
-        own_light + 0.10 + 0.15 * ramp(3.5, 5.0) + 0.95 * ramp(6.2, 7.6) + 0.5 * (w.hoops[0].done >= 1.0) as u8 as f32,
+        own_light + 0.10 + 0.15 * ramp(3.5, 5.0) + 0.95 * ramp(6.2, 7.6) + 0.5 * w.hoops[0].whole() / 3.0 + 3.0 * w.hoops[2].whole(),
         0.15 * ramp(2.0, 4.0) + 0.65 * ramp(5.0, 6.5) + if sea { 0.5 } else { 0.0 },
         1.7 * dug.iter().sum::<f32>().min(1.0),
         1.7 * ramp(6.0, 6.8),
@@ -749,9 +752,9 @@ fn progress(w: &mut World) {
     }
 }
 /// Steps that change what a people looks like from above: the first town, wheels, roads, cities, and the way off the planet.
-const STRIDES: [(f32, &str); 13] = [
+const STRIDES: [(f32, &str); 14] = [
     (2.3, "civ.town"), (2.65, "civ.wheel"), (2.9, "civ.trade"), (3.15, "civ.roads"), (3.85, "civ.city"), (5.25, "civ.rails"),
-    (5.4, "civ.harvesters"), (5.75, "civ.airships"), (6.2, "civ.liftoff"), (6.45, "civ.containers"), (6.75, "civ.megalopolis"), (7.15, "civ.fast-rail"), (7.6, "civ.moonbase"),
+    (5.4, "civ.harvesters"), (5.75, "civ.airships"), (6.2, "civ.liftoff"), (6.45, "civ.containers"), (6.75, "civ.megalopolis"), (7.15, "civ.fast-rail"), (QUANTUM, "civ.quantum"), (7.6, "civ.moonbase"),
 ];
 fn stride(w: &mut World, k: usize, voice: Voice, cue: &'static str) {
     let what = match (cue, voice) {
@@ -779,6 +782,9 @@ fn stride(w: &mut World, k: usize, voice: Voice, cue: &'static str) {
         ("civ.containers", _) => "have put everything they make into boxes of one size, and built ships to carry ten thousand at a time.",
         ("civ.fast-rail", Voice::Sea) => "have emptied tubes of water and are sending trains through them faster than sound carries in air.",
         ("civ.fast-rail", _) => "have trains that ride on nothing, and cross a country between two meals.",
+        ("civ.quantum", Voice::Sea) => "have built a computer that is every answer at once until it is asked. It is kept in the coldest water there is.",
+        ("civ.quantum", Voice::Green) => "have grown a leaf that catches light in every way at once. It turns out that it can count.",
+        ("civ.quantum", _) => "have built a computer that is every answer at once until it is asked. It is colder than anything in the sky.",
         ("civ.city", _) => "have a city so large that nobody in it knows everybody.",
         ("civ.liftoff", _) => "have thrown a machine clear of the sky. It is falling round the world and will not come down.",
         _ => {
@@ -788,7 +794,7 @@ fn stride(w: &mut World, k: usize, voice: Voice, cue: &'static str) {
     };
     let msg = format!("The {} {what}", w.polities[k].name);
     let home = w.polities[k].home as usize;
-    let level = if matches!(cue, "civ.wheel" | "civ.liftoff" | "civ.moonbase") { 3 } else { 2 };
+    let level = if matches!(cue, "civ.wheel" | "civ.liftoff" | "civ.quantum" | "civ.moonbase") { 3 } else { 2 };
     w.event(Kind::Civ, level, Some(home), cue, msg);
 }
 
@@ -879,13 +885,15 @@ fn politics(w: &mut World) {
     let years = w.dt * 1e6;
     let pace = (years / 20.0).clamp(0.04, 1.0);
     let hunger = 1.0 - w.econ.met;
+    // A ring takes the best of everything, and not everybody is going to live on it.
+    let strain = if hoops::rising(w) { 0.14 } else { 0.0 };
     for k in 0..w.polities.len() {
         if !w.polities[k].alive {
             continue;
         }
         let war = (w.polities[k].war != 0) as u32 as f32;
         let sprawl = (w.polities[k].cells as f32 / (w.grid.n() as f32 * 0.12)).min(1.0);
-        let want = (0.12 + 0.7 * hunger + 0.25 * war + 0.35 * sprawl - 0.28 * arts).clamp(0.0, 1.0)
+        let want = (0.12 + 0.7 * hunger + 0.25 * war + 0.35 * sprawl + strain - 0.28 * arts).clamp(0.0, 1.0)
             * if CLADES[w.polities[k].clade as usize].hive { 0.6 } else { 1.0 };
         let u = &mut w.polities[k].unrest;
         *u += (want - *u) * 0.06;
@@ -922,6 +930,8 @@ fn politics(w: &mut World) {
                 && w.rng.chance(0.03 * pace * w.p.share(P::EnNuclear, P::EnBiomass, P::EnNuclear) * 5.0 * (1.6 - ethics).max(0.02))
             {
                 nuclear_war(w, k, f);
+            } else if w.hoops[0].done > 0.3 && w.polities[k].tech >= 7.0 && w.rng.chance(pace * 0.012 * (1.7 - ethics) * (1.0 + want) * if purge { 3.0 } else { 1.0 }) {
+                hoops::fall(w, k, f);
             }
         } else if w.rng.chance(0.08 * pace * (0.12 + 1.6 * unrest + hunger + 6.0 * w.polities[k].want.powi(2)) * (1.7 - 0.7 * ethics).max(0.05)) {
             // Pick a quarrel with somebody they have met.
@@ -1107,6 +1117,9 @@ fn nuclear_war(w: &mut World, a: usize, b: usize) {
     }
     let msg = format!("The {} and the {} have used their worst weapons. Soot is shutting out the sun.", w.polities[a].name, w.polities[b].name);
     w.event(Kind::Civ, 3, None, "civ.nuclear", msg);
+    if w.hoops[0].done > 0.3 && w.rng.chance(0.4) {
+        hoops::fall(w, a, b);
+    }
 }
 
 fn plague(w: &mut World) {
@@ -1130,57 +1143,50 @@ fn plague(w: &mut World) {
 }
 
 /// What a people at the last age may put its hands to.
-pub const BUILDS: [&str; 4] = ["Whatever they choose", "Arks, and leave", "A ring round the planet", "A ring round each moon"];
+pub const BUILDS: [&str; 5] = ["Whatever they choose", "Arks, and leave", "A ring round the planet", "A ring round each moon", "A ring round the sun"];
 pub const ARKS: u8 = 1;
 pub const RING: u8 = 2;
 pub const MOON_RING: u8 = 3;
-/// Peaceful, well-fed peoples like to stay. Crowded and quarrelsome ones want to be gone.
+pub const SUN_RING: u8 = 4;
+/// The level of technology that brings quantum computing.
+pub const QUANTUM: f32 = 7.3;
+/// Nearly everybody leaves. To stay and build a ring takes a people with the reach for it, at peace and well fed.
 fn decide(w: &mut World, lead: usize) -> u8 {
-    let stay = w.p.effort(P::EfEthics) * (1.0 - w.polities[lead].want) * (1.0 - 0.6 * w.polities[lead].unrest);
-    let moon = w.moons.iter().any(|m| m.mass > 0.05);
-    let odds = [1.0, 0.75 * stay, if moon { 0.5 * stay } else { 0.0 }];
-    let mut x = w.rng.f() * odds.iter().sum::<f32>();
-    for (i, o) in odds.iter().enumerate() {
-        x -= o;
-        if x < 0.0 {
-            return i as u8 + 1;
-        }
+    let (want, unrest) = (w.polities[lead].want, w.polities[lead].unrest);
+    let calm = (0.3 + 0.7 * w.p.effort(P::EfEthics)).min(1.0) * (1.0 - 0.7 * want) * (1.0 - 0.5 * unrest);
+    if !w.rng.chance(hoops::ODDS[hoops::reach(w, lead).min(5)] * calm) {
+        return ARKS;
     }
-    ARKS
-}
-/// A ring takes about as long as the arks do. Those who finish one stay, and live better for it.
-fn ring(w: &mut World, lead: usize, k: usize) {
-    if w.hoops[k].done >= 1.0 {
-        return;
-    }
-    let (clade, home, name) = (w.polities[lead].clade, w.polities[lead].home as usize, w.polities[lead].name.clone());
-    let done = (w.hoops[k].done + 0.0035 * w.econ.met).min(1.0);
-    w.hoops[k] = crate::world::Hoop { done, clade, nation: lead as u8 };
-    if done < 1.0 {
-        return;
-    }
-    let (cue, msg) = if k == 0 {
-        ("civ.ring", format!("The {name} have closed the ring. It stands round the whole planet, and there are streets on the inside of it."))
-    } else {
-        let far = w.moons.iter().max_by(|a, b| a.mass.total_cmp(&b.mass)).map_or("the moon".into(), |m| m.name.clone());
-        ("civ.moon-ring", format!("The {name} have closed a ring round {far}. From the ground it is a bright line with a moon in the middle."))
-    };
-    w.event(Kind::Civ, 3, Some(home), cue, msg);
-    w.flux += 2000.0;
+    if w.moons.iter().any(|m| m.mass > 0.05) && w.rng.chance(0.35) { MOON_RING } else { RING }
 }
 
 fn launch(w: &mut World) {
     let lead = (0..w.polities.len()).filter(|&i| w.polities[i].alive && w.polities[i].tech >= 8.0).max_by(|&a, &b| w.polities[a].pop.total_cmp(&w.polities[b].pop));
     let Some(lead) = lead else { return };
-    // Machines left behind have only one place to go, and that is after their makers.
-    let wish = if w.departed { ARKS } else if w.wish == MOON_RING && w.moons.is_empty() { RING } else { w.wish };
+    // They will not be told to build what they cannot imagine.
+    let reach = hoops::reach(w, lead);
+    let asked = if w.wish == MOON_RING && w.moons.is_empty() { RING } else { w.wish };
+    let wish = if reach >= hoops::ASKS[asked as usize] { asked } else { 0 };
     if wish != 0 {
         w.build = wish;
     } else if w.build == 0 {
-        w.build = if w.ark > 0.0 { ARKS } else { decide(w, lead) };
+        w.build = if w.ark >= 0.5 { ARKS } else { decide(w, lead) };
     }
     if w.build != ARKS {
-        return ring(w, lead, (w.build == MOON_RING) as usize);
+        // One ring leads to the next. The sun's is for those who have finished the planet's and can fly anything.
+        if wish == 0 && w.build == MOON_RING && w.hoops[1].whole() >= 1.0 {
+            w.build = RING;
+        }
+        let ready = w.hoops[0].whole() >= hoops::FULL[0] && w.qubits >= 1.0;
+        if wish == 0 && ready && w.build != SUN_RING && w.rng.chance(hoops::SUN_ODDS[reach.min(5)]) {
+            w.build = SUN_RING;
+        }
+        let k = match w.build {
+            MOON_RING => 1,
+            SUN_RING if ready => 2,
+            _ => 0,
+        };
+        return hoops::build(w, lead, k);
     }
     let before = w.ark;
     w.ark = (w.ark + 0.004 * w.econ.met).min(1.0);
@@ -1201,7 +1207,6 @@ fn launch(w: &mut World) {
         w.flux += 2000.0;
     } else if w.ark >= 1.0 {
         w.ark = 0.0;
-        w.build = 0;
         w.departed = true;
         w.event(Kind::Civ, 3, None, "civ.departure", "The arks have lifted. They leave the planet as a garden, and take its memory with them.".into());
         // The caretaker machines are left running, and nobody told them to stop.

@@ -53,6 +53,19 @@ const LOOKS = {
   23: { roof: 'whorl', tints: ['#a86fc9', '#d98fc0', '#6f6fc0', '#c9b0e0'], ground: '#46386a', street: '#c8a8e6', lamp: '#d08fff', plans: ['coil', 'crescent', 'arms', 'clump'], ark: 'whorl' },
   24: { roof: 'horn', tints: ['#9a5f80', '#c98f9a', '#7a4f8a', '#d9b89a'], ground: '#8a7396', street: '#e0c8dc', lamp: '#e08fff', plans: ['coil', 'star', 'rings', 'crescent'], ark: 'horns' },
 };
+/**
+ * How each kind builds a ring (rings.js): the way its stations come together, what they are tied with, how the
+ * outside is finished, and whether the inside is mostly water.
+ */
+const RINGS = {
+  1: ['settle', 'coral', 'ribs', 1], 2: ['drift', 'thread', 'scallop', 1], 3: ['march', 'plate', 'plates', 0], 4: ['shoal', 'spine', 'scales', 1],
+  5: ['reach', 'arm', 'spots', 1], 6: ['swarm', 'chain', 'grain', 0], 7: ['leap', 'stalk', 'pads', 1], 8: ['grow', 'root', 'gills', 0],
+  9: ['march', 'plate', 'steps', 0], 10: ['flock', 'spine', 'feathers', 0], 11: ['pairs', 'rail', 'planks', 0], 12: ['web', 'thread', 'hex', 0],
+  13: ['march', 'rail', 'panels', 0], 14: ['shoal', 'arm', 'waves', 1], 15: ['settle', 'plate', 'scutes', 1], 16: ['freeze', 'ice', 'facets', 0],
+  17: ['leap', 'stalk', 'hoops', 1], 18: ['grow', 'root', 'planks', 0], 19: ['settle', 'coral', 'scales', 1], 20: ['grow', 'root', 'leaves', 0],
+  21: ['drift', 'thread', 'leaves', 1], 22: ['pairs', 'tube', 'tubes', 0], 23: ['coil', 'arm', 'spiral', 1], 24: ['uncoil', 'spine', 'spiral', 0],
+};
+export const ringStyle = (clade) => { const [gather, tie, hull, wet] = RINGS[clade] ?? RINGS[11]; return { gather, tie, hull, wet: !!wet }; };
 const PLAIN = LOOKS[11];
 export const look = (clade) => LOOKS[clade] ?? PLAIN;
 export const KINDS = Object.keys(LOOKS).map(Number);

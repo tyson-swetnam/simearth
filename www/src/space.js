@@ -2,8 +2,9 @@
 // being built and leaving. What each people builds with is in hulls.js and cities.js.
 
 import { townSprite } from './cities.js';
-import { TAU, colours, disc } from './culture.js';
+import { TAU, colours, disc, ringStyle } from './culture.js';
 import { ARK, arkPicture, rocketPicture, stationPicture } from './hulls.js';
+import { HIGH, Ring, muster } from './rings.js';
 
 const LEAVE = 18000; // milliseconds from the first ark's burn to the last one's
 const ARKS = 6;
@@ -22,9 +23,13 @@ function put(g, c, x, y, w, a = 0) {
   const h = (w * c.height) / c.width;
   g.save(); g.translate(x, y); g.rotate(a); g.drawImage(c, -w / 2, -h / 2, w, h); g.restore();
 }
-const HOOP = { n: 264, high: 0.4, wide: 0.11, yards: 6 };
+
+/** How long a ring takes to come down, in milliseconds. */
+export const FALL = 17000;
 
 export class Sky {
+  #ring = new Ring();
+  #falling = null;
   #launches = [];
   #next = 0;
   #crew = null; // who is building, remembered after they have gone
@@ -33,9 +38,11 @@ export class Sky {
   #last = 0;
   #spots = [];
 
-  clear() { this.#launches = []; this.#crew = null; this.#leaving = 0; this.#spots = []; }
+  clear() { this.#launches = []; this.#crew = null; this.#leaving = 0; this.#spots = []; this.#ring.clear(); }
   /** The arks burn their engines now. */
   leave(now) { if (this.#crew) this.#leaving = now; }
+  /** The ring comes down: `ring` is what it was. */
+  fall(now, ring) { if (ring?.done > 0.05) this.#falling = { at: now, ...ring }; }
   leaving(now) { return this.#leaving > 0 && now - this.#leaving < LEAVE + 4000; }
 
   draw(g, view, now, { u, stats, playing, nations }) {
@@ -49,87 +56,87 @@ export class Sky {
       this.#crew = { tech: list[0].tech, ark: stats.ark, from: list.filter((p) => p.tech >= 6.2) };
     } else if (!left) this.#crew = null;
     const crew = this.#crew?.tech >= 6.2 ? this.#crew : null;
-    const [ring, moonRing] = (stats.hoops ?? []).map(([done, clade, nation]) => ({ done, clade, nation, flag: nations[nation % 12], lived: !!stats.polities.length && !left }));
+    const [ring, moonRing] = (stats.hoops ?? []).map(([done, clade, nation, ruin]) => ({ done, clade, nation, ruin, flag: nations[nation % 12], lived: !!stats.polities.length && !left }));
+    if (this.#falling && now - this.#falling.at > FALL) this.#falling = null;
+    if (this.#falling) { this.#clock += playing ? 0 : dt; this.#fallen(g, view, now, u); }
     if (!crew && !(ring?.done > 0) && !(moonRing?.done > 0)) return;
     const near = Math.min(2.2, Math.sqrt(Math.max(0.6, view.zoom())));
     g.save();
     g.lineCap = 'round';
     const moons = [...view.moons()];
     const moon = moons.length ? moons.slice(0, 4) : null;
-    const hoop = ring?.done > 0 ? view.hoop(HOOP.n + 1, this.#clock * 0.006, TAU / HOOP.n, 0, 0, HOOP.high, HOOP.wide) : null;
-    if (hoop) this.#hoop(g, view, now, u, hoop, ring, false);
+    const hoop = this.#falling && now - this.#falling.at < FALL * 0.75 ? null : this.#ring.prepare(g, view, now, dt, this.#clock, u, ring);
+    hoop?.(false);
     for (let i = 0; i < moons.length; i += 4) this.#moon(g, now, u, moons.slice(i, i + 4), i / 4, crew, moonRing);
     if (crew) {
-      this.#satellites(g, view, u * near, crew);
+      // Once a ring is begun every station is wanted for it.
+      this.#satellites(g, view, u * near, crew, !(ring?.done > 0 && ring.ruin === 0 || moonRing?.done > 0 && moonRing.ruin === 0));
       if (!left) this.#rockets(g, view, now, u * near, crew, moon, playing);
     }
-    if (hoop) this.#hoop(g, view, now, u, hoop, ring, true);
+    hoop?.(true);
     if (crew?.ark > 0.004) this.#arks(g, view, now, u, near, crew, moon, left);
     g.restore();
   }
 
-  /**
-   * The ring round the planet. On the far side its inner face shows, with fields, lakes and towns on it; on the
-   * near side the outer hull. It is built out from six yards until the pieces meet.
-   */
-  #hoop(g, view, now, u, p, ring, front) {
-    const c = colours(ring.clade, ring.nation, 5);
-    const part = HOOP.n / HOOP.yards;
-    const built = (i) => ring.done >= 1 || (i % part) / part < ring.done;
-    const at = (i) => p.subarray(i * 5, i * 5 + 5);
-    const here = (i) => { const [a, b] = [at(i), at(i + 1)]; return Number.isFinite(a[0] + a[2] + b[0] + b[2]) && (a[4] > 0.5) === front && Math.hypot(b[0] - a[0], b[1] - a[1]) < g.canvas.width / 4; };
-    const quad = (i, lo, hi) => {
-      const [a, b] = [at(i), at(i + 1)];
-      const f = (q, t) => [q[0] + (q[2] - q[0]) * t, q[1] + (q[3] - q[1]) * t];
-      g.moveTo(...f(a, lo)); g.lineTo(...f(b, lo)); g.lineTo(...f(b, hi)); g.lineTo(...f(a, hi)); g.closePath();
-    };
-    const band = (color, lo, hi, which = () => true) => { g.fillStyle = color; g.beginPath(); for (let i = 0; i < HOOP.n; i++) if (here(i) && built(i) && which(i)) quad(i, lo, hi); g.fill(); };
-    // Cables to the ground, from the yards on the equator.
-    if (front || view.projection() !== 0) {
-      const lifts = [];
-      for (let k = 0; k < HOOP.yards; k++) for (const h of [0, HOOP.high]) lifts.push((k * 360) / HOOP.yards + (this.#clock * 0.006) / RAD, 0, h);
-      const q = view.aloft(new Float32Array(lifts));
-      g.lineWidth = u * 1.1;
-      for (let k = 0; k < HOOP.yards; k++) {
-        const [x0, y0, x1, y1] = q.subarray(k * 4, k * 4 + 4);
-        if (!Number.isFinite(x0 + x1)) continue;
-        g.strokeStyle = '#eef6fa'; g.globalAlpha = 0.8; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.globalAlpha = 1;
-        if (!ring.lived) continue;
-        for (let s = 0; s < 3; s++) { const f = (this.#clock * 0.05 + s / 3 + k * 0.17) % 1; g.fillStyle = ring.flag; disc(g, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, u * 1.6); g.fill(); }
+  /** The ring breaks, sinks, burns, and strikes all along the equator. */
+  #fallen(g, view, now, u) {
+    const f = this.#falling;
+    const t = (now - f.at) / FALL;
+    const n = 54;
+    const c = colours(f.clade, f.nation, 5);
+    const at = [];
+    const own = [];
+    for (let i = 0; i < n; i++) {
+      // Each piece in its own time, and the lightest ones last.
+      const start = 0.05 + ((i * 29) % n) / n * 0.5;
+      const k = Math.max(0, Math.min(1, (t - start) / 0.26));
+      const lon = (i * 360) / n + (k * 34) + this.#clock * 0.35;
+      const lat = Math.sin(i * 2.4) * 8 * k;
+      own.push(k);
+      for (const back of [0, 0.05, 0.12]) { const q = Math.max(0, k - back); at.push((i * 360) / n + q * 34 + this.#clock * 0.35, Math.sin(i * 2.4) * 8 * q, HIGH * (1 - q * q)); }
+      at.push(lon, lat, 0);
+    }
+    const p = view.aloft(new Float32Array(at));
+    const size = (0.075 / view.scale());
+    g.save(); g.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const [x, y, x1, y1, x2, y2, gx, gy] = p.subarray(i * 8, i * 8 + 8);
+      const k = own[i];
+      if (k < 1) {
+        if (!Number.isFinite(x)) continue;
+        if (k > 0.35 && Number.isFinite(x2)) {
+          const heat = Math.min(1, (k - 0.35) * 2.5);
+          for (const [w, col, a] of [[1.3, '#ff6a2a', 0.45], [0.8, '#ffb24a', 0.8], [0.35, '#fff6d8', 1]]) { g.globalAlpha = a * heat; g.strokeStyle = col; g.lineWidth = size * w; g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.lineTo(x1 + (x2 - x1) * heat, y1 + (y2 - y1) * heat); g.stroke(); }
+          g.globalAlpha = 1;
+        }
+        g.save(); g.translate(x, y); g.rotate(i + k * 5); g.fillStyle = k > 0.5 ? '#fff0c0' : c.roofs[i % 2].mid; g.fillRect(-size * 0.8, -size * 0.35, size * 1.6, size * 0.7); g.fillStyle = k > 0.5 ? '#ffb24a' : '#2b3542'; g.fillRect(-size * 0.8, size * 0.1, size * 1.6, size * 0.25); g.restore();
+      } else if (Number.isFinite(gx)) {
+        // Where it struck: a flash, a ring of shock, and a fire that goes on.
+        const since = (t - 0.05 - ((i * 29) % n) / n * 0.5 - 0.26) * 9;
+        const fade = Math.max(0, 1 - since / 3.2);
+        const glow = g.createRadialGradient(gx, gy, 0, gx, gy, size * (2 + 3 * Math.min(1, since)));
+        glow.addColorStop(0, `rgba(255,250,225,${fade})`); glow.addColorStop(0.35, `rgba(255,150,60,${0.8 * fade})`); glow.addColorStop(1, 'rgba(160,40,20,0)');
+        g.fillStyle = glow; disc(g, gx, gy, size * (2 + 3 * Math.min(1, since))); g.fill();
+        if (since < 1.6) { g.globalAlpha = 1 - since / 1.6; g.strokeStyle = '#ffe9c4'; g.lineWidth = u * 2; disc(g, gx, gy, size * 5 * since); g.stroke(); g.globalAlpha = 1; }
       }
     }
-    if (ring.done < 1) {
-      // Where there is no floor yet there are only the two rails it will stand on.
-      g.strokeStyle = '#c9d3da'; g.globalAlpha = 0.45; g.lineWidth = u * 0.7; g.setLineDash([u * 3, u * 3]); g.beginPath();
-      for (const e of [0, 2]) { let pen = false; for (let i = 0; i < HOOP.n; i++) { if (!here(i) || built(i)) { pen = false; continue; } const q = at(i); if (pen) g.lineTo(q[e], q[e + 1]); else g.moveTo(q[e], q[e + 1]); pen = true; } }
-      g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
-    }
-    if (front) {
-      band('#2b3542', -0.1, 1.1); band('#8c9aa6', -0.04, 1.04, (i) => i % 4 !== 3); band('#c9d3da', 0.06, 0.4, (i) => i % 4 !== 3);
-      band(c.roofs[0].mid, 0.42, 0.6); band(ring.flag, 0.66, 0.76); if (ring.lived) { band(c.lamp, 0.84, 0.92, (i) => i % 2 === 0); band('#ffffff', 0.2, 0.28, (i) => i % 3 === 0); }
-    } else {
-      const kind = (i) => (((i * 37) % 64) + ((i >> 2) * 29) % 64) % 11;
-      band('#33404d', -0.14, 1.14); band('#3f7a45', 0, 1); band('#79a94f', 0.1, 0.55, (i) => kind(i) < 4); band('#d0b45c', 0.5, 0.95, (i) => kind(i) > 7); band('#3f8fb4', 0.2, 0.75, (i) => (i >> 3) % 5 === 2); band('#2c5f39', 0.62, 1, (i) => kind(i) === 5 || kind(i) === 2);
-      band('#e9f8ff', -0.12, -0.02); band('#e9f8ff', 1.02, 1.12);
-      for (let i = 4; i < HOOP.n; i += 11) {
-        if (!here(i) || !built(i) || (i >> 3) % 5 === 2) continue;
-        const [a, b] = [at(i), at(i + 1)];
-        const [ex, ey] = [b[0] - a[0], b[1] - a[1]];
-        const [wx, wy] = [a[2] - a[0], a[3] - a[1]];
-        const long = Math.hypot(ex, ey) * 5;
-        const s = townSprite({ clade: ring.clade, nation: ring.nation, twist: i % 3, size: 3 }, 4, ring.lived ? 0 : 1, 34 * Math.ceil(u), u, ring.flag);
-        const k = 1.5;
-        g.save(); g.transform((ex * 5 * k) / s.width, (ey * 5 * k) / s.width, (wx * k) / s.height, (wy * k) / s.height, (a[0] + a[2]) / 2, (a[1] + a[3]) / 2);
-        if (long > u * 3) g.drawImage(s, -s.width / 2, -s.height / 2);
-        g.restore();
-      }
-      if (ring.lived) band(c.lamp, 0.44, 0.5, (i) => i % 3 === 0);
-    }
-    if (ring.done < 1) for (let k = 0; k < HOOP.yards; k++) {
-      // Sparks where the floor is growing.
-      const i = Math.min(HOOP.n - 1, Math.floor((k + ring.done) * part));
-      if (here(i)) for (let q = 0; q < 2; q++) if ((Math.floor(now / 110) * 7 + q * 5 + k * 3) % 4 < 2) star(g, at(i)[q * 2] + Math.sin(now / 60 + q) * u * 2, at(i)[q * 2 + 1], u * 5, 1);
-    }
+    g.restore();
+  }
+
+  /** Stations coming together round a moon and being tied in a ring. */
+  #gather(g, now, u, r, wide, flat, ring, c, front) {
+    const n = 16;
+    const m = muster(ringStyle(ring.clade).gather, n, ring.done);
+    const at = m.map((s, i) => { const a = (i * TAU) / n + this.#clock * 0.02 + (1 - s.here) * (i % 2 ? 2 : -2); const far = 1 + (1 - s.here) * 0.7; return [Math.cos(a) * wide * far, Math.sin(a) * flat * far - (1 - s.here) * r * (i % 2 ? 0.8 : -0.8), Math.sin(a) >= 0]; });
+    const w = Math.max(7 * u, r * 0.5);
+    m.forEach((s, i) => {
+      const [x, y, near] = at[i];
+      if (near !== front || s.here <= 0) return;
+      const [p, q] = at[(i + 1) % n];
+      if (s.tie > 0) { g.strokeStyle = '#dfe7ec'; g.lineWidth = w * 0.12; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (p - x) * s.tie, y + (q - y) * s.tie); g.stroke(); g.strokeStyle = c.roofs[0].mid; g.lineWidth = w * 0.05; g.stroke(); }
+      put(g, stationPicture(ring.clade, ring.nation, w / 3, 1, ring.flag), x, y, w, i);
+      if (s.tie > 0 && s.tie < 1 && Math.floor(now / 100 + i) % 3) star(g, x + (p - x) * s.tie, y + (q - y) * s.tie, u * 3, 1);
+    });
   }
 
   /** A moon with people on it: towns on its face, roads between them, and perhaps a ring of its own. */
@@ -142,12 +149,15 @@ export class Sky {
       const c = colours(ring.clade, ring.nation, 5);
       g.save();
       g.translate(x, y); g.rotate(tilt);
+      if (ring.ruin > 0.6) { g.strokeStyle = '#d9e2e6'; for (const [k, a] of [[0.8, 0.35], [1, 0.6], [1.16, 0.3]]) { g.globalAlpha = a; g.lineWidth = Math.max(u, r * 0.13); g.beginPath(); g.ellipse(0, 0, wide * k, flat * k, 0, front ? 0 : Math.PI, front ? Math.PI : TAU); if (!front && k < 1) g.globalAlpha *= 0.5; g.stroke(); } g.globalAlpha = 1; g.restore(); return; }
+      if (ring.ruin > 0) { ring = { ...ring, lived: false }; g.setLineDash([r * (0.9 - ring.ruin), r * ring.ruin * 0.5]); }
+      if (ring.done < 1) { this.#gather(g, now, u, r, wide, flat, ring, c, front); g.restore(); return; }
       if (!front) { g.beginPath(); g.rect(-r * 4, -r * 4, r * 8, r * 8); g.arc(0, 0, r, 0, TAU, true); g.clip(); }
       g.lineCap = 'butt';
       const from = front ? 0 : Math.PI;
       const path = (dy) => {
         g.beginPath();
-        for (let q = 0; q < 4; q++) { const a = from + (q * Math.PI) / 4; const e = ring.done >= 1 ? 1 : ring.done; g.moveTo(Math.cos(a) * wide, Math.sin(a) * flat + dy); g.ellipse(0, dy, wide, flat, 0, a, a + (Math.PI / 4) * e + 0.01); }
+        for (let q = 0; q < 4; q++) { const a = from + (q * Math.PI) / 4; g.moveTo(Math.cos(a) * wide, Math.sin(a) * flat + dy); g.ellipse(0, dy, wide, flat, 0, a, a + Math.PI / 4 + 0.01); }
         g.stroke();
       };
       const w = Math.max(2.2 * u, r * 0.24);
@@ -155,19 +165,18 @@ export class Sky {
       line('#27313d', w * 1.2, 0);
       if (front) { line('#aebbc4', w, 0); line('#e4ebee', w * 0.3, -0.26); line(c.roofs[0].mid, w * 0.22, 0.06); line(ring.flag, w * 0.12, 0.3); } else { line('#4f8a4a', w * 0.95, 0); line('#8fbf5f', w * 0.35, -0.2); line('#4f9ac0', w * 0.2, 0.2); }
       if (ring.lived) { g.setLineDash([w * 0.12, w * 0.4]); line(c.lamp, w * 0.14, front ? -0.02 : 0.02); g.setLineDash([]); }
-      if (ring.done >= 1 && r > 9 * u) for (let q = 0; q < 6; q++) {
+      if (r > 9 * u) for (let q = 0; q < 6; q++) {
         const a = from + ((q + 0.5) * Math.PI) / 6;
         const s = townSprite({ clade: ring.clade, nation: ring.nation, twist: q % 3, size: 2 }, 4, 0, 20 * Math.ceil(u), u, ring.flag);
         g.save(); g.translate(Math.cos(a) * wide, Math.sin(a) * flat - (front ? w * 0.55 : 0)); g.scale(1, 0.7); g.drawImage(s, -w * 0.75, -w * 0.75, w * 1.5, w * 1.5); g.restore();
       }
-      if (ring.done < 1) for (let q = 0; q < 4; q++) if ((Math.floor(now / 110) * 7 + q * 5) % 4 < 2) { const a = from + ((q + ring.done) * Math.PI) / 4; star(g, Math.cos(a) * wide, Math.sin(a) * flat, u * 4, 1); }
       g.restore();
     };
     arc(false);
     // Those with the reach for it, each with a town or two in its own style. Small moons have room for fewer.
     const here = crew ? crew.from.filter((p) => p.tech >= 7.55) : [];
     if (here.length) {
-      const n = Math.min(r > 16 * u ? 7 : 3, Math.max(here.length, Math.round(1 + (crew.tech - 7.55) * 13)) + (ring?.done >= 1 ? 2 : 0));
+      const n = Math.min(r > 16 * u ? 7 : 3, Math.max(here.length, Math.round(1 + (crew.tech - 7.55) * 13)) + (ring?.done >= 1 && !(ring.ruin > 0) ? 2 : 0));
       const spots = Array.from({ length: n }, (_, i) => { const a = i * 2.4 + 0.7 + k; const d = 0.24 + 0.5 * Math.sqrt(i / Math.max(1, n - 1)) * (n > 1); return [Math.cos(a) * d, Math.sin(a) * d, a, Math.sqrt(1 - d * d)]; });
       g.save();
       g.beginPath(); g.arc(x, y, r, 0, TAU); g.clip();
@@ -187,13 +196,13 @@ export class Sky {
     arc(true);
   }
 
-  #satellites(g, view, u, crew) {
+  #satellites(g, view, u, crew, free) {
     const n = Math.min(12, 2 + Math.floor((crew.tech - 6.2) * 9));
     const at = [];
     for (let i = 0; i < n; i++) at.push(...orbit(0.35 + (i % 5) * 0.27, i * 67, this.#clock * (0.055 + (i % 3) * 0.012) + i * 1.9), 0.09 + (i % 4) * 0.045);
     // Each nation that can has a station, and later two. They grow into towns.
     const homes = crew.from.filter((p) => p.tech >= 6.85);
-    const count = Math.min(9, homes.length * (crew.tech >= 7.5 ? 2 : 1));
+    const count = !free ? 0 : Math.min(9, homes.length * (crew.tech >= 7.5 ? 2 : 1));
     for (let i = 0; i < count; i++) at.push(...orbit(0.5 + (i % 4) * 0.22, i * 101 + 40, this.#clock * 0.03 + i * 2.6), 0.15 + (i % 3) * 0.06);
     const p = view.aloft(new Float32Array(at));
     for (let i = 0; i < n; i++) {

@@ -4,10 +4,10 @@ use crate::climate_gpu::ClimateGpu;
 use crate::json::{Obj, list, num, string};
 use crate::{flow, layers, towns, wild};
 use tellurion_core::params::{DEFS, P};
-use tellurion_core::scenario::PRESETS;
+use tellurion_core::scenario::{PRESETS, family, taken};
 use tellurion_core::tools::TOOLS;
 use tellurion_core::world::{MAX_FLUX, Phase};
-use tellurion_core::{World, bio, chem, civ, climate, create, koppen, life, petal};
+use tellurion_core::{World, bio, chem, civ, climate, create, hoops, koppen, life, petal};
 use wasm_bindgen::prelude::*;
 
 /// Everything about the game that never changes, for building the interface.
@@ -41,7 +41,13 @@ pub fn catalogue() -> String {
         .raw("ages", list(civ::AGES.iter().map(|g| string(g))))
         .raw("floraStages", list(life::FLORA_STAGES.iter().map(|g| string(g))))
         .raw("phases", list(Phase::NAMES.iter().map(|g| string(g))))
-        .raw("layers", layers::legends()).raw("builds", list(civ::BUILDS.iter().map(|b| string(b)))).raw("nations", list(twelve)).num("maxFlux", MAX_FLUX).end()
+        .raw("layers", layers::legends()).raw("builds", list(civ::BUILDS.iter().map(|b| string(b)))).raw("asks", list(hoops::ASKS.iter().map(|&a| num(a as u32)))).raw("families", list((0..PRESETS.len()).map(|p| {
+            let (all, home) = family(p as u8);
+            Obj::new().num("home", home as u32).raw("worlds", list(all.iter().map(|s| {
+                let (from, to) = taken(s.sort).unwrap_or((2.0, 2.0));
+                Obj::new().str("name", s.name).str("sort", s.sort).num("au", s.au).num("size", s.size).str("color", s.color).num("from", from).num("to", to).end()
+            }))).end()
+        }))).raw("nations", list(twelve)).num("maxFlux", MAX_FLUX).end()
 }
 
 /// Where a clade comes from, in a few words.
@@ -145,7 +151,7 @@ impl Sim {
 
     pub fn set_lever(&mut self, i: usize, v: f32) { self.w.p.set(i, v) }
     /// What people at the last age should build: 0 for whatever they like, then as in `civ::BUILDS`.
-    pub fn set_wish(&mut self, i: u8) { self.w.wish = i.min(3) }
+    pub fn set_wish(&mut self, i: u8) { self.w.wish = i.min(civ::SUN_RING) }
     pub fn set_name(&mut self, name: &str) { self.w.name = name.chars().take(60).collect() }
     pub fn apply(&mut self, tool: usize, cell: usize, radius: f32, arg: u8) -> Result<(), String> {
         self.w.apply(tool, cell, radius, arg).map_err(String::from)?;
@@ -291,7 +297,7 @@ impl Sim {
                 .num("period", m.period()).num("tide", m.tide()).num("radius", m.radius()).end())))
             .num("darkShare", if w.preset == tellurion_core::petal::PRESET { tellurion_core::petal::dark_share(w) } else { 0.5 })
             .num("tech", w.lead_tech()).num("civClade", w.civ_clade).bool("civSea", w.civ_clade != 0 && life::CLADES[w.civ_clade as usize].realm == life::Realm::Sea).num("nations", nations as u32).num("ark", w.ark).num("wish", w.wish).num("build", w.build)
-                .raw("hoops", list(w.hoops.iter().map(|h| list([num(h.done), num(h.clade), num(h.nation)])))).bool("departed", w.departed)
+                .num("qubits", w.qubits).num("reach", (0..w.polities.len()).filter(|&i| w.polities[i].alive).map(|i| hoops::reach(w, i)).max().unwrap_or(0) as u32).num("standing", hoops::standing(w)).raw("hoops", list(w.hoops.iter().map(|h| list([num(h.done), num(h.clade), num(h.nation), num(h.ruin)])))).bool("departed", w.departed)
             .num("demand", w.econ.demand).num("met", w.econ.met).num("emissions", w.econ.emissions_ppm)
             .raw("supply", list(w.econ.supply.iter().map(|x| num(*x))))
             .raw("polities", list(w.polities.iter().enumerate().filter(|p| p.1.alive).map(|(i, p)| {

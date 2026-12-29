@@ -107,12 +107,21 @@ pub struct Fire {
     pub left: u8,
 }
 
-/// A ring built round a world to live on: how much of it stands, and the kind and nation that built it.
+/// A ring built to live on, and the kind and nation that built it. Up to 1 it is being closed. The one round the
+/// planet goes on to 2 as it is given ground and air, and to 3 as cities rise on it.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct Hoop {
     pub done: f32,
     pub clade: u8,
     pub nation: u8,
+    /// How far it has gone to pieces, 0 to 1.
+    pub ruin: f32,
+}
+impl Hoop {
+    /// How far it has been taken, or nothing while it is out of order.
+    pub fn whole(&self) -> f32 {
+        if self.ruin > 0.0 { 0.0 } else { self.done }
+    }
 }
 
 #[derive(Clone)]
@@ -216,8 +225,12 @@ pub struct World {
     /// What the player would have people at the last age build, and what they are building: see `civ::BUILDS`.
     pub wish: u8,
     pub build: u8,
-    /// The ring round the planet, and the rings round its moons.
-    pub hoops: [Hoop; 2],
+    /// The ring round the planet, the rings round its moons, and the ring round the sun.
+    pub hoops: [Hoop; 3],
+    /// How far quantum computing has come, 0 to 1. Rings cannot be flown without it.
+    pub qubits: f32,
+    /// Sparks set among the peoples of this civilization: see `hoops::reach`.
+    pub kindled: u8,
     // Player
     pub flux: f32,
     pub works: Vec<Work>,
@@ -343,7 +356,9 @@ impl World {
             departed: false,
             wish: 0,
             build: 0,
-            hoops: [Hoop::default(); 2],
+            hoops: [Hoop::default(); 3],
+            qubits: 0.0,
+            kindled: 0,
             flux: 400.0,
             works: vec![],
             won: false,

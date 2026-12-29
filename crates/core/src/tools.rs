@@ -33,7 +33,7 @@ pub const TOOLS: [Tool; 28] = [
     t("moon", "Capture moon", "sky", 700.0, false, true, "Bring a wandering body into orbit. Tides follow."),
     t("seed", "Seed life", "life", 80.0, false, false, "Plant the chosen clade where it can survive."),
     t("spores", "Spread spores", "life", 40.0, true, false, "Scatter microbes and hardy plants."),
-    t("spark", "Spark", "life", 220.0, false, false, "Life here advances thirty times faster for 150 ticks."),
+    t("spark", "Spark", "life", 220.0, false, false, "Life here advances thirty times faster for 150 ticks. Set it among people, again and again, and they begin to think of rings."),
     t("cull", "Cull", "life", 15.0, true, false, "Clear animals and settlements under the brush."),
     t("fire", "Wildfire", "life", 25.0, false, false, "Runs through dry vegetation as far as it can."),
     t("plague", "Plague", "life", 40.0, false, false, "Sickens animals and peoples in a wide circle."),
@@ -122,7 +122,20 @@ impl World {
             }
             "spark" => {
                 self.sparks.push((c as u32, 150.0));
-                self.event(Kind::Player, 2, Some(c), "play.spark", "A spark has been set. Minds quicken around it.".into());
+                // Set among people it does more than quicken them: it is what makes a ring thinkable.
+                let msg = if self.polity[c] != 0 && self.civ[c] > 0.0 {
+                    self.kindled = self.kindled.saturating_add(1);
+                    // Unless the arks are well along, they think again about what to build.
+                    if self.build == civ::ARKS && self.ark < 0.5 {
+                        self.build = 0;
+                    }
+                    self.qubits = if self.qubits > 0.0 { (self.qubits + 0.05).min(1.0) } else { 0.0 };
+                    let name = &self.polities[self.polity[c] as usize - 1].name;
+                    format!("A spark has been set among the {name}. Somebody is drawing circles.")
+                } else {
+                    "A spark has been set. Minds quicken around it.".into()
+                };
+                self.event(Kind::Player, 2, Some(c), "play.spark", msg);
             }
             "mirror" => {
                 if self.preset == crate::petal::PRESET {

@@ -10,7 +10,7 @@ use crate::params::COUNT;
 use crate::world::{Hoop, Air, Work, World};
 
 const MAGIC: &[u8; 4] = b"TLRN";
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 /// Version 2 knew fourteen clades and nothing of mirror life. It can still be read.
 const CLADES_V2: usize = 14;
 
@@ -182,6 +182,9 @@ impl World {
             o.u8(h.clade);
             o.u8(h.nation);
         }
+        o.f(self.qubits);
+        self.hoops.iter().for_each(|h| o.f(h.ruin));
+        o.u8(self.kindled);
         o.0
     }
 
@@ -291,9 +294,18 @@ impl World {
             r.fs(&mut w.site)?;
         }
         if v > 5 {
-            (w.wish, w.build) = (r.u8()?.min(3), r.u8()?.min(3));
-            for h in &mut w.hoops {
-                *h = Hoop { done: r.f()?.clamp(0.0, 1.0), clade: r.u8()?.min(NCLADES as u8 - 1), nation: r.u8()? };
+            (w.wish, w.build) = (r.u8()?.min(crate::civ::SUN_RING), r.u8()?.min(crate::civ::SUN_RING));
+            // The ring round the sun, and what it takes to fly one, came with version 7.
+            let n = if v > 6 { 3 } else { 2 };
+            for h in &mut w.hoops[..n] {
+                *h = Hoop { ruin: 0.0, done: r.f()?.clamp(0.0, 3.0), clade: r.u8()?.min(NCLADES as u8 - 1), nation: r.u8()? };
+            }
+            if v > 6 {
+                w.qubits = r.f()?.clamp(0.0, 1.0);
+                for h in &mut w.hoops {
+                    h.ruin = r.f()?.clamp(0.0, 1.0);
+                }
+                w.kindled = r.u8()?;
             }
         }
         // Indices are used unchecked by the simulation, so vet them here.
