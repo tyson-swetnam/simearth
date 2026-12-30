@@ -411,7 +411,7 @@ impl Sim {
     /// The share of the globe in each biome, and of the land in each climate class.
     pub fn biomes(&self) -> String {
         let w = &self.w;
-        let mut a = [0f32; life::NBIOMES + crops::FARMS.len()];
+        let mut a = [0f32; life::NBIOMES + crops::FARMS.len() + petal::MEADOWS.len()];
         let mut k = [0f32; koppen::CLASSES.len()];
         for c in 0..w.grid.n() {
             if w.elev[c] >= w.sea {
@@ -421,7 +421,7 @@ impl Sim {
         }
         let ground = k.iter().sum::<f32>().max(1e-9);
         let biomes = list(a.iter().enumerate().map(|(i, v)| {
-            let (n, c) = life::BIOMES.get(i).copied().unwrap_or_else(|| { let f = crops::FARMS[i - life::NBIOMES]; (f.0, f.2) });
+            let (n, c) = life::BIOMES.get(i).copied().unwrap_or_else(|| crops::FARMS.get(i - life::NBIOMES).map_or_else(|| petal::MEADOWS[i - life::NBIOMES - crops::FARMS.len()], |f| (f.0, f.2)));
             Obj::new().str("name", n).str("color", &format!("rgb({} {} {})", c[0], c[1], c[2])).num("share", *v).end()
         }));
         Obj::new().raw("biomes", biomes).raw("zones", list(k.iter().map(|v| num(*v / ground)))).end()
@@ -478,7 +478,12 @@ impl Sim {
             .str("biome", life::BIOMES[life::biome(w, c) as usize].0).num("biomeId", life::biome(w, c) as u8).str("rock", chem::ROCKS[w.rock[c].min(4) as usize].0)
             .num("plate", w.plate[c] + 1).num("age", w.age[c]).num("thick", w.thick[c]).num("weath", w.weath[c]).num("peat", w.peat[c]).num("ooze", w.ooze[c]).num("coal", w.coal[c]).num("oil", w.oil[c]).num("worked", w.worked[c])
             .num("micro", w.micro[c]).num("flora", w.flora[c]).num("fungi", w.fungi[c]).num("npp", w.npp[c]).num("haze", w.haze[c]).num("mirror", if w.micro[c] + w.flora[c] > 0.01 { w.mirror[c] } else { 0.0 });
-        if !sea && w.flora_stage > 0 {
+        if w.preset == petal::PRESET && !sea {
+            if let Some(m) = petal::meadow(w, c) {
+                o = o.str("meadow", petal::MEADOWS[m].0).num("meadowId", m as u32);
+            }
+            o = o.raw("blooms", list(petal::blooms(w, c).iter().map(|b| list([num(b.0), num(b.1), num(b.2)]))));
+        } else if !sea && w.flora_stage > 0 {
             o = o.num("canopy", w.height[c]).num("canopyMax", k.height).num("plant", k.plant).num("biomass", k.biomass).str("limit", limits[k.limit as usize]);
         }
         if !sea && w.magma < 0.5 {

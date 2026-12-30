@@ -22,6 +22,29 @@ pub fn albedo(all: f32, pale: f32) -> f32 {
     GROUND + (DARK - GROUND) * (all - pale).max(0.0) + (PALE - GROUND) * pale
 }
 
+/// What the ground of Petalworld looks like, with a colour for maps. It has no forests or steppes, only flowers.
+pub const MEADOWS: [(&str, [u8; 3]); 4] =
+    [("Bare grey ground", [118, 116, 122]), ("Dark meadow", [82, 40, 88]), ("Pale meadow", [238, 226, 208]), ("Mixed meadow", [168, 128, 156])];
+/// Which of them a place is, if it is on Petalworld, above the sea and free of ice.
+pub fn meadow(w: &World, c: usize) -> Option<usize> {
+    if w.preset != PRESET || w.elev[c] < w.sea || w.ice[c] > 40.0 {
+        return None;
+    }
+    let pale = w.pale[c] / w.flora[c].max(1e-6);
+    Some(if w.flora[c] < 0.06 { 0 } else if pale < 0.35 { 1 } else if pale > 0.65 { 2 } else { 3 })
+}
+/// How the dark and then the pale blooms are faring at a place: cover, the warmth each makes for itself, and whether
+/// they are gaining (above 0) or dying back.
+pub fn blooms(w: &World, c: usize) -> [(f32, f32, f32); 2] {
+    let light = w.pale[c].min(w.flora[c]);
+    let dark = w.flora[c] - light;
+    let here = albedo(light + dark, light);
+    [(dark, DARK), (light, PALE)].map(|(cover, own)| {
+        let t = LOCAL * (here - own) + w.temp(c);
+        (cover, t, (1.0 - light - dark).max(0.0) * growth(t) * w.p[P::Reproduction] - DEATH)
+    })
+}
+
 /// The dark blooms' share of all blooms.
 pub fn dark_share(w: &World) -> f32 {
     let (mut dark, mut all) = (0.0, 1e-9);

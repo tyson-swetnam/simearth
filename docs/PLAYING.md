@@ -37,6 +37,8 @@ the whole road, with a hint for the step you are on. Each finished step pays 75 
 
 Mars, Venus, Sirocco and Rime are the hard ones. **[The terraforming guides](TERRAFORMING.md)** take you through them step by step, and Wick knows them too.
 
+On Petalworld, click the ground to see which of the two flowers grows there, how warm it is among them, and whether each is spreading or dying back.
+
 You can go on playing after a goal is reached. The road then leads on to peoples, engines, arks and rings.
 
 ## Controls

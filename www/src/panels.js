@@ -59,7 +59,10 @@ const fuel = (v) => `×${short(v / 0.01)} Earth's coal`;
 const ago = (y) => `${short(Math.max(1, y / 1e6))} million years`;
 const SUPPLY = ['Biomass', 'Sun & wind', 'Water & geothermal', 'Fossil fuel', 'Nuclear'];
 
+/** The two kinds of bloom on Petalworld: picture, name, and what they do. */
+export const FLOWERS = [['petal.dark', 'Dark blooms', 'Soak up light and warm the ground around them'], ['petal.pale', 'Pale blooms', 'Throw light back and cool the ground around them']];
 export function reports(cat, s, biomes, go) {
+  const petals = cat.presets[s.preset].key === 'petalworld';
   const gas = [['Nitrogen', s.n2], ['Oxygen', s.o2], ['Carbon dioxide', s.co2], ['Methane', s.ch4]];
   const bar = (v) => (v >= 0.1 ? `${short(v)} bar` : v >= 1e-5 ? `${short(v * 1e6)} µbar` : v > 0 ? `${short(v * 1e6, 2)} µbar` : 'none');
   const animals = cat.clades.map((c, i) => ({ ...c, i, share: s.clades[i], best: s.best[i] })).filter((c) => c.i && (c.share > 0 || c.best)).sort((a, b) => b.share - a.share);
@@ -91,11 +94,12 @@ export function reports(cat, s, biomes, go) {
     sect('Moons and tides', s.moons.length ? table(['Moon', 'Distance', 'Month', 'Tide'], s.moons.map((m) => [m.name, `${short(m.dist)} radii`, m.period > 48 ? `${short(m.period / 24)} days` : `${short(m.period)} h`, `×${short(m.tide)}`])) : h('p.dim', 'No moon. Tides from the star alone are weak.'),
       s.tidalHeat > 0.03 && h('p.dim', `Tidal kneading warms the interior by ×${short(s.tidalHeat)}.`)),
     great?.some((b) => b.value > 0) && sect('Climate zones', h('p.dim', 'Shares of the land. The Climate zones map layer shows all thirty classes.'), bars(great, (v) => pct(v, v < 0.1 ? 1 : 0))),
-    biomes && sect('Biomes and fields', bars(biomes.biomes.filter((b) => b.share > 0.002).sort((a, b) => b.share - a.share).map((b) => ({ name: b.name, value: b.share, color: b.color })), (v) => pct(v, v < 0.1 ? 1 : 0))),
+    biomes && sect(petals ? 'Meadows and seas' : 'Biomes and fields', bars(biomes.biomes.filter((b) => b.share > 0.002).sort((a, b) => b.share - a.share).map((b) => ({ name: b.name, value: b.share, color: b.color })), (v) => pct(v, v < 0.1 ? 1 : 0))),
     sect('Microbes and fungi', s.guilds ? h('ul.guilds', cat.guilds.map(([n, d], i) => (s.guilds >> i) & 1 ? h('li', art(`life.guild.${i}`), h('span', h('b', n), ' ', d)) : null)) : h('p.dim', 'Nothing lives here yet.')),
-    sect('Plants', facts([['Most advanced', cat.floraStages[s.floraStage]], ['Cover on land', pct(s.flora)], ['Land production', `${short(s.nppLand)} Pg C/yr`], ['Sea production', `${short(s.nppSea)} Pg C/yr`]])),
+    petals && sect('Flowers', FLOWERS.map(([cue, title, does], i) => h('div.who.bloom', art(cue), h('div', h('b', title), h('p.dim', does), h('p', `${pct(i ? 1 - s.darkShare : s.darkShare)} of all blooms`)))), facts([['Cover on land', pct(s.flora)]])),
+    !petals && sect('Plants', facts([['Most advanced', cat.floraStages[s.floraStage]], ['Cover on land', pct(s.flora)], ['Land production', `${short(s.nppLand)} Pg C/yr`], ['Sea production', `${short(s.nppSea)} Pg C/yr`]])),
     s.mirror > 0 && sect('Mirror life', facts([['Share of all microbes and plants', pct(s.mirror, 1)], ['Share of land plants', pct(s.mirrorLand, 1)]]), h('p.dim', 'Built the other way round, molecule by molecule. Nothing of one hand can live on the other.')),
-    sect('Creatures', animals.length ? h('ul.clades', animals.map((c) => h('li', { title: `${c.blurb}. ${c.from}. ${c.home}, best near ${c.topt} °C. Spreads by: ${c.dispersal.toLowerCase()}.` },
+    !petals && sect('Creatures', animals.length ? h('ul.clades', animals.map((c) => h('li', { title: `${c.blurb}. ${c.from}. ${c.home}, best near ${c.topt} °C. Spreads by: ${c.dispersal.toLowerCase()}.` },
       portrait(c.i, c.best, s.polities.reduce((t, p) => (p.clade === c.i ? Math.max(t, p.tech) : t), 0)), h('b', h('i', { style: { background: c.color } }), c.name), h('span', c.share > 0 ? cat.grades[c.best] : 'extinct'), h('small', c.share > 0 ? pct(c.share, 1) : ''))))
       : h('p.dim', 'None yet. Animals need oxygen: about 0.4% for the first, 10% for the largest.')),
     (s.coal > 1e-4 || s.oil > 1e-4 || s.peat > 1e-4) && sect('Buried sunlight', facts([
