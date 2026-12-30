@@ -782,9 +782,11 @@ fn the_guide_wins_rime() { by_the_book(5, 7, 330) }
 #[test]
 fn a_roomy_planet_is_mostly_at_peace() {
     let (mut all, mut war) = (0, 0);
-    for seed in 1..3 {
+    // Once in quiet years, and once with every trouble left to run its course.
+    for (seed, care, steps) in [(1, 0, 420), (2, 1, 900)] {
         let mut w = create(1, seed, 256);
-        for _ in 0..420 {
+        w.trials.care = care;
+        for _ in 0..steps {
             w.tick();
             for p in w.polities.iter().filter(|p| p.alive) {
                 all += 1;
@@ -794,6 +796,20 @@ fn a_roomy_planet_is_mostly_at_peace() {
         }
     }
     assert!(all > 3000 && war * 20 < all, "{war} of {all} nation-steps at war");
+}
+
+/// News is of the whole planet, not of the leading nation alone.
+#[test]
+fn those_who_follow_are_news_too() {
+    let mut w = create(1, 2, 256);
+    let mut homes = std::collections::BTreeSet::new();
+    for _ in 0..500 {
+        w.tick();
+        homes.extend(w.events.iter().filter(|e| e.level >= 2 && e.cue.starts_with("civ.age.2")).filter_map(|e| e.cell));
+        w.events.clear();
+    }
+    let far = homes.iter().any(|&a| homes.iter().any(|&b| w.grid.disc_distance(a as usize, b as usize) > 1.0));
+    assert!(homes.len() > 2 && far, "only {} peoples were heard of", homes.len());
 }
 
 #[test]

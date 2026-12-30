@@ -61,6 +61,8 @@ export const icon = (name) =>
     svg('path', { d: PATHS[name] }));
 
 // ---------- numbers ----------
+/** A place on the globe in words: 30° N, 45° E. */
+export const spot = (lon, lat) => `${Math.abs(Math.round(lat))}° ${lat < 0 ? 'S' : 'N'}, ${Math.abs(Math.round(lon))}° ${lon < 0 ? 'W' : 'E'}`;
 const SI = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
 export function short(v, digits = 3) {
   if (v === null || v === undefined || !Number.isFinite(v)) return '–';

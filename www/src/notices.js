@@ -1,7 +1,7 @@
 // What the game has to tell the player, in a column on the right: the card for a trouble, and under it the latest news.
 // All of it can be folded down to one emoji each, which say the rest when pointed at.
 import { art } from './art.js';
-import { h, icon } from './dom.js';
+import { h, icon, spot } from './dom.js';
 
 /** The longest beginning of a cue that is in this list gives its emoji. */
 const FACES = {
@@ -43,10 +43,10 @@ export class Notices {
   }
   /** There is nothing to fold when there is nothing to tell. The bell stays, so that a player can find the way back. */
   update() { this.#fold.hidden = !this.#small && this.#trial.hidden && !this.#list.children.length; }
-  add(text, { cls = '', ms = cls === 'big' ? 7000 : 4500, cue = null, act = null } = {}) {
+  add(text, { cls = '', ms = cls === 'big' ? 7000 : 4500, cue = null, act = null, where = null } = {}) {
     const list = this.#list;
     if ([...list.children].some((c) => c.dataset.text === text)) return;
-    const inside = [h('i.emoji', { 'aria-hidden': true }, emoji(cue, cls)), art(cue), h('span', text)];
+    const inside = [h('i.emoji', { 'aria-hidden': true }, emoji(cue, cls)), art(cue), h('span', text, where && h('small', spot(...where)))];
     const t = act
       ? h('button', { className: `toast ${cls} goes`, onclick: () => { act(); gone(); } }, inside, icon('look'))
       : h('div', { className: `toast ${cls}`, tabIndex: 0 }, inside);
