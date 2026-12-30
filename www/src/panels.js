@@ -61,7 +61,7 @@ const SUPPLY = ['Biomass', 'Sun & wind', 'Water & geothermal', 'Fossil fuel', 'N
 
 /** The two kinds of bloom on Petalworld: picture, name, and what they do. */
 export const FLOWERS = [['petal.dark', 'Dark blooms', 'Soak up light and warm the ground around them'], ['petal.pale', 'Pale blooms', 'Throw light back and cool the ground around them']];
-export function reports(cat, s, biomes, go) {
+export function reports(cat, s, biomes, go, family) {
   const petals = cat.presets[s.preset].key === 'petalworld';
   const gas = [['Nitrogen', s.n2], ['Oxygen', s.o2], ['Carbon dioxide', s.co2], ['Methane', s.ch4]];
   const bar = (v) => (v >= 0.1 ? `${short(v)} bar` : v >= 1e-5 ? `${short(v * 1e6)} µbar` : v > 0 ? `${short(v * 1e6, 2)} µbar` : 'none');
@@ -99,7 +99,7 @@ export function reports(cat, s, biomes, go) {
     petals && sect('Flowers', FLOWERS.map(([cue, title, does], i) => h('div.who.bloom', art(cue), h('div', h('b', title), h('p.dim', does), h('p', `${pct(i ? 1 - s.darkShare : s.darkShare)} of all blooms`)))), facts([['Cover on land', pct(s.flora)]])),
     !petals && sect('Plants', facts([['Most advanced', cat.floraStages[s.floraStage]], ['Cover on land', pct(s.flora)], ['Land production', `${short(s.nppLand)} Pg C/yr`], ['Sea production', `${short(s.nppSea)} Pg C/yr`]])),
     s.mirror > 0 && sect('Mirror life', facts([['Share of all microbes and plants', pct(s.mirror, 1)], ['Share of land plants', pct(s.mirrorLand, 1)]]), h('p.dim', 'Built the other way round, molecule by molecule. Nothing of one hand can live on the other.')),
-    !petals && sect('Creatures', animals.length ? h('ul.clades', animals.map((c) => h('li', { title: `${c.blurb}. ${c.from}. ${c.home}, best near ${c.topt} °C. Spreads by: ${c.dispersal.toLowerCase()}.` },
+    !petals && sect('Creatures', h('button.chip', { onclick: () => family() }, 'Open the tree of life'), animals.length ? h('ul.clades', animals.map((c) => h('li', { title: `${c.blurb}. ${c.from}. ${c.home}, best near ${c.topt} °C. Spreads by: ${c.dispersal.toLowerCase()}.` },
       portrait(c.i, c.best, s.polities.reduce((t, p) => (p.clade === c.i ? Math.max(t, p.tech) : t), 0)), h('b', h('i', { style: { background: c.color } }), c.name), h('span', c.share > 0 ? cat.grades[c.best] : 'extinct'), h('small', c.share > 0 ? pct(c.share, 1) : ''))))
       : h('p.dim', 'None yet. Animals need oxygen: about 0.4% for the first, 10% for the largest.')),
     (s.coal > 1e-4 || s.oil > 1e-4 || s.peat > 1e-4) && sect('Buried sunlight', facts([

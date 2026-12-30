@@ -55,6 +55,8 @@ after Watson and Lovelock.
   CO₂ and how high sap can climb. Animal metabolism, density and lifespan follow three-quarter-power scaling.
   Clades spread by diffusion, random walks, Lévy flights or colony-edge (Eden) growth. Twenty-four kinds: some leave
   the sea, some go back to it, a forest can wake as one mind, and late peoples let designed life and robots loose.
+- **A tree of life.** Kinds part, spread and die out inside every clade, and the whole tree can be read. Earth has its real one, some 690 branches from the first cells
+  to mammoths and mastodons. Every other planet grows its own, robots, vat-grown animals and mirror life among them.
 - **Mirror life.** Very rarely a stone brings life of the opposite hand. Neither kind can eat the other, and they compete.
 - **Moons.** Tides, day length, axial tilt and tidal heat follow from real orbits. Moons drift away, or fall and become rings.
 - **Troubles.** A living planet needs looking after. When it cools, put up carbon; when it warms, set off volcanoes and let their sulphur

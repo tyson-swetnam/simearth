@@ -50,6 +50,9 @@ holds for the CPU climate; a graphics card may round differently and send a long
 | `climate.rs` | Energy balance, vapour, rain; the per-cell step also exists as `crates/web/src/climate.wgsl` |
 | `chem.rs` | Carbon, ocean chemistry, oxygen, microbe guilds |
 | `bio.rs`, `life.rs` | Plant physics and metabolic scaling; clades, dispersal, evolution, biomes |
+| `kin.rs` | Kinds within each clade: how they part, compete and end; the tree of life |
+| `forms.rs` | The forms each clade can take on worlds other than Earth: size, climate, where it lives, its look |
+| `earth.rs`, `data/earth.txt` | The real tree of life, for Earth alone: names, dates, looks, home ranges |
 | `mirror.rs` | Life of the opposite hand: arrival, sorting, landfall |
 | `fuel.rs` | Peat, coal and oil; fire and what people do to land |
 | `rivers.rs` | Where rain runs to, upwelling coasts, and how good each place is to settle |
@@ -106,6 +109,8 @@ No framework. `dom.js` has `h()` for making elements.
 | `pins.js` | Pins for kinds and nations |
 | `store.js`, `file.worker.js` | DuckDB, DuckLake, saves, branches, export; writing the files of saved worlds |
 | `art.js` | Finds a picture for a cue |
+| `tree/data.js`, `tree/view.js` | Builds the tree of life from the simulation's kinds and, on Earth, `earth.txt`; the page that shows it |
+| `tree/beast.js` | Draws any creature from its look, a few words such as `cat big stripes @sand` |
 | `audio/` | Everything heard (below) |
 
 Messages to the worker are `{ t: name, … }`, handled by the function of that name in `handlers`: `new`, `load`, `ack`, `rate`,
@@ -119,6 +124,18 @@ job for rivers, volcanoes and fires.
 
 `rivers::survey` fills `w.fresh` and `w.site` every twelve steps once there are minds; `civ::capacity_for` multiplies by them. That is what draws
 people to rivers, river mouths, bays, fishing coasts and plains, and the towns follow the people. Both are saved, as they change what happens next.
+
+### Kinds
+
+A clade is how life moves and competes, and there are 24. A *kind* (`Kin`) is one species or group within it. `w.kins` is the whole tree, in order of birth, so a
+parent always comes before its children, and `w.kin` says which kind holds each cell. `life.rs` decides which clade wins a cell; `kin.rs` decides which kind.
+They are never removed: `gone` is when a kind ended, `fate` why, and `heir` who took its place.
+
+- `kin.rs` draws from `kin_rng`, its own dice, so that adding to it does not change the history of anything else.
+- Where people live, `w.clade` is the people and `w.kin` is the wild animal that shares the land with them.
+- On Earth `Kin.real` is a mark made from a node's name in `earth.txt`. It does not depend on the line, so entries can be added and moved without spoiling saves. Renaming one does.
+- Only preset 1 uses real names. `life::called` and `kin::name` choose; do not put an Earth name in a message without them.
+- `cargo run --release --example kinds -- 1 1000` counts kinds, and on Earth lists what was lost and to what.
 
 ### Peoples and strangers
 
@@ -267,6 +284,11 @@ for kind `Ground`) and 3 a large one. Louder levels win when landmark sounds com
 the usual way of life. Give it a colour in `layers.rs`, a picture and a call with the cue `clade.<number>`, a usual body mass in `USUAL` and a
 rest between calls in `EVERY` in `calls.js`, and a level in `levels.js`. Then run `kinds` over a dozen seeds: a kind that
 wins everywhere, or never lasts, needs its `vigour` changed. Saves must learn to read the shorter list, as `CLADES_V2` does.
+
+**A new real animal.** Add a line to `data/earth.txt` under its parent, indented by one more space: `name|scientific name|from-to in millions of years|look|note|@kg °C rain places`.
+The head of the file explains each part. Dates must fall inside the parent's; `the_tree_hangs_together` checks that, and that no name is used twice.
+
+**A new form for other worlds.** Add it to `forms.rs` under its clade. Keep its name free of any animal on Earth. Look at the picture its look gives before you settle on it.
 
 **A new field on every cell.** Add it to `World`, size it in the constructor, and write and read it in `save.rs` **in the same order**. Raise `VERSION`,
 and keep reading the version before it: `older_saves_still_open` shows how.

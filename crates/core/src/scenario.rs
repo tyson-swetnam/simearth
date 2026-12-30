@@ -154,6 +154,7 @@ pub fn create(preset: u8, seed: u64, w: usize) -> World {
         } else {
             settle(&mut world, 160);
             populate(&mut world);
+            crate::kin::stock(&mut world, true);
         }
     }
     world.measure();
@@ -459,6 +460,7 @@ impl World {
             if (s.elev[f] < s.sea) == (self.elev[c] < self.sea) {
                 self.clade[c] = s.clade[f];
                 self.grade[c] = s.grade[f];
+                self.kin[c] = s.kin[f];
                 self.pop[c] = s.pop[f];
                 self.polity[c] = s.polity[f];
                 self.civ[c] = s.civ[f] / (k * k) as f32;
@@ -471,6 +473,11 @@ impl World {
         self.mirror_tale = s.mirror_tale;
         self.best_grade = s.best_grade;
         self.civ_clade = s.civ_clade;
+        (self.kins, self.kin_rng) = (s.kins.clone(), s.kin_rng.clone());
+        for q in &mut self.kins {
+            let h = q.place as usize;
+            q.place = ((h / s.grid.w * k) * g.w + (h % s.grid.w) * k) as u32;
+        }
         self.era = s.era;
         self.polities = s.polities.clone();
         for p in &mut self.polities {

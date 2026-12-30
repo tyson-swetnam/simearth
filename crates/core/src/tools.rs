@@ -2,7 +2,7 @@
 
 use crate::civ;
 use crate::geo;
-use crate::life::{self, CLADES, NCLADES};
+use crate::life::{self, NCLADES};
 use crate::moon::{Moon, moon_name};
 use crate::world::{Kind, Work, World};
 
@@ -113,7 +113,7 @@ impl World {
                 }
                 life::seed_clade(self, id, c, radius.max(0.04));
                 self.best_grade[id as usize] = self.best_grade[id as usize].max(1);
-                self.event(Kind::Player, 1, Some(c), "play.seed", format!("{} set loose.", CLADES[id as usize].name));
+                self.event(Kind::Player, 1, Some(c), "play.seed", format!("{} set loose.", life::called(self.preset == 1, id).0));
             }
             "spores" => {
                 // What is brought to a dead world knows its trades already: living without oxygen, and making it.
@@ -274,6 +274,7 @@ impl World {
                 return Err("This clade cannot survive there");
             }
             (self.clade[to], self.grade[to], self.mass[to]) = (id, self.grade[from], self.mass[from]);
+            self.kin[to] = self.kin[from];
             self.pop[to] = self.pop[from].max(0.3);
             (self.clade[from], self.grade[from], self.pop[from]) = (0, 0, 0.0);
         }

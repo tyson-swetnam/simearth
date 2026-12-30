@@ -4,13 +4,14 @@
 use crate::chem::Chem;
 use crate::civ::{Economy, Polity};
 use crate::geo::Plate;
+use crate::kin::{self, Kin};
 use crate::life::NCLADES;
 use crate::moon::Moon;
 use crate::params::COUNT;
 use crate::world::{Hoop, Air, Work, World};
 
 const MAGIC: &[u8; 4] = b"TLRN";
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 /// Version 2 knew fourteen clades and nothing of mirror life. It can still be read.
 const CLADES_V2: usize = 14;
 
@@ -199,6 +200,21 @@ impl World {
             o.u32(x.acts);
         }
         o.u8(self.aim);
+        o.u64(self.kin_rng.0);
+        o.u32(self.kins.len() as u32);
+        for k in &self.kins {
+            o.u32(k.parent as u32 | (k.heir as u32) << 16);
+            for b in [k.clade, k.form, k.how, k.fate, k.grade] {
+                o.u8(b);
+            }
+            o.u32(k.tag as u32);
+            o.u32(k.real);
+            o.u64(k.born.to_bits());
+            o.u64(k.gone.to_bits());
+            o.u32(k.place);
+            o.fs(&[k.t, k.wet, k.mass, k.now, k.peak]);
+        }
+        self.kin.iter().for_each(|k| o.0.extend(k.to_le_bytes()));
         o.0
     }
 
@@ -343,6 +359,27 @@ impl World {
         if v > 9 {
             w.aim = r.u8()?.min(crate::aims::count(w.preset) as u8);
         }
+        if v > 10 {
+            w.kin_rng.0 = r.u64()?;
+            for _ in 0..r.count(u16::MAX as usize)? {
+                let both = r.u32()?;
+                let mut k = Kin { parent: both as u16, heir: (both >> 16) as u16, clade: r.u8()?, form: r.u8()?, how: r.u8()?, fate: r.u8()?, grade: r.u8()?.min(6), tag: r.u32()? as u16, real: r.u32()?,
+                    born: f64::from_bits(r.u64()?), gone: f64::from_bits(r.u64()?), place: r.u32()?, t: 0.0, wet: 0.0, mass: 0.0, now: 0.0, peak: 0.0 };
+                for x in [&mut k.t, &mut k.wet, &mut k.mass, &mut k.now, &mut k.peak] {
+                    *x = r.f()?;
+                }
+                if !kin::sound(&k, w.kins.len(), n) {
+                    return Err("Save file is damaged".into());
+                }
+                w.kins.push(k);
+            }
+            for (k, b) in w.kin.iter_mut().zip(r.take(n * 2)?.chunks_exact(2)) {
+                *k = u16::from_le_bytes([b[0], b[1]]);
+            }
+            if w.kin.iter().any(|&k| k != 0 && k as usize >= w.kins.len()) || w.kins.iter().any(|k| k.heir as usize >= w.kins.len()) {
+                return Err("Save file is damaged".into());
+            }
+        }
         // Indices are used unchecked by the simulation, so vet them here.
         let (np, nq) = (w.plates.len() as u8, w.polities.len() as u8);
         let ok = np > 0
@@ -360,6 +397,10 @@ impl World {
             return Err("Save file is damaged".into());
         }
         w.measure();
+        // Before version 11 nobody had told the kinds apart.
+        if v < 11 {
+            kin::stock(&mut w, false);
+        }
         if v < 10 {
             crate::aims::settle(&mut w);
         }

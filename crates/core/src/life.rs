@@ -3,6 +3,7 @@
 
 use crate::bio;
 use crate::chem::guild;
+use crate::kin;
 use crate::mirror;
 use crate::params::P;
 use crate::world::{Kind, World};
@@ -80,6 +81,26 @@ pub const COMMONROOT: u8 = 20;
 pub const BLOOMWEAVE: u8 = 21;
 pub const VATKIN: u8 = 22;
 pub const WIDDERSHELLS: u8 = 23;
+/// What the clades are called on Earth, where the animals are the real ones. What was never born there keeps its own name.
+const ON_EARTH: [(u8, &str, &str); 17] = [
+    (1, "Sponges", "Vases that strain the sea, the first bodies"), (2, "Jellyfish and corals", "Two layers of cells and a sting"),
+    (3, "Crustaceans", "Jointed legs and hard shells"), (4, "Fishes", "Quick swimmers with a spine"), (5, "Cephalopods", "Many-armed, curious and clever"),
+    (6, "Insects and spiders", "More kinds than all the rest together"), (7, "Amphibians", "Soft-skinned, tied to wet ground"),
+    (8, "Slime moulds", "Crawling colonies that can solve a maze"), (9, "Reptiles", "Scaled sun-baskers"), (10, "Birds", "Feathered, and at home anywhere"),
+    (11, "Mammals", "Warm-blooded, furred, and good with cold"), (12, "Ants, bees and termites", "Hive-builders that think together"),
+    (14, "Whales", "Warm-blooded giants gone back to the sea"), (15, "Sea turtles and sea snakes", "Reptiles gone back to the sea"),
+    (16, "Penguins and auks", "Birds that traded the air for cold water"), (17, "Water insects", "Six legs, gone back to still water"),
+    (19, "Mudskippers and lungfishes", "Fish that can do without the water for a while"),
+];
+/// A clade's name and what it is, on this world.
+pub fn called(earth: bool, id: u8) -> (&'static str, &'static str) {
+    let k = &CLADES[id as usize];
+    ON_EARTH.iter().find(|e| earth && e.0 == id).map_or((k.name, k.blurb), |e| (e.1, e.2))
+}
+/// What its peoples are called.
+pub fn folk(earth: bool, id: u8) -> &'static str {
+    if earth && id == 11 { "Humans" } else { called(earth, id).0 }
+}
 /// Clades a world like Earth may hold today.
 pub fn commonplace(id: usize) -> bool {
     CLADES[id].way == Way::Animal && id != 0 && id != 18
@@ -137,7 +158,7 @@ pub const CLADES: [Clade; NCLADES] = [
     Clade { name: "Vatkin", blurb: "Designed life, escaped from its designers", realm: Realm::Land, t_opt: 20.0, t_range: 30.0, rain_min: 120.0, o2_min: 0.04, parents: &[], parent_grade: 0, vigour: 0.97, wit: 0.95,
         dispersal: Dispersal::Levy, endotherm: true, mass0: 0.0, mass_max: 2.5, o2_slope: 0.5, way: Way::Grown, hive: false },
     // The other hand.
-    Clade { name: "Widdershells", blurb: "Mirror-handed grazers of mirror seas", realm: Realm::Sea, t_opt: 18.0, t_range: 24.0, rain_min: 0.0, o2_min: 0.006, parents: &[], parent_grade: 0, vigour: 0.9, wit: 0.55,
+    Clade { name: "Widdershells", blurb: "Mirror-handed grazers of mirror seas", realm: Realm::Sea, t_opt: 18.0, t_range: 24.0, rain_min: 0.0, o2_min: 0.006, parents: &[], parent_grade: 0, vigour: 1.0, wit: 0.55,
         dispersal: Dispersal::Walk, endotherm: false, mass0: -2.5, mass_max: 2.5, o2_slope: 1.5, way: Way::Mirror, hive: false },
     Clade { name: "Widderkin", blurb: "Mirror-handed browsers of mirror woods", realm: Realm::Land, t_opt: 20.0, t_range: 24.0, rain_min: 250.0, o2_min: 0.08, parents: &[23], parent_grade: 3, vigour: 1.0, wit: 1.0,
         dispersal: Dispersal::Walk, endotherm: false, mass0: -1.5, mass_max: 3.5, o2_slope: 1.0, way: Way::Mirror, hive: false },
@@ -491,7 +512,9 @@ fn fauna(w: &mut World, c: usize, repro: f32) {
     if w.dt > 0.01 {
         // Body size wanders at random with a slight upward bias, under a physical ceiling.
         let step = (w.rng.f() + w.rng.f() + w.rng.f() - 1.5) * 0.13 * (w.dt / 0.25).sqrt().min(2.0);
-        w.mass[c] = (w.mass[c] + step + 0.004).clamp(k.mass0 - 1.0, mass_ceiling(w, id, c));
+        // Each kind has a weight of its own that its bodies come back to.
+        let pull = kin::build(w, c).map_or(0.0, |m| 0.12 * (m - w.mass[c]) * w.evolution());
+        w.mass[c] = (w.mass[c] + step + 0.004 + pull).clamp(k.mass0 - 1.0, mass_ceiling(w, id, c));
     }
     // A mind that plans needs a brain, and the brain a body of a few tens of kilograms.
     if w.grade[c] == SAPIENT && id != MACHINES {
@@ -528,16 +551,16 @@ fn fauna(w: &mut World, c: usize, repro: f32) {
                 w.dawn = 0.0;
                 w.era = w.year;
                 w.event(Kind::Life, 2, Some(c), "life.dawn", match k.way {
-                    Way::Green => format!("Something is running through the {}, root to root and thread to thread. It has begun to remember.", k.name),
+                    Way::Green => format!("Something is running through the {}, root to root and thread to thread. It has begun to remember.", called(w.preset == 1, id).0),
                     Way::Machine => "The Wrights have begun to rewrite themselves.".into(),
-                    _ => format!("Some {} have begun to shape stones. Their brains are growing.", k.name),
+                    _ => format!("Some {} have begun to shape stones. Their brains are growing.", called(w.preset == 1, id).0),
                 });
                 return;
             }
             w.grade[c] = grade + 1;
             if grade + 1 > w.best_grade[id as usize] {
                 w.best_grade[id as usize] = grade + 1;
-                let msg = format!("{} have become {}.", k.name, GRADES[grade as usize + 1].to_lowercase());
+                let msg = format!("{} have become {}.", called(w.preset == 1, id).0, GRADES[grade as usize + 1].to_lowercase());
                 w.event(Kind::Life, 1, Some(c), "life.grade", msg);
             }
         }
@@ -556,13 +579,22 @@ fn invade(w: &mut World, c: usize, id: u8, grade: u8) {
     }
     // Plagues and hunters follow whatever is common, so the rare always have a little room.
     let luck = |id: u8| 1.0 + 0.3 * (-w.stats.clades[id as usize] / 0.02).exp();
+    // Whole ranges shift over thousands of years. In the years of peoples, others stay where they are unless they are failing.
+    let held = w.clade[nb];
+    if held != 0 && held != id && w.dt < 0.01 && w.pop[nb] > 0.12 && !w.kin_rng.chance(0.004) {
+        return;
+    }
     let me = fit * k.vigour * luck(id) * (1.0 + 0.07 * grade as f32);
     let other = w.clade[nb];
     let win = if other == 0 {
         true
     } else if other == id {
-        // Interbreeding pulls neighbouring body sizes together.
-        w.mass[nb] += 0.3 * (w.mass[c] - w.mass[nb]);
+        if w.kin[c] == w.kin[nb] {
+            // Interbreeding pulls neighbouring body sizes together.
+            w.mass[nb] += 0.3 * (w.mass[c] - w.mass[nb]);
+        } else if kin::ousts(w, c, nb) {
+            w.kin[nb] = w.kin[c];
+        }
         grade > w.grade[nb]
     } else if k.way == Way::Green && CLADES[other as usize].way != Way::Green {
         // Roots and mats do not fight animals for a place. They take whatever ground suits them...
@@ -575,6 +607,9 @@ fn invade(w: &mut World, c: usize, id: u8, grade: u8) {
         me * w.rng.range(0.7, 1.3) > o * 1.05
     };
     if win {
+        if other != id {
+            w.kin[nb] = w.kin[c];
+        }
         w.clade[nb] = id;
         w.grade[nb] = grade;
         w.mass[nb] = w.mass[c];
@@ -657,7 +692,7 @@ fn speciate(w: &mut World) {
                 let grade = if d.parents.is_empty() { 1 } else { w.grade[c].clamp(2, 4) - 1 };
                 let seen = w.best_grade[id as usize] > 0;
                 settle(w, id, nb, 0.03, grade);
-                let msg = if seen { format!("{} have evolved a second time.", d.name) } else { format!("A new clade: {}. {}.", d.name, d.blurb) };
+                let msg = if seen { format!("{} have evolved a second time.", called(w.preset == 1, id).0) } else { let (n, b) = called(w.preset == 1, id); format!("A new clade: {n}. {b}.") };
                 w.event(Kind::Life, if seen { 1 } else { 2 }, Some(nb), if seen { "life.again".to_string() } else { format!("clade.{id}") }, msg);
                 break;
             }

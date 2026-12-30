@@ -1,0 +1,696 @@
+# The tree of life on Earth, as the game knows it. One line for each branch, set in by one space under the branch it grew from.
+#   name | also called | from-to, millions of years ago (no end: alive) | how to draw it | a note | @ weight in kg, °C, mm of rain (0: does not care), then places lon,lat
+# A line with an @ is an animal that lives in the game when Earth opens, twelve thousand years ago. Dates are rounded; the oldest are argued over.
+Life|LUCA, the last common ancestor|4000|cell|Everything alive descends from one kind of cell. This is as far back as the family resemblance goes.
+ Bacteria||3800|rod|Most of life, by any count but size.
+  Cyanobacteria||2900|mat @shoal|Learned to split water with sunlight, and filled the air with oxygen.
+  Proteobacteria||2800|rod @petal|The family that gave our cells their mitochondria.
+   Nitrogen fixers|Rhizobia|1500|rod @leaf|Turn thin air into food for plants, in lumps on their roots.
+   Gut bacteria|Escherichia and kin|500|rod @dusk|You are carrying them now.
+  Actinobacteria||2700|mat @umber|The smell of rain on soil.
+  Spirochaetes||2500|rod curl @plum
+  Firmicutes||2700|rod @clay|Some can sleep as spores for longer than there have been people.
+ Archaea||3500|cell spike @flame|They look like bacteria and are nearer to us.
+  Methanogens||3500|cell @ochre|Breathe out marsh gas.
+  Heat-lovers|Thermoproteota|3200|cell spike @ember|At home in boiling springs.
+  Salt-lovers|Haloarchaea|2500|cell @petal|Turn salt ponds pink.
+  Asgard archaea||2500|cell arms @sea|The nearest living relatives of every cell with a nucleus.
+   Cells with a nucleus|Eukaryotes|1800|cell nested @sky|One cell swallowed another and did not digest it.
+    Red algae||1600|mat veil @ember|The oldest fossil of a many-celled body that anyone can name.
+    Brown algae|Kelps|250|kelp @umber|Forests under water, and no relation to plants.
+    Diatoms||190|cell glass @ochre|Boxes of glass that make a fifth of the world's oxygen.
+    Dinoflagellates||240|cell spike @shoal|Light up the wake of a boat.
+    Foraminifera||545|snail @bone|The pyramids are built of them.
+    Slime moulds|Myxomycetes|600|fungus crawl @glow|One cell the size of a plate, that can solve a maze.
+     Many-headed slime|Physarum|50|fungus crawl @glow|Finds the shortest path between two oat flakes. Railway planners have asked its advice.|@0.1 18 1100 10,50 -85,40 140,37 25,60
+     Scrambled-egg slime|Fuligo|50|fungus crawl puff @glow|Crawls over bark chips and frightens gardeners.|@0.1 21 1400 -80,32 5,45 115,28 150,-32
+     Chocolate-tube slime|Stemonitis|40|fungus crawl @umber||@0.1 24 1900 -60,-5 20,0 110,2 -88,15
+    Green algae||1200|mat @leaf|Sea lettuce, pond scum, and the ancestors of everything green on land.
+     Land plants|Embryophytes|470|moss @leaf|Out of the water with fungi for roots.
+      Mosses and liverworts||460|moss @sprout
+      Clubmosses||420|tree scale @moss|Thirty metres tall in the coal swamps; now ankle high.
+      Ferns and horsetails||385|fern @leaf
+      Seed plants||365|tree conifer @moss|A child in a box with its lunch.
+       Cycads||280|tree palm @moss
+       Ginkgo||270|tree fan @glow|One species left. Dinosaurs knew its cousins.
+       Conifers||310|tree conifer @moss
+        Redwoods||175|tree conifer @clay|The tallest living things.
+        Bristlecone pines||35|tree gnarl @umber|One was a seedling before the pyramids.
+       Flowering plants|Angiosperms|140|flower @petal|Pay animals to carry their messages.
+        Water lilies||115|flower lily @petal
+        Magnolias||100|flower @dusk
+        Orchids||85|flower orchid @plum|One flowering plant in ten.
+        Palms||80|tree palm @leaf
+        Grasses||70|grass @sprout|Grow from the bottom, and so do not mind being eaten.
+         Wheat, rice and maize||50|grass ear @glow|Have persuaded an ape to plant them everywhere.
+        Beans and acacias||66|tree acacia @leaf
+        Roses, oaks and figs||100|tree @leaf
+         Figs||75|tree fig @leaf|Each kind has a wasp of its own.
+         Quaking aspen||10|tree birch @glow|One grove in Utah is a single body of forty-seven thousand trunks.
+        Cacti||35|cactus @leaf
+        Daisies||80|flower daisy @glow
+    Fungi||1000|fungus @bone|Nearer to animals than to plants.
+     Yeasts and moulds|Sac fungi|600|fungus puff @ochre|Bread, beer, penicillin.
+     Mushrooms|Basidiomycetes|500|fungus @clay
+      Wood-rot fungi|White rot|295|fungus shelf @clay|Learned to eat wood, and coal was never laid down so thick again.
+     Giant fungus|Prototaxites|430-360|fungus tower @umber|Eight metres of fungus, when the tallest plant came up to your knee.
+    Animals||700|sponge @ochre|Bodies that eat.
+     Sponges||650|sponge @ochre|No nerves, no gut, no hurry.
+      Archaeocyaths||525-500|sponge reef @clay|Built the first reefs that animals ever made.
+      Glass sponges||540|sponge glass @ice|Live a thousand years, and some say ten.
+       Venus's flower basket|Euplectella|30|sponge glass @snow|A pair of shrimps moves in when small and can never leave.|@0.3 3 0 125,10 150,30 105,-15 175,-35
+      Bath sponges|Demospongiae|600|sponge @glow||@0.5 23 0 18,36 -80,24 35,30 -62,14
+      Barrel sponges|Xestospongia|20|sponge big @umber|Large enough to sit in.|@80 27 0 -70,17 125,-5 145,-15 -85,20
+     Comb jellies||600|jelly comb @ice|Some say this is the oldest branch of all, older than sponges.
+      Sea gooseberries|Pleurobrachia|40|jelly comb @ice||@0.01 5 0 -5,58 -125,48 -60,45 170,-50
+     Jellyfish, corals and anemones|Cnidarians|600|jelly @petal|Two layers of cells and a poisoned harpoon.
+      Jellyfish||560|jelly @petal
+       Moon jellies|Aurelia|60|jelly @ice||@0.5 15 0 -10,50 140,35 -70,42 15,56
+       Lion's mane jellies|Cyanea|40|jelly big @clay|Thirty metres of tentacle.|@50 4 0 -20,65 -55,55 170,58 5,70
+       Box jellies|Cubozoa|310|jelly box @sky|Has twenty-four eyes, and stops hearts.|@1.5 28 0 135,-12 120,12 100,5 145,-18
+      Siphonophores||500|jelly float @dusk
+       Portuguese man o' war|Physalia|40|jelly float @plum|Not an animal but a town of them.|@0.5 25 0 -45,28 -30,-15 80,-8 -140,15
+      Stony corals||245|coral @dusk|Can be seen from orbit.
+       Staghorn corals|Acropora|60|coral @glow||@5 27 0 147,-16 -78,18 73,4 120,5 40,-15
+       Brain corals|Faviidae|50|coral brain @leaf|Nine hundred years old, some of them.|@50 26 0 -65,20 38,22 135,8 -150,-15
+      Sea anemones||530|coral soft @petal
+     Worms, molluscs and arthropods|Protostomes|560|worm @dusk|The mouth forms first.
+      Flatworms||540|worm flat @plum|Cut one in half and have two.
+      Ringed worms|Annelids|520|worm @clay
+       Earthworms||210|worm @dusk|Plough every field a second time.
+      Lamp shells|Brachiopods|530|shell @bone|Filled the seas until the Great Dying, and never came back.
+      Molluscs||540|snail @clay
+       Clams and mussels||520|shell @ash
+       Snails and slugs||510|snail @clay
+       Cephalopods||500|ammonite @clay|Feet growing out of the head.
+        Nautiluses||490|ammonite stripe @clay|Has seen everything come and go.
+         Pearly nautilus|Nautilus|30|ammonite stripe @clay||@1.3 16 0 134,7 165,-20 125,-3 150,-10
+        Ammonites||410-66|ammonite @bone|Three hundred and forty million years, and then a Tuesday.
+         Parapuzosia||84-72|ammonite big @umber|Wider than a tall man lies.
+        Belemnites||230-66|squid belem @ash|Left thunderbolts in the chalk.
+        Octopuses||165|octopus @ember|Three hearts, nine brains, one bad year.
+         Common octopus|Octopus vulgaris|10|octopus @clay|Will open the jar.|@5 18 0 10,38 -15,25 -72,30 135,33
+         Giant Pacific octopus|Enteroctopus|15|octopus big @ember|Can weigh as much as a person and pass through a letterbox.|@50 7 0 -128,50 -155,57 150,45 140,42
+         Dumbo octopus|Grimpoteuthis|40|octopus ears @petal||@5 2 0 -45,35 -130,30 80,-30 170,-40
+        Squids||175|squid @petal
+         Humboldt squid|Dosidicus|10|squid @ember|Hunts in packs and flashes red.|@40 15 0 -85,-15 -112,22 -75,-35
+         Longfin squids|Loliginidae|40|squid @dusk||@1 17 0 -70,38 -5,45 125,30 25,-34
+         Giant squids|Architeuthis|25|squid giant @ember|Filmed alive for the first time in 2004.
+          Giant squid|Architeuthis dux|10|squid giant @ember|Eyes as big as a dinner plate, for seeing sperm whales first.|@250 4 0 -55,48 172,-42 142,30 -10,45
+          Colossal squid|Mesonychoteuthis|10|squid giant @plum|Hooks on its arms that turn.|@450 -1 0 -60,-60 20,-58 100,-60 -170,-65
+        Cuttlefishes||90|squid broad stripe @dusk|Colour-blind, and the best painter in the sea.
+         Common cuttlefish|Sepia|20|squid broad stripe @umber||@3 16 0 -5,48 15,40 145,-36 35,-30
+      Velvet worms||515|worm legs @plum|Walks on balloons and spits glue.
+      Arthropods||540|trilobite @clay|Four animals in every five.
+       Trilobites||521-252|trilobite @clay|Eyes of crystal, and three hundred million years of use from them.
+        Olenellus||518-509|trilobite @ash
+        Isotelus||460-444|trilobite big @umber|As long as your arm and shoulder.
+        Phacops||400-360|trilobite eye @soot
+       Radiodonts|Anomalocaris and kin|520-390|shrimp anomalo @ember|The first great hunters.
+       Spiders, scorpions and horseshoe crabs|Chelicerates|510|spider @umber
+        Sea scorpions||467-252|scorpion paddle @moss
+         Jaekelopterus||400-390|scorpion paddle big @moss|Two and a half metres long. The largest arthropod there has been.
+        Horseshoe crabs||445|horseshoe @umber|Older than the trees. Its blue blood has been used to test vaccines for half a century.
+         Atlantic horseshoe crab|Limulus|20|horseshoe @umber||@2 19 0 -75,38 -82,28 -89,21
+         Asian horseshoe crabs|Tachypleus|20|horseshoe @moss||@3 25 0 108,18 132,34 103,2
+        Scorpions||435|scorpion @soot
+        Mites and ticks||410|spider tick @clay
+        Spiders||315|spider @umber|Silk stronger than steel, spun at room temperature.
+         Orb weavers|Araneidae|140|spider @glow||@0.001 20 900 -80,38 10,48 115,30 150,-28
+         Tarantulas|Theraphosidae|120|spider big @clay||@0.05 26 700 -60,-8 -105,28 78,14 130,-18
+         Jumping spiders|Salticidae|50|spider bigeye @sky|Turns its head to look at you.|@0.0001 23 800 105,12 -70,5 28,-25 -95,38
+         Wolf spiders|Lycosidae|45|spider stripe @ash||@0.002 8 500 60,55 -105,52 -70,-45 15,63
+       Centipedes and millipedes||430|worm legs @clay
+        Arthropleura||345-290|worm legs big @clay|A millipede the size of a car, when the air was a third oxygen.
+       Crustaceans||515|crab @ember
+        Barnacles||330|barnacle @bone
+         Goose barnacles|Pollicipes|30|barnacle goose @ash|Once thought to hatch into geese.|@0.02 14 0 -8,43 -125,44 -9,32
+         Acorn barnacles|Balanus|40|barnacle @bone||@0.005 9 0 -5,56 -70,44 -70,-45 145,43
+        Krill||130|shrimp @dusk
+         Antarctic krill|Euphausia superba|15|shrimp @dusk|By weight, perhaps the most successful animal alive.|@0.002 -1 0 -50,-62 0,-65 80,-63 -120,-68 160,-66
+         Northern krill|Meganyctiphanes|15|shrimp @ember||@0.001 6 0 -25,62 -58,48 0,68
+         Pacific krill|Euphausia pacifica|10|shrimp @petal||@0.001 9 0 -130,48 145,42 175,50
+        Copepods||500|shrimp tiny @ice
+        Crabs and lobsters|Decapods|370|crab @ember
+         American lobster|Homarus|20|lobster @deep|Does not seem to age.|@4 9 0 -67,43 -62,46 -3,56
+         Spiny lobsters|Palinuridae|110|lobster @ember||@3 23 0 -80,23 115,-28 18,-33 135,30
+         Blue crab|Callinectes|15|crab @sky||@0.4 20 0 -76,37 -92,29 -50,-27
+         Mud and mangrove crabs|Scylla|15|crab @moss||@1.5 27 0 105,10 80,12 130,-13 40,-8
+         Japanese spider crab|Macrocheira|15|crab spider @flame|Nearly four metres from claw to claw.|@15 11 0 138,34 142,38
+         King crabs|Paralithodes|20|crab spider @ember||@6 3 0 -170,57 155,54 40,70
+         Coconut crab|Birgus|5|crab big @plum|Climbs trees.|@3 27 0 73,-6 170,-10 145,14
+        Woodlice||300|beetle roll @ash
+       Insects||410|bug @moss|Eat them for a year and there would still be more.
+        Springtails||410|bug tiny @ash
+         Snow fleas|Hypogastrura|50|bug tiny @night|Dances on snow.|@0.00001 2 700 -80,46 15,62 100,58
+         Garden springtails|Sminthuridae|60|bug tiny @plum||@0.00001 17 900 5,50 145,-36 -85,38 25,5
+        Mayflies||300|dragonfly @ice|A year in the stream for a day in the air.
+        Dragonflies||320|dragonfly @shoal
+         Griffinflies|Meganeura|305-250|dragonfly big @ember|Seventy centimetres across the wings.
+         Globe skimmer|Pantala|10|dragonfly @glow|Crosses the Indian Ocean.|@0.0003 26 1100 75,12 38,-3 -60,5 125,20
+         Emperor dragonflies|Anax|30|dragonfly @sky||@0.001 17 800 8,47 -90,38 30,-28 140,36
+        Grasshoppers and crickets||300|hopper @sprout
+         Desert locust|Schistocerca|8|hopper @sand|A quiet green insect, until there are enough of them.|@0.002 30 180 15,18 45,20 70,26 35,5
+         Rocky Mountain locust|Melanoplus|5-0.0001|hopper @moss|In 1875 one swarm was larger than California. The last one alive was caught in 1902.|@0.002 11 420 -105,45 -100,40
+         Field crickets|Gryllus|40|hopper @soot||@0.001 18 600 5,45 -85,35 -60,-30 110,33
+         Giant wētā|Deinacrida|20|hopper big @umber|Heavier than a sparrow.|@0.05 12 1300 173,-41
+        Stick insects||160|bug stick @leaf
+        Mantises||140|hopper mantis @leaf
+        Cockroaches||300|beetle @clay
+         Termites||150|bug pale @bone|Cockroaches that went to live in town.
+          Mound-building termites|Macrotermes|30|bug pale @clay|Their towers breathe.|@0.0001 28 800 25,-12 -5,10 35,-3 102,15
+          Compass termites|Amitermes|15|bug pale @bone|Builds flat towers that point north.|@0.0001 28 900 131,-13 135,-15
+          Conehead termites|Nasutitermes|35|bug pale @umber||@0.0001 26 1900 -60,-5 -52,-12 145,-6
+        True bugs||310|beetle point @leaf
+         Pond skaters||100|bug skate @umber
+          Sea skaters|Halobates|45|bug skate @ash|The only insect on the open ocean.|@0.0001 27 0 -100,5 65,0 150,8
+          Common pond skaters|Gerris|50|bug skate @umber||@0.0001 14 700 12,52 -85,43 105,50
+         Water boatmen||200|beetle oar @moss
+          Lesser water boatmen|Corixa|40|beetle oar @moss|Eaten as cakes in Mexico.|@0.0001 17 700 -99,20 0,52 35,35
+         Cicadas||160|fly big @moss|Counts to seventeen in the dark.
+        Beetles||295|beetle @moss|One animal in four is a beetle.
+         Diving beetles||160|beetle dive @night
+          Great diving beetle|Dytiscus|40|beetle dive @moss||@0.002 10 600 15,55 -95,50 85,55
+         Scarabs and dung beetles||150|beetle horn @soot|Steers by the Milky Way.|@0.005 26 700 25,-20 32,26 78,20 130,-20
+         Ladybirds||100|beetle spots @ember||@0.00005 15 650 5,48 -100,40 115,35 35,48
+         Weevils||170|beetle snout @umber||@0.0001 24 1600 -65,-3 20,-2 110,0 145,-6
+         Stag beetles||150|beetle horn2 @clay||@0.003 17 1100 10,46 135,35 105,25 -80,36
+         Fireflies||110|beetle glow @soot||@0.0001 23 1200 -82,35 102,5 137,34 -55,-20
+        Wasps||245|bug wasp @glow
+         Paper wasps|Vespidae|140|bug wasp @glow|Taught the Chinese court to make paper, they say.|@0.0001 20 850 5,46 -85,35 125,35 -60,-22
+         Fig wasps|Agaonidae|75|bug wasp @umber|Born, wed and buried inside a fig.|@0.00001 25 2000 20,-2 105,2 -65,-5
+         Ants||140|bug ant @soot|Farmers, herders and soldiers for fifty million years before us.
+          Leafcutter ants|Atta|15|bug ant @ember|Grows mushrooms on cut leaves. The oldest farm on Earth.|@0.00001 25 1700 -60,-10 -88,16 -52,-22
+          Army ants|Eciton and Dorylus|90|bug ant @clay||@0.00001 25 1800 22,0 -70,-4 35,-1
+          Wood ants|Formica|40|bug ant @umber||@0.00001 7 650 25,60 95,57 -105,52 10,47
+          Weaver ants|Oecophylla|50|bug ant @leaf|Sews leaves together, using its children for glue.|@0.00001 26 1500 105,12 78,10 35,-8 142,-14
+          Honeypot ants|Myrmecocystus|20|bug ant big @glow||@0.0001 24 280 -110,32 132,-24
+         Bees||125|bug bee @glow|Wasps that turned vegetarian.
+          Honey bees|Apis|30|bug bee @glow|Dances a map.|@0.0001 20 900 15,42 30,-10 80,22 110,30
+          Bumblebees|Bombus|35|bug bee shag @soot||@0.0002 4 600 10,58 -110,52 90,35 -72,-42
+          Stingless bees|Meliponini|80|bug bee @soot||@0.00005 26 1900 -60,-8 -90,17 105,3 145,-15
+        Flies||250|fly @ash
+         Mosquitoes||200|fly thin @ash|Has killed more people than people have.|@0.000003 25 1500 20,3 -60,-4 100,15 90,24
+         Black flies and midges||175|fly @soot||@0.000002 2 550 30,66 -100,62 120,65 -5,57
+         Fruit flies|Drosophila|50|fly eye @flame|Has won six Nobel prizes.|@0.000001 22 1200 -155,20 25,-15 130,30 -75,0
+        Butterflies and moths||230|butterfly @flame
+         Monarchs|Danaus|5|butterfly @flame|Great-grandchildren find the tree their great-grandparents left.|@0.0005 18 750 -95,40 -100,20
+         Birdwings|Ornithoptera|20|butterfly big @leaf|Collected with a shotgun, the first time.|@0.002 26 2500 143,-6 125,0
+         Morphos|Morpho|25|butterfly big @sky|Blue without any blue in it.|@0.001 25 2100 -65,-5 -85,11
+         Hawk moths|Sphingidae|60|butterfly thick @clay||@0.002 23 1000 47,-19 10,42 80,15 25,-8
+         Silk moths|Bombyx and kin|40|butterfly thick @bone||@0.001 15 900 112,33 78,28 138,36
+     Starfish, vertebrates and their kin|Deuterostomes|550|star @flame|The mouth forms second.
+      Starfish and sea urchins|Echinoderms|525|star @flame
+       Sea lilies||485|flower lily sea @dusk
+       Sea urchins||450|urchin @plum
+       Sea cucumbers||445|worm fat sea @umber
+      Acorn worms and graptolites||520|worm sea @petal
+      Lancelets||520|fish long tiny @ice
+      Sea squirts||520|sponge @plum|Has a backbone when young, and thinks better of it.
+      Vertebrates|Backboned animals|518|fish long nojaw @umber
+       Lampreys and hagfishes||500|fish long nojaw @umber
+        Sea lamprey|Petromyzon|20|fish long nojaw @moss|A king of England is said to have died of a surfeit of them.|@1 10 0 -15,50 -65,42 -8,40
+        Hagfishes|Myxinidae|300|fish long nojaw @petal|Ties itself in a knot and slides out of trouble.|@0.5 6 0 5,62 -122,38 140,36 -70,-40
+       Conodonts||510-201|fish long tiny eye @ash
+       Placoderms||438-358|fish plated @ash
+        Dunkleosteus||382-358|fish plated big @ash|A bite like a guillotine, and its own jawbone for teeth.
+        Bothriolepis||387-360|fish plated @umber
+       Sharks and rays|Cartilaginous fishes|440|fish shark @smoke|Older than trees.
+        Ratfishes|Chimaeras|360|fish rat @ash
+        Sharks||420|fish shark @smoke
+         Megalodon|Otodus|23-3.6|fish shark big @ash|Teeth the size of a hand.
+         Great white shark|Carcharodon|10|fish shark @ash||@1200 16 0 18,-35 138,-36 -122,36 -70,40
+         Whale shark|Rhincodon|28|fish shark spots big @deep|The largest fish, and quite harmless.|@15000 27 0 73,5 113,-22 -88,20 122,10
+         Hammerheads|Sphyrna|20|fish shark hammer @smoke||@200 24 0 -90,0 -80,26 145,25 40,-25
+         Greenland shark|Somniosus|35|fish shark @umber|One caught lately was born around 1600.|@800 1 0 -50,68 -10,75 -75,63
+        Rays and skates||200|ray @umber
+         Manta rays|Mobula|20|ray big @soot|Seems to know itself in a mirror.|@1400 26 0 73,3 -157,20 137,9 -110,18
+         Stingrays|Dasyatidae|100|ray @umber||@60 24 0 -85,25 115,5 45,-20 150,-22
+         Skates|Rajidae|90|ray @clay||@20 7 0 -3,57 -62,43 -60,-50 145,-42
+       Bony fishes||425|fish @sky
+        Ray-finned fishes||420|fish @sky|Half of all the vertebrates there are.
+         Sturgeons||200|fish long plated @ash|Grows for a century.|@200 11 0 50,43 35,45 -90,46 130,48
+         Eels||110|fish long @moss|Nobody has ever seen one breed.
+          European and American eels|Anguilla|20|fish long @moss|Crosses an ocean to spawn, once, and dies.|@2 14 0 -55,28 -10,46 -72,38
+          Moray eels|Muraenidae|50|fish long spots @glow|Has a second set of jaws in its throat.|@8 26 0 145,-15 -80,20 40,-10 -155,18
+         Herrings and anchovies||150|fish small @ice||@0.2 9 0 0,60 -65,45 -78,-12 -10,30
+         Carps and minnows||160|fish @glow
+         Catfishes||140|fish whisk @umber
+         Piranhas||60|fish deep @ember
+         Salmon and trout||90|fish @dusk|Finds its way home by smell.
+          Atlantic salmon|Salmo|20|fish @dusk||@8 6 0 -20,60 -50,58 10,66
+          Pacific salmons|Oncorhynchus|15|fish @ember||@6 5 0 -145,56 165,55 -130,50
+         Cods||60|fish whisk @moss
+          Atlantic cod|Gadus|10|fish whisk @moss|It built Boston, Bergen and Lisbon.|@15 3 0 -52,47 25,72 -20,65
+         Anglerfishes||60|fish angler @night
+          Deep-sea anglers|Ceratiidae|40|fish angler @night|He bites her side, and is never seen again.|@5 2 0 -40,30 -140,20 90,-20 160,-30
+         Tunas and mackerels||60|fish tuna @deep
+          Bluefin tuna|Thunnus|10|fish tuna @deep|Warm-blooded, near enough.|@400 18 0 -45,38 150,35 -30,20 160,-32
+         Swordfish and marlins||55|fish sword @deep||@200 22 0 -30,0 -100,-5 85,-12 -170,15
+         Seahorses||25|seahorse @glow|He carries the young.|@0.02 24 0 118,-20 -78,25 110,8 145,-33
+         Clownfishes and wrasses||60|fish deep stripe @flame||@0.2 28 0 147,-17 125,2 73,4 38,20
+         Notothenioids|Icefishes|40|fish @ice|Antifreeze for blood, and in some no blood cells at all.|@2 -1 0 0,-68 -60,-62 165,-74 90,-65
+         Mudskippers||45|fish walk @moss
+          Atlantic mudskipper|Periophthalmus barbarus|10|fish walk @umber||@0.05 28 0 0,5 9,2 -12,10
+          Giant mudskipper|Periophthalmodon|10|fish walk @moss||@0.2 28 0 101,3 108,0 90,22
+          Blue-spotted mudskipper|Boleophthalmus|10|fish walk spots @sky||@0.05 25 0 120,25 131,33 113,-2 133,-12
+        Lobe-finned fishes||415|fish lobe @moss
+         Coelacanths||410|fish lobe @deep|Known only from fossils, until one turned up in a fish market in 1938.
+          Latimeria||80|fish lobe spots @deep||@80 17 0 43,-12 32,-28 125,2
+         Lungfishes||410|fish long lobe @umber
+          African lungfishes|Protopterus|100|fish long lobe @umber|Can sleep four years in dried mud.|@8 26 0 32,2 -5,12 25,-10
+          South American lungfish|Lepidosiren|100|fish long lobe @soot||@5 26 0 -60,-8 -57,-18
+          Australian lungfish|Neoceratodus|100|fish lobe @moss||@10 21 0 152,-26
+         Tiktaalik||375|newt fin @moss
+         Four-limbed animals|Tetrapods|375|newt @moss|All of them, whales and snakes included.
+          Ichthyostega||374-359|newt fin broad @moss|Seven toes on each hind foot.
+          Amphibians||340|newt @flame
+           Temnospondyls||330-120|newt broad @moss
+            Mastodonsaurus||247-201|newt broad big @moss|Six metres, of which a quarter is face.
+            Eryops||299-278|newt broad @umber
+            Koolasuchus||125-120|newt broad big @ash|The last of them, in rift valleys near the south pole.
+           Frogs||250|frog @sprout
+            Common frogs and toads|Rana and Bufo|40|frog @moss||@0.05 10 700 10,50 -80,42 110,42
+            Goliath frog|Conraua|30|frog big @moss|As heavy as a cat.|@3 25 2400 10,4
+            Poison frogs|Dendrobatidae|45|frog @ember|A meal of ants, turned into murder.|@0.003 25 2500 -72,2 -82,9 -62,-4
+            Tree frogs|Hylidae|65|frog @sprout||@0.01 24 1700 -55,-15 -88,30 147,-20 130,35
+            Cane toad|Rhinella|10|frog big @umber||@1 25 1300 -60,-15 -95,18
+            Burrowing frogs|Pyxicephalus|60|frog big @leaf||@1.4 24 550 25,-22 15,12 133,-20
+           Salamanders||165|newt spots @flame
+            Fire salamander|Salamandra|15|newt spots @glow|Lives in logs. When people burned the logs, out it came.|@0.03 11 950 10,46 22,42 -6,42
+            Axolotl|Ambystoma|10|newt gills @petal|Never grows up, and grows back.|@0.2 15 800 -99,19
+            Giant salamanders|Andrias|65|newt broad big @umber|Nearly two metres, and cries like a child.|@30 14 1200 110,31 134,35
+            Lungless salamanders|Plethodontidae|70|newt @clay||@0.005 12 1200 -83,36 -122,40 -92,16
+           Caecilians||200|snake blind @plum
+            Ringed caecilian|Siphonops|50|snake blind @deep|Feeds the young its own skin.|@0.05 25 1900 -58,-10 -50,-20 -70,3
+            African caecilians|Herpelidae|100|snake blind @dusk||@0.05 25 2000 12,2 38,-6 78,11
+          Animals with sealed eggs|Amniotes|318|lizard @clay|A pond of one's own, with a shell on.
+           Reptiles and birds|Sauropsids|315|lizard @moss
+            Tortoises and turtles||230|tortoise @moss
+             Odontochelys||220|turtle @moss|Half a shell, on the underside.
+             Galápagos and Aldabra tortoises|Chelonoidis, Aldabrachelys|20|tortoise big @ash|One of them met Darwin, and nearly met you.|@250 25 500 -90,-1 46,-9
+             Steppe and desert tortoises|Testudo and Gopherus|30|tortoise @sand||@4 21 280 62,38 -115,34 10,33 25,-31
+             Snapping turtles|Chelydridae|75|tortoise beak @moss||@20 18 1100 -88,38 -90,31
+             Sea turtles||110|turtle @shoal
+              Archelon||80-74|turtle big @deep|Four and a half metres long.
+              Green turtle|Chelonia|10|turtle @leaf|Finds its beach by the pull of the planet.|@160 26 0 -30,-8 148,-14 -85,12 55,-5
+              Leatherback|Dermochelys|50|turtle ridge @soot|Dives a kilometre for jelly.|@450 16 0 -45,35 -130,25 145,-5 -20,0
+              Loggerhead and hawksbill|Caretta, Eretmochelys|20|turtle @clay||@90 23 0 -75,28 20,36 137,28 45,-22
+            Lizards and snakes|Squamates|242|lizard @moss
+             Lizards||240|lizard @moss
+              Geckos|Gekkota|120|lizard bigeye @glow|Holds on by the pull between atoms.|@0.05 27 900 103,10 48,-18 135,-15 55,20
+              Chameleons|Chamaeleonidae|65|lizard chameleon @sprout|Eyes that go about separately.|@0.1 22 1200 47,-20 36,-4 -5,37
+              Iguanas|Iguanidae|60|lizard crest @leaf||@4 27 900 -88,15 -72,10 -100,22
+              Common lizard|Zootoca|5|lizard @umber|Lives inside the Arctic Circle, by keeping its eggs indoors.|@0.004 5 650 25,63 90,58 5,54
+              Komodo dragon|Varanus komodoensis|4|lizard big @ash|Three metres, venomous, and a good swimmer.|@80 28 1000 120,-8
+              Megalania|Varanus priscus|2-0.04|lizard big @umber|A Komodo dragon twice over.
+              Thorny devil|Moloch|10|lizard spike @flame|Drinks with its skin.|@0.09 27 230 128,-25
+              Mosasaurs||98-66|croc paddle @deep|Lizards that took the sea while their cousins had the land.
+               Mosasaurus||82-66|croc paddle big @deep|As long as a bus with a trailer.
+              Snakes||150|snake @ochre
+               Titanoboa||60-58|snake big @moss|A tonne of snake, in the first rainforest.
+               Boas and pythons|Boidae, Pythonidae|70|snake spots @umber|Still has hip bones.|@40 27 1500 -58,-6 105,5 20,5 145,-14
+               Vipers and rattlesnakes|Viperidae|50|snake spots @sand|Sees the warmth of a mouse.|@1 21 350 -108,33 40,38 20,-22 75,24
+               Cobras and mambas|Elapidae|35|snake hood @soot||@3 26 900 78,20 32,-15 135,-25 105,18
+               Adder|Vipera berus|5|snake spots @ash||@0.1 5 600 20,60 75,57
+               Sea snakes||10|snake sea @ochre
+                Yellow-bellied sea snake|Hydrophis platurus|5|snake sea @glow|Drinks the rain where it floats on the sea.|@0.3 27 0 -100,10 80,5 155,0
+                Banded sea kraits|Laticauda|10|snake sea stripe @ice||@1.5 28 0 122,12 168,-18 105,5
+            Tuatara||240|lizard crest @moss|Not a lizard. Has a third eye on top, and takes a century over life.
+            Ichthyosaurs||249-90|fish shark eye @deep
+             Ophthalmosaurus||165-145|fish shark eye @deep|Eyes the size of a football.
+             Shonisaurus||227-208|fish shark eye big @ash
+            Plesiosaurs||205-66|plesio @sea
+             Elasmosaurus||80-77|plesio long @deep|Seventy-two bones in the neck. The first drawing put the head on the tail.
+             Liopleurosaurus||166-155|plesio short @ash
+            Ruling reptiles|Archosaurs|250|croc @moss
+             Crocodilians||95|croc @moss
+              Deinosuchus||82-73|croc big @moss|Ate dinosaurs.
+              Nile crocodile|Crocodylus niloticus|8|croc @moss|Carries its young in its mouth.|@400 26 900 32,2 32,20 25,-17 48,-17
+              Saltwater crocodile|Crocodylus porosus|8|croc big @ash||@600 27 1700 132,-13 145,-5 115,2 88,22
+              Alligators|Alligator|15|croc blunt @soot||@250 20 1300 -83,29 -91,31 118,31
+              Caimans|Caimaninae|60|croc blunt @moss||@60 26 1900 -57,-17 -62,-4
+              Gharial|Gavialis|10|croc thin @moss||@250 25 1200 84,27 71,28
+             Pterosaurs||228-66|bat ptero @clay|The first backbones off the ground.
+              Pteranodon||86-84|bat ptero crest @bone
+              Quetzalcoatlus||68-66|bat ptero big @ash|Stood as tall as a giraffe, and flew.
+             Dinosaurs||240|dino stride @clay
+              Stegosaurs||170-120|quad stout hump plates smallhead longtail @moss
+               Stegosaurus||155-145|quad stout hump plates smallhead longtail @moss|Lived longer ago for Tyrannosaurus than Tyrannosaurus did for us.
+              Ankylosaurs||168-66|quad low armour club @ash
+              Duck-billed dinosaurs|Hadrosaurs|86-66|dino duck @moss
+              Horned dinosaurs||160-66|quad stout frill horn3 beak @clay
+               Protoceratops||75-71|quad stout frill beak @sand
+               Triceratops||68-66|quad stout frill horn3 beak big @clay
+              Sauropods||200-66|dino tower @ash
+               Diplodocus||154-152|dino tower @moss
+               Brachiosaurus||154-150|dino tower tall @ash
+               Argentinosaurus||96-92|dino tower big @umber|Seventy tonnes, from an egg like a melon.
+              Theropods||231|dino stride @clay
+               Allosaurus||155-145|dino stride @moss
+               Spinosaurus||100-94|dino stride sail @clay
+               Tyrannosaurus||68-66|dino stride big @umber|Lived nearer in time to us than to Stegosaurus.
+               Velociraptor||75-71|dino stride plume @clay|The size of a turkey, and as feathered.
+               Birds||165|bird @umber|The dinosaurs that did not die.
+                Archaeopteryx||151-148|bird toothed longtail @soot
+                Ostriches and their kin|Ratites|80|bird runner @soot
+                 Ostrich|Struthio|20|bird runner @soot||@110 26 350 22,-22 35,-2 10,16 45,28
+                 Emu and cassowaries|Casuariidae|35|bird runner shag @umber|In 1932 the Australian army went to war with emus, and lost.|@40 23 450 133,-28 145,-12
+                 Rheas|Rhea|30|bird runner @ash||@25 17 700 -60,-32 -48,-14
+                 Moa|Dinornis and kin|20-0.0006|bird runner big shag @clay|Four metres tall, and lost its wings altogether.|@200 10 1300 170,-44 175,-39
+                 Elephant birds|Aepyornis|20-0.001|bird runner big @ash|An egg that would hold a hundred and fifty hen's eggs.|@600 23 800 45,-22
+                 Kiwis|Apteryx|50|bird kiwi @umber|Lays an egg a quarter of its own weight.|@2.5 12 1600 174,-38
+                Ducks and geese||70|bird duck @moss
+                 Mallard and dabbling ducks|Anas|15|bird duck @moss||@1.1 9 650 10,54 -100,45 110,45 35,55
+                 Geese|Anser and Branta|12|bird duck neck @ash|Crosses the Himalaya on the way to work.|@4 -3 350 -95,62 70,70 -20,65 150,67
+                 Swans|Cygnus|15|bird duck neck @snow||@10 6 650 30,58 -110,60 145,-36 130,45
+                 Eiders|Somateria|10|bird duck @soot||@2 -4 0 20,74 -60,62 -165,65
+                Chickens and pheasants||65|bird fowl @clay
+                 Junglefowl|Gallus|5|bird fowl @ember|There are now thirty billion of them.|@1.2 26 1600 101,17 82,22 110,-7
+                 Turkeys|Meleagris|10|bird fowl fan @umber||@7 15 900 -88,36 -100,24
+                 Grouse and ptarmigan|Tetraoninae|10|bird fowl @snow||@0.8 -2 500 25,66 -120,62 105,62 -40,66
+                Pigeons||60|bird small @smoke
+                 Dodo|Raphus|10-0.0003|bird dodo @smoke|Found in 1598. Gone in sixty-four years.|@14 24 1700 57,-20
+                 Rock dove|Columba|10|bird small @smoke||@0.3 17 500 15,38 45,32 75,30
+                 Passenger pigeon|Ectopistes|10-0.0001|bird small @dusk|Three thousand million of them. The last was called Martha.|@0.3 10 950 -84,41 -90,44
+                Hummingbirds||42|bird needle @shoal
+                 Sword-billed hummingbird|Ensifera|15|bird needle @leaf|Bill longer than its body.|@0.012 13 1700 -74,4 -78,-6
+                 Woodstars and bee hummingbirds|Mellisugini|7|bird needle @petal|One of them is the smallest bird there is: two paper clips.|@0.0025 24 1300 -80,22 -60,-12 -100,20
+                 Rufous hummingbird|Selasphorus|5|bird needle @flame||@0.003 9 1000 -125,50 -148,60
+                Penguins||62|bird penguin @soot|Its nearest cousins are albatrosses.
+                 Waimanu||62-60|bird auk @ash
+                 Giant penguins|Kumimanu|60-25|bird penguin big @soot|As heavy as a gorilla.
+                 Emperor penguin|Aptenodytes|2|bird penguin big @soot|Winters on the ice with an egg on its feet.|@30 -20 0 0,-70 165,-74 -45,-76 95,-66
+                 Adélie and gentoo|Pygoscelis|4|bird penguin @soot||@5 -4 0 -58,-63 60,-67 140,-66 -35,-55
+                 Little penguin|Eudyptula|3|bird penguin small @sky||@1.1 14 0 146,-40 172,-42
+                 Banded penguins|Spheniscus|4|bird penguin @ash|One kind lives on the equator.|@4 15 0 -71,-20 18,-33 -91,-1 -65,-42
+                Albatrosses and petrels||60|bird glide @snow
+                 Wandering albatross|Diomedea|10|bird glide @snow|The longest wings there are. Can go years without seeing land.|@8 5 0 -37,-53 50,-46 160,-52 -120,-50
+                 Shearwaters|Puffinus|15|bird glide @soot||@0.5 13 0 -10,40 175,-37 -140,45 -30,0
+                 Storm petrels|Hydrobatidae|30|bird glide small @soot||@0.04 10 0 -30,55 -85,-20 -170,30
+                Pelicans||30|bird pelican @snow
+                 White pelicans|Pelecanus|15|bird pelican @snow||@10 24 0 30,45 32,0 -92,29 140,-30
+                 Shoebill|Balaeniceps|30|bird pelican tall @smoke|Stands still for an hour, and then does not.|@6 25 1100 31,7
+                Gannets, cormorants and frigatebirds||55|bird glide @soot
+                 Gannets and boobies|Morus and Sula|15|bird glide @snow||@3 14 0 -10,57 18,-33 -90,0 -60,47
+                Flamingos and grebes||45|bird stilt @petal
+                 Flamingos|Phoenicopterus|10|bird stilt @petal|Pink from the shrimps, white without.|@3 24 400 36,-2 -67,-22 4,43 72,24
+                Cranes and rails||60|bird stilt @ash
+                 Cranes|Grus|10|bird stilt @ash||@5 7 600 100,55 -98,42 25,60 125,45
+                 Terror birds|Phorusrhacidae|60-1.8|bird runner hook big @umber|When South America was an island, this is what ran it.
+                Auks and puffins||35|bird auk @soot
+                 Great auk|Pinguinus|5-0.0002|bird auk big @soot|The first bird to be called a penguin. The last two were killed for a collector in 1844.|@5 4 0 -23,64 -53,49 -7,58
+                 Puffins|Fratercula|5|bird auk @flame||@0.5 5 0 -18,65 -55,50 -150,57
+                 Guillemots and murres|Uria|8|bird auk @soot||@1 -1 0 20,74 -65,67 -170,60
+                Gulls, terns and waders||55|bird glide small @snow
+                 Arctic tern|Sterna|5|bird glide small @snow|Sees two summers a year and more daylight than anything alive.|@0.1 -2 0 -40,72 -30,-65 60,75
+                Hawks and eagles||60|bird hook @umber
+                 Golden eagle|Aquila|10|bird hook @umber||@4.5 4 450 -110,42 75,45 15,64 100,48
+                 Haast's eagle|Hieraaetus moorei|2-0.0006|bird hook big @clay|Hunted moa, and died with them.|@13 8 1300 170,-43
+                 Harpy eagle|Harpia|10|bird hook crest @ash|Lifts monkeys out of trees.|@6 26 2200 -62,-3 -78,8
+                 Condors|Cathartidae|30|bird hook glide @soot||@11 8 400 -70,-25 -118,36 -68,-45
+                 Old World vultures|Gyps|10|bird hook glide @sand|Clears up. Nobody thanks it.|@7 24 450 35,-3 78,24 45,35 25,-22
+                Owls||60|bird owl @clay
+                 Snowy owl|Bubo scandiacus|4|bird owl @snow||@2 -10 250 -100,71 80,73 -160,70
+                 Eagle owls|Bubo bubo|5|bird owl @clay||@2.8 8 550 20,55 95,50 40,40
+                 Barn owls|Tyto|15|bird owl @sand|Hears a mouse's heart, or near enough.|@0.4 18 750 0,45 -95,33 30,-20 143,-33
+                Woodpeckers, toucans and hornbills||60|bird toucan @soot
+                 Toucans|Ramphastidae|15|bird toucan @soot||@0.5 25 2100 -58,-6 -85,11
+                 Hornbills|Bucerotidae|45|bird toucan @flame|He walls her into the tree and brings supper.|@2.5 26 1700 102,3 20,2 75,13
+                Falcons||50|bird hook @smoke
+                 Peregrine falcon|Falco|3|bird hook @smoke|The fastest animal alive, and it is falling.|@0.9 9 600 -5,54 -115,50 145,-30 130,60
+                Parrots||55|bird wise @leaf
+                 Macaws|Ara|10|bird wise longtail @ember||@1 26 2000 -60,-8 -88,16
+                 Cockatoos|Cacatuidae|28|bird wise crest @snow|One in Sydney teaches the others to open bins.|@0.8 22 600 140,-25 150,-33 135,-13
+                 African grey parrot|Psittacus|5|bird wise @ash|One named Alex could count to six and asked what colour he was.|@0.45 25 1900 15,1 25,0
+                 Kea|Nestor|5|bird wise hook @moss|Dismantles cars.|@0.9 6 1800 169,-44
+                Songbirds||53|bird small @flame|Began in Australia.
+                 Lyrebirds|Menura|30|bird small fan @umber|Does an excellent camera shutter.|@1 15 1100 149,-36
+                 Birds of paradise|Paradisaeidae|24|bird small plume @flame||@0.2 23 2800 142,-6
+                 Crows and ravens|Corvus|17|bird wise @night|Remembers your face, and tells the others.|@0.6 6 600 15,58 -105,48 100,50 78,22
+                 Sparrows and finches|Passeroidea|30|bird small @clay||@0.025 13 550 30,45 -98,40 110,40 -65,-32
+                 Darwin's finches|Geospizinae|1.5|bird small beak @soot|Eighteen beaks from one, in the time it took to make a lake.|@0.02 25 500 -90,-0.5
+                 Thrushes and nightingales|Turdidae|25|bird small @umber||@0.08 9 800 5,50 -80,43 90,57
+                 Weavers|Ploceidae|15|bird small @glow||@0.03 26 750 30,-8 5,10 80,20
+           Mammals and their forerunners|Synapsids|318|lizard sail @clay
+            Pelycosaurs||310-260|lizard sail @clay
+             Dimetrodon||295-272|lizard sail @clay|Sold with the dinosaurs. Nearer to you.
+             Edaphosaurus||303-272|lizard sail @moss
+            Dicynodonts||270-201|quad stout low beak tusk @umber
+             Lystrosaurus||255-250|quad stout low beak tusk @umber|After the Great Dying, nearly every backbone on land was one of these.
+            Gorgonopsians||265-252|quad low sabre longtail @ash
+            Cynodonts||260|quad low longtail snout @umber
+             Mammals||205|quad low longtail snout @umber|Hair, milk, and three bones borrowed from the jaw to hear with.
+              Morganucodon||205-180|quad low longtail snout @umber|The size of a thumb, and out only at night.
+              Monotremes||190|quad low bill flattail @umber
+               Steropodon||100-96|quad low bill @umber
+               Platypus|Ornithorhynchus|5|quad low bill flattail @umber|Bill, eggs, venom, and no stomach. The first one sent to London was searched for stitches.|@1.5 15 1000 148,-36 146,-42 152,-28
+               Echidnas|Tachyglossidae|20|quad low quill thinsnout @sand|Its young is called a puggle.|@5 19 600 135,-28 118,-30 142,-6 146,-22
+              Multituberculates||168-34|quad low thintail @clay|Gnawed for a hundred and thirty million years, until rodents did it better.
+              Pouched and placental mammals|Therians|160|quad low longtail snout @umber
+               Marsupials||125|quad low longtail pouch @clay|Began in the north, walked to Australia by way of Antarctica.
+                Opossums|Didelphimorphia|65|quad low thintail whitehead @ash|The only one to go back north.|@2.5 20 1300 -55,-18 -85,34 -90,16
+                Thylacosmilus||9-3|quad cat sabre @clay|A pouched sabre-tooth.
+                Thylacine|Tasmanian tiger|4-0.0001|quad dog stripe longtail @sand|The last one died in Hobart zoo on a cold night in 1936.|@20 15 700 146,-42 148,-32 122,-32
+                Tasmanian devil|Sarcophilus|1|quad low stout @soot||@8 12 900 146.5,-42 145,-37
+                Quolls and dunnarts|Dasyuromorphia|24|quad low spots longtail @umber||@0.3 21 500 135,-23 120,-28 150,-26
+                Marsupial moles|Notoryctes|20|quad low mole @glow||@0.05 25 230 129,-25
+                Bandicoots and bilbies|Peramelemorphia|25|quad low ear2 snout @sand||@1.2 23 500 125,-20 144,-24
+                Koala|Phascolarctos|25|quad low climb bigear notail @ash|Sleeps twenty hours, to get over lunch.|@9 18 800 152,-29 144,-38
+                Wombats|Vombatidae|25|quad low stout bobtail @umber|Its dung is cubic.|@30 13 750 148,-37 138,-33
+                Diprotodon||2.6-0.04|quad stout low big @ash|A wombat the size of a rhinoceros.
+                Marsupial lion|Thylacoleo|2-0.04|quad cat stripe @clay
+                Possums and gliders|Phalangeriformes|50|quad low climb longtail @ash||@2 20 1300 150,-30 143,-6 146,-17
+                Kangaroos||28|hop @clay
+                 Procoptodon||2-0.045|hop big @clay|Short-faced, three metres tall, and probably walked.
+                 Red kangaroo|Osphranter rufus|2|hop big @ember||@80 24 300 138,-27 125,-25 145,-25
+                 Grey kangaroos|Macropus|3|hop big @ash||@55 17 650 149,-31 118,-32
+                 Wallabies|Notamacropus|8|hop @umber||@14 20 1000 152,-26 132,-14 146,-41
+                 Tree kangaroos|Dendrolagus|7|hop climb @clay|Not very good at it.|@9 21 2500 142,-5 145,-16
+               Placental mammals|Eutherians|160|quad low longtail snout @umber
+                Early placental mammals||160-66|quad low longtail snout @umber|Small, furry, nocturnal and patient. Then the sky fell on everyone else.
+                 Juramaia||160-155|quad low longtail snout @umber
+                African mammals|Afrotheria|80|quad low longtail thinsnout @clay|One family, from a mouse to an elephant. Nobody guessed until someone read the genes.
+                 Tenrecs and golden moles||65|quad low quill snout @glow
+                  Tenrecs|Tenrecidae|50|quad low quill snout @sand|What Madagascar has for hedgehogs, and shrews, and otters.|@0.8 22 1500 47,-19
+                 Elephant shrews|Macroscelidea|50|quad low thinsnout longtail leg1.3 @clay||@0.1 24 600 35,-5 20,-25
+                 Aardvark|Orycteropus|15|quad low ear2.4 snout stout @dusk|The last of its order.|@60 24 650 28,-12 0,11
+                 Hyraxes|Hyracoidea|50|quad low stout notail @umber|Looks like a guinea pig. Is not.|@3 21 500 36,0 22,-30 37,28
+                 Sirenians||50|whale manatee @ash
+                  Pezosiren||48-46|quad low stout longtail @ash|A sea cow that could walk.
+                  Steller's sea cow|Hydrodamalis|2-0.0003|whale manatee big @umber|Eight metres long. Known to science for twenty-seven years.|@8000 4 0 167,55
+                  Dugong|Dugong|20|whale manatee fluke @ash|Sailors took it for a mermaid. It had been a long voyage.|@400 26 0 114,-24 145,-13 42,-15 52,25
+                  Manatees|Trichechus|15|whale manatee @ash||@500 26 0 -81,27 -55,-2 -12,8 -88,18
+                 Elephants, mammoths and mastodons|Proboscideans|60|quad stout trunk tusk bigear @ash
+                  Moeritherium||37-35|quad low stout snout @ash|No trunk yet, only ambitions.
+                  Deinotheres||28-1|quad stout trunk tuskdown @ash|Tusks that pointed at the ground. Nobody knows why.
+                  Mastodons|Mammutidae|27-0.01|quad stout trunk tusk shag @clay|Ate twigs, where mammoths ate grass.
+                   American mastodon|Mammut americanum|3.7-0.011|quad stout trunk tusk shag @clay|No nearer to elephants than you are to a monkey.|@5000 7 850 -85,40 -93,37 -77,43
+                  Gomphotheres||24-0.011|quad stout trunk tusk4 @umber
+                   Platybelodon||15-11|quad stout trunk shovel @umber|A jaw like a spade.
+                   Notiomastodon||2-0.011|quad stout trunk tusk @umber|The elephant that South America had.|@4500 21 1000 -55,-15 -65,-30 -78,0
+                  Elephants and mammoths|Elephantidae|7.5|quad stout trunk tusk bigear @ash
+                   African elephants|Loxodonta|6|quad stout trunk tusk bigear2 @ash|Has a word for bees, and one for people.
+                    African bush elephant|Loxodonta africana|2|quad stout trunk tusk bigear2 @ash||@6000 25 700 28,-18 36,-3 10,12 20,-20
+                    African forest elephant|Loxodonta cyclotis|2|quad stout trunk tuskdown bigear @umber|Plants more trees than any forester.|@3000 25 1900 14,1 24,0
+                   Straight-tusked elephant|Palaeoloxodon|1.5-0.004|quad stout trunk tusk bigear big @ash|Thirteen tonnes, and gone from the mainland thirty thousand years ago. On Sicily it shrank to the size of a pony.
+                    Dwarf elephants of the Mediterranean|Palaeoloxodon tiliensis|0.4-0.004|quad stout trunk tusk bigear @clay|Their skulls, with one great hole in front, may have been the first Cyclops.|@300 17 550 27.4,36.4 33,35
+                   Asian elephant|Elephas|5.5|quad stout trunk tusk @ash|Nearer to a mammoth than to an African elephant.|@4000 25 1600 78,12 100,16 92,26 103,1
+                   Mammoths|Mammuthus|6-0.004|quad stout trunk tuskbig shag hump @umber
+                    Steppe mammoth|Mammuthus trogontherii|1.8-0.2|quad stout trunk tuskbig hump big @umber
+                    Columbian mammoth|Mammuthus columbi|1.5-0.011|quad stout trunk tuskbig hump big @clay|Little hair and enormous tusks.|@9500 13 450 -105,37 -100,28 -115,40
+                    Woolly mammoth|Mammuthus primigenius|0.7-0.004|quad stout trunk tuskbig shag hump @umber|The last lived on Wrangel Island while the pyramids went up.|@6000 -14 280 105,68 150,68 70,65 -150,66 -178,71
+                    Pygmy mammoth|Mammuthus exilis|0.08-0.013|quad stout trunk tusk hump @clay|As tall as a person, on the Channel Islands of California.|@760 14 450 -119.8,34
+                Sloths, anteaters and armadillos|Xenarthrans|66|quad low armour thintail @sand|South America's own.
+                 Armadillos and glyptodonts|Cingulata|58|quad low armour thintail @sand
+                  Glyptodon||2.5-0.011|quad low armour club big @sand|A car, with a tail like a mace.|@1800 19 800 -60,-32 -55,-20
+                  Nine-banded armadillo|Dasypus|10|quad low armour thintail @sand|Always has identical quadruplets.|@4 21 1000 -97,28 -55,-15 -88,17
+                  Giant armadillo|Priodontes|10|quad low armour thintail @ash||@35 25 1600 -56,-12 -70,2
+                 Sloths and anteaters|Pilosa|58|quad shag sloth @moss
+                  Megatherium||5-0.012|quad shag sloth rear big @umber|As big as an elephant, and stood up to eat trees.|@4000 14 650 -62,-34 -66,-20
+                  Shasta ground sloth|Nothrotheriops|2-0.012|quad shag sloth rear @clay|Its dung lies fresh in the caves of the Grand Canyon.|@250 16 250 -112,35 -106,32
+                  Three-toed and two-toed sloths|Bradypus, Choloepus|30|quad shag sloth @moss|Comes down once a week.|@5 26 2200 -60,-4 -84,10
+                  Giant anteater|Myrmecophaga|10|quad thinsnout bushtail shag @ash|A tongue as long as your arm.|@38 25 1500 -52,-15 -66,3
+                Northern mammals|Boreoeutheria|85|quad low longtail snout @umber
+                 Rodents, rabbits and primates|Euarchontoglires|80|quad low thintail @clay
+                  Rodents||62|quad low thintail ear1.3 @clay|Two mammals in every five.
+                   Mice and rats|Muroidea|45|quad low thintail ear1.5 @clay
+                    Brown and black rats|Rattus|5|quad low thintail ear1.3 @umber|Has been everywhere we have, usually first.|@0.35 22 1200 102,18 80,20 120,28
+                    House and wood mice|Mus and Apodemus|12|quad low thintail ear1.8 @sand||@0.02 13 550 45,35 10,50 115,42
+                    Voles and lemmings|Arvicolinae|7|quad low bobtail @clay|Does not jump off cliffs. A film crew threw them.|@0.06 -8 400 30,69 -110,66 100,70 60,58
+                    Hamsters|Cricetinae|15|quad low bobtail stout @ochre||@0.3 7 350 45,48 105,45
+                   Beavers and their kin|Castoridae|40|quad low flattail stout @umber
+                    Giant beaver|Castoroides|3-0.01|quad low flattail stout big @umber|The size of a bear.|@100 7 850 -86,42 -78,39
+                    Beavers|Castor|8|quad low flattail stout @umber|The only other animal that sees a valley and wants a lake.|@22 4 700 -95,53 25,57 80,57
+                   Squirrels and marmots|Sciuridae|36|quad low bushtail ear1.2 @flame||@0.6 5 600 -80,46 30,57 100,53 85,36
+                   Porcupines|Hystricidae, Erethizontidae|35|quad low quill @ash||@14 21 800 30,-15 80,20 -105,45 10,35
+                   Mole-rats|Bathyergidae|30|quad low mole notail @petal|Lives like an ant, thirty years, with no cancer to speak of.|@0.05 25 400 43,6 22,-32
+                   Capybara and guinea pigs|Caviidae|20|quad low stout notail @clay|Everyone's friend.|@50 24 1400 -57,-18 -67,7
+                   Josephoartigasia||4-2|quad stout low notail @clay|A guinea pig of one tonne.
+                   Chinchillas and viscachas|Chinchillidae|30|quad low ear2 bushtail @ash||@2 7 250 -68,-22 -69,-38
+                  Rabbits, hares and pikas||55|quad low ear3 bobtail @sand
+                   European rabbit|Oryctolagus|4|quad low ear2.4 bobtail @umber||@1.6 15 550 -5,39 3,43
+                   Hares|Lepus|7|quad low ear3 bobtail leg1.3 @sand||@4 5 450 15,52 -105,42 75,50 22,-25
+                   Arctic and mountain hares|Lepus arcticus, timidus|2|quad low ear2.4 bobtail leg1.2 @snow||@4.5 -12 250 -85,75 60,68 130,68
+                   Pikas|Ochotona|15|quad low ear1.2 notail @sand|Makes hay.|@0.15 -2 350 92,34 -110,45 105,50
+                  Tree shrews||55|quad low bushtail snout @umber||@0.15 25 2300 113,1 101,16
+                  Colugos||55|bat glide @ash|Nearest living relative of the primates, and a kite.
+                  Primates||62|ape tail @clay
+                   Lemurs, lorises and bushbabies|Strepsirrhines|55|ape tail snout @ash
+                    Giant lemurs|Archaeoindris|10-0.001|ape big @umber|As big as a gorilla, in the trees of Madagascar.|@160 18 1300 47,-18.5
+                    Ring-tailed and brown lemurs|Lemuridae|20|ape tail stripe snout @ash|Settles arguments by smell.|@2.5 24 1000 45,-23 49,-15
+                    Aye-aye|Daubentonia|40|ape tail bigear @soot|Taps on wood and listens for lunch.|@2.5 24 2200 49.5,-17
+                    Bushbabies and lorises|Lorisoidea|40|ape tail bigeye bigear @sand||@0.3 24 1200 30,-8 5,8 103,8
+                   Tarsiers||55|ape tail bigeye @clay|Each eye is heavier than its brain.
+                   Monkeys of the Americas|Platyrrhines|40|ape tail long @clay|Crossed the Atlantic on a raft of driftwood.
+                    Howler and spider monkeys|Atelidae|20|ape tail long @soot||@8 25 1900 -62,-5 -88,16 -55,-22
+                    Capuchins and squirrel monkeys|Cebidae|20|ape tail @ochre|Has been cracking nuts with stones for three thousand years.|@3 25 1700 -48,-14 -70,-2
+                    Marmosets and tamarins|Callitrichidae|15|ape tail small shag @glow||@0.4 25 1900 -45,-20 -72,-6
+                   Monkeys of Africa and Asia|Cercopithecoids|30|ape tail @umber
+                    Baboons|Papio|2|ape tail dog @sand||@25 23 700 35,-2 27,-25 40,10
+                    Macaques|Macaca|5.5|ape tail pink @clay|Some bathe in hot springs, and one took a selfie that went to court.|@9 17 1300 137,36 80,25 108,25 -4,34
+                    Colobus and langurs|Colobinae|15|ape tail long @soot||@10 24 1700 25,1 80,15 108,15
+                   Apes|Hominoids|28|ape @soot|No tail.
+                    Gibbons|Hylobatidae|17|ape arm @bone|Sings duets.|@6.5 25 2300 102,16 111,1
+                    Gigantopithecus||2-0.25|ape big @clay|Three metres of it, known from teeth in chemists' shops.
+                    Orangutans|Pongo|14|ape arm shag @flame|Makes an umbrella out of a leaf.|@65 26 2700 113,0 98,3
+                    Gorillas|Gorilla|9|ape big knuckle @soot||@140 22 1800 12,1 29,-1
+                    Chimpanzees and bonobos|Pan|7|ape knuckle @soot|One letter in a hundred of its genes differs from ours.|@45 24 1700 15,4 23,-1 -8,8
+                    Walking apes|Hominins|6.5|ape upright @umber
+                     Australopiths|Lucy and kin|4.2-1.9|ape upright small @umber|Walked first and thought about it later.
+                     Homo erectus||1.9-0.11|human @clay|Took fire out of Africa, and kept both for a million and a half years.
+                     Homo floresiensis||0.7-0.05|human small @clay|A metre tall, on an island with small elephants and large rats.
+                     Denisovans||0.4-0.03|human stout @umber|Known from a finger, some teeth, and the genes of Papuans.
+                     Neanderthals||0.4-0.04|human stout @dusk|Most people alive carry a little of them.
+                     Humans|Homo sapiens|0.3|human @umber|Tells stories, some of them true.|@60 21 700 38,8 44,33 31,28 110,34 74,28 -98,19 -75,-10 6,12
+                 Bats, hoofed animals and hunters|Laurasiatheria|78|quad low longtail snout @umber
+                  Hedgehogs, shrews and moles|Eulipotyphla|68|quad low quill snout @umber
+                   Hedgehogs|Erinaceinae|20|quad low quill snout @umber||@0.8 11 550 10,50 60,42 115,40 25,-28
+                   Shrews|Soricidae|45|quad low thinsnout thintail @ash|Starves in half a day.|@0.01 5 700 35,60 -95,52 120,55 15,8
+                   Moles|Talpidae|40|quad low mole @soot||@0.09 10 850 5,51 -80,41 138,36
+                   Solenodons|Solenodon|68|quad low thinsnout thintail stout @clay|Venomous, and older than most mountains.|@0.9 24 1500 -71,19 -76,20.5
+                  Bats||55|bat @umber|One mammal in five.
+                   Fruit bats|Pteropodidae|28|bat fox @clay|A face like a puppy and a wing like an umbrella.|@0.8 26 1700 125,-2 80,12 25,0 147,-17
+                   Horseshoe and leaf-nosed bats|Rhinolophidae|40|bat leaf @umber||@0.02 21 1000 15,40 105,20 30,-12
+                   Vampire bats|Desmodus|15|bat @ash|Shares its supper with friends who have had none.|@0.03 25 1500 -60,-14 -92,17
+                   Little brown and mouse-eared bats|Myotis|20|bat ear2 @umber||@0.008 9 700 -90,45 15,50 120,45
+                   Free-tailed bats|Molossidae|40|bat long @smoke|Twenty million in one cave in Texas.|@0.012 19 600 -100,29 25,-20 135,-27
+                  Pangolins||50|quad low armour scale thinsnout longtail @clay|Scales like a pine cone. Rolls up, and so is easily carried off.|@12 24 1600 103,15 15,2 32,-18
+                  Odd-toed ungulates|Horses, tapirs, rhinoceroses|56|quad leg1.2 neck1.2 mane @umber
+                   Brontotheres||56-34|quad stout horny2 @ash
+                   Tapirs|Tapirus|25|quad stout low snout notail @soot|Has not seen a reason to change.|@220 25 2100 -60,-8 101,4 -85,12
+                   Rhinoceroses|Rhinocerotidae|45|quad stout nose2 @ash
+                    Paraceratherium||34-23|quad stout leg1.4 neck1.8 big @ash|The largest land mammal there has been. A rhinoceros on stilts, without the horn.
+                    Elasmotherium||2.6-0.039|quad stout shag nose1big @umber|One horn, taller than a man. Perhaps the unicorn.
+                    Woolly rhinoceros|Coelodonta|3.6-0.014|quad stout shag nose2 @clay||@2400 -9 300 90,62 60,60 125,63
+                    White and black rhinoceroses|Ceratotherium, Diceros|7|quad stout nose2 @ash||@1900 24 600 30,-22 36,-3 18,10
+                    Asian rhinoceroses|Rhinoceros, Dicerorhinus|15|quad stout nose1 @smoke||@1700 24 1900 88,26 106,-6 100,6
+                   Horses|Equidae|56|quad leg1.2 neck1.2 mane @umber
+                    Dawn horse|Eohippus|56-50|quad low leg1.1 longtail @clay|The size of a fox, with toes.
+                    Mesohippus||37-30|quad leg1.1 neck1.1 mane @sand
+                    Merychippus||17-11|quad leg1.2 neck1.2 mane @clay|First to eat grass, and first to need the teeth for it.
+                    Wild horses|Equus ferus|2|quad leg1.2 neck1.2 mane bushtail @umber|Born in America, gone from there ten thousand years ago, and brought back by ship.|@400 2 330 100,47 65,50 -105,45 20,52
+                    Zebras|Equus quagga|1.5|quad leg1.15 neck1.1 mane stripe @snow|The stripes are for the flies.|@300 23 650 35,-3 26,-20 16,-20
+                    Asses and onagers|Equus africanus, hemionus|2|quad leg1.1 neck1.1 mane ear2 @ash||@230 20 180 42,12 58,34 95,40
+                  Even-toed ungulates|Artiodactyls|55|quad leg1.15 horn @clay
+                   Camels and llamas|Camelidae|45|quad leg1.4 neck1.7 hump @sand|American, until the last ice age.
+                    Western camel|Camelops|4-0.011|quad leg1.4 neck1.7 hump @clay||@800 13 300 -110,37 -118,35
+                    Dromedary and Bactrian camels|Camelus|5|quad leg1.4 neck1.7 hump @sand||@600 19 110 50,22 100,43 20,27
+                    Guanaco and vicuña|Lama|3|quad leg1.3 neck1.7 @clay||@100 8 250 -69,-20 -69,-45
+                   Pigs and peccaries|Suina|40|quad stout low pig @umber
+                    Wild boar|Sus|4|quad stout low pig shag @umber||@90 14 800 20,48 115,32 85,22 110,-2
+                    Warthog and bushpig|Phacochoerus|5|quad stout low pig tusk @ash||@80 25 700 32,-10 5,11
+                    Peccaries|Tayassuidae|30|quad stout low pig @soot||@25 23 1300 -56,-14 -104,27
+                   Entelodonts||37-16|quad stout pig leg1.2 big @umber|Hell pigs, to those who dig them up.
+                   Hippopotamuses|Hippopotamidae|16|quad stout low hippo @plum|Nearest living relative of the whales.|@1800 25 900 32,-2 25,-15 -3,13
+                   Early whales|Archaeocetes|53-34|quad low longtail snout @umber
+                    Pakicetus||50-48|quad low longtail snout @ash|A whale with four good legs, in Pakistan.
+                    Ambulocetus||49-48|croc @ash
+                    Basilosaurus||41-34|whale thin @deep|Named a lizard by mistake. Still had knees.
+                   Whales||34|whale @deep
+                    Baleen whales||34|whale baleen @deep
+                     Blue whale|Balaenoptera musculus|5|whale baleen big @sky|The heaviest animal that has ever lived, dinosaurs and all.|@120000 6 0 -30,-55 -125,33 80,-55 -35,55
+                     Humpback whale|Megaptera|8|whale baleen flip @deep|Its songs have fashions.|@30000 15 0 -157,20 -65,42 40,-22 150,-28
+                     Fin and minke whales|Balaenoptera|10|whale baleen thin @ash||@30000 9 0 -20,60 -60,-58 10,40 170,45
+                     Bowhead and right whales|Balaenidae|20|whale baleen stout @soot|One was found with a harpoon in it from 1880.|@75000 -3 0 -150,72 70,76 -70,42 -65,-43
+                     Grey whale|Eschrichtius|5|whale baleen thin @smoke||@30000 7 0 -165,62 -115,27 145,52
+                    Toothed whales||34|whale block @ash
+                     Sperm whale|Physeter|15|whale block big @ash|The loudest animal, the biggest brain, and a year's supply of candles.|@40000 13 0 -28,38 -90,0 85,-5 178,-42
+                     Beaked whales|Ziphiidae|20|whale thin @umber|Holds its breath for three hours.|@2500 9 0 -5,47 -77,30 -170,-50 150,38
+                     River dolphins|Platanistidae, Iniidae|25|whale dolphin beak @petal||@120 26 0 -52,1 90,21
+                     Dolphins and porpoises||20|whale dolphin @sky
+                      Orca|Orcinus|10|whale dolphin orca @soot|Grandmother knows where the salmon are.|@4500 4 0 -127,50 5,68 -55,-64 165,-76 40,-48
+                      Bottlenose dolphin|Tursiops|5|whale dolphin @smoke|Has names.|@300 21 0 -82,27 114,-26 15,40 33,-29
+                      Common and spinner dolphins|Delphinus, Stenella|5|whale dolphin @sky||@90 25 0 -100,10 -20,15 75,0 165,5
+                      Porpoises|Phocoenidae|11|whale dolphin small @ash||@60 8 0 3,57 -68,44 -128,48 125,37
+                     Narwhals and belugas||10|whale lance @ice
+                      Narwhal|Monodon|3|whale lance spots @ash|The tusk is a tooth, and it can feel the sea with it.|@1300 -5 0 -65,73 -15,77
+                      Beluga|Delphinapterus|3|whale beluga @snow|The canary of the sea.|@1300 -3 0 -90,62 -155,70 55,73 140,56
+                   Deer|Cervidae|22|quad leg1.2 antler @clay
+                    Irish elk|Megaloceros|1-0.008|quad leg1.3 antlerbig @clay|Neither Irish nor an elk. Antlers wider than a car is long.|@600 4 550 0,53 60,57
+                    Moose|Alces|2|quad leg1.4 palmate snout @umber||@450 0 550 -110,58 25,62 110,60
+                    Reindeer|Rangifer|2|quad leg1.15 antler shag @ash|The females have antlers too, and need them.|@130 -11 300 -110,66 100,70 25,68 -50,66
+                    Red deer and wapiti|Cervus|5|quad leg1.2 antler mane @clay||@200 6 600 10,52 -112,48 85,50
+                    White-tailed and pampas deer|Odocoileus|4|quad leg1.2 antler @sand||@70 16 900 -88,38 -58,-28 -75,5
+                   Giraffes|Giraffidae|20|quad leg1.6 neck2.8 patch knob @glow
+                    Sivatherium||5-0.01|quad stout leg1.2 neck1.4 palmate @clay
+                    Giraffe|Giraffa|2|quad leg1.7 neck3 patch knob @glow|The same seven neck bones as you.|@1100 25 600 36,-4 25,-20 12,12
+                    Okapi|Okapia|6|quad leg1.3 neck1.4 knob stripe @umber|Unknown to science until 1901. Well known to its neighbours.|@250 24 1800 28,1.5
+                   Pronghorn|Antilocapra|5|quad leg1.4 horn @sand|Runs from a cheetah that has been dead for twelve thousand years.|@50 8 330 -107,43 -104,35
+                   Cattle, antelopes, goats and sheep|Bovidae|20|quad horn @clay
+                    Aurochs|Bos primigenius|2-0.0004|quad stout horn @soot|The cattle of Europe and Africa go back to about eighty of them.|@900 13 550 25,46 40,36 75,24 5,33
+                    Bison|Bison|2|quad stout hump shag horn @umber||@800 2 420 -102,44 -110,60 100,58
+                    Asian and African buffalo|Bubalus, Syncerus|8|quad stout horn @soot||@700 25 1200 82,24 102,16 32,-14 15,8
+                    Wildebeest and hartebeest|Alcelaphini|7|quad stout leg1.15 horn mane @ash|Two million of them, going round in a ring after the rain.|@220 23 650 35,-2.5 22,-24
+                    Gazelles|Antilopini|14|quad leg1.4 horn @sand||@30 24 260 40,3 45,30 0,16 108,42
+                    Oryx and sable|Hippotragini|7|quad leg1.2 spear @snow||@190 27 170 18,-24 52,20 15,17
+                    Kudu, eland and nyala|Tragelaphini|10|quad leg1.2 spiral stripe @clay||@300 23 700 28,-20 38,-6
+                    Ibex and wild goats|Capra|5|quad leg1.0 ram shag @ash||@70 5 350 72,38 10,46 42,40 36,29
+                    Wild sheep|Ovis|4|quad ram stout @sand||@100 1 280 85,46 -116,42 58,36
+                    Chamois, tahr and mountain goat|Caprinae|8|quad horn shag stout @snow||@75 -4 700 86,28 -122,56 10.5,46
+                    Muskox|Ovibos|1|quad stout shag ramdown @soot|Forms a ring with the calves inside. Works on wolves; not on rifles.|@320 -17 200 -95,72 95,74 -25,74
+                    Saiga|Saiga|2|quad leg1.1 trunkshort horn @sand||@40 3 260 55,48 95,49
+                  Carnivorans||55|quad cat whisk longtail @ochre
+                   Cats|Felidae|25|quad cat whisk longtail @ochre
+                    Sabre-toothed cats|Smilodon|2.5-0.01|quad cat sabre bobtail stout @clay|They looked after their injured.|@280 14 550 -100,35 -58,-28 -85,33
+                    Scimitar cat|Homotherium|4-0.012|quad cat sabre bobtail @sand||@180 -5 350 -140,63 50,54
+                    Lions|Panthera leo|2|quad cat mane longtail @sand|After people, once the most widespread large animal on land.|@180 23 550 33,-3 22,-20 72,24 10,12
+                    Cave lion|Panthera spelaea|0.6-0.013|quad cat longtail big @bone||@220 -9 300 110,64 40,56 -135,65
+                    Tiger|Panthera tigris|2|quad cat stripe longtail big @flame||@190 17 1200 80,23 132,46 103,12
+                    Leopard|Panthera pardus|2|quad cat spots longtail @glow||@55 21 800 25,-5 82,15 105,30
+                    Jaguar|Panthera onca|2|quad cat spots longtail stout @glow|Bites through the skull, not the throat.|@85 25 1700 -60,-8 -92,18
+                    Snow leopard|Panthera uncia|2|quad cat spots bushtail shag @ice|Uses its tail as a scarf.|@45 -4 350 78,36 98,38 90,47
+                    Cheetahs|Acinonyx|4|quad cat spots longtail leg1.3 @sand||@45 25 400 36,-3 18,-22 55,33
+                    Puma|Puma|4|quad cat longtail @clay||@60 12 700 -110,42 -70,-40 -76,-8
+                    Lynxes|Lynx|3|quad cat bobtail tuft leg1.15 @ash||@20 0 550 25,61 -115,58 110,57
+                    Wildcats|Felis|3|quad cat longtail stripe small @ash|One of them walked into a barn, and stayed.|@5 17 400 40,33 5,46 25,-25
+                   Hyenas|Hyaenidae|22|quad dog hyena spots @sand|Nearer to cats.|@60 22 550 35,-1 24,-22 45,25
+                   Mongooses and meerkats|Herpestidae|22|quad low longtail snout @umber||@1.5 24 700 25,-26 78,18 20,3
+                   Dogs|Canidae|40|quad dog bushtail @ash
+                    Dire wolf|Aenocyon|5-0.012|quad dog stout bushtail @bone|Not a wolf.|@65 12 500 -103,33 -92,38 -76,-4
+                    Grey wolf|Canis lupus|1|quad dog bushtail @ash|One pack threw in its lot with ours, before there were farms.|@40 -3 420 -105,60 60,58 105,50 20,55
+                    Jackals and coyotes|Canis|3|quad dog bushtail ear1.4 @sand||@13 19 400 -108,34 35,5 50,28
+                    African wild dog and dhole|Lycaon, Cuon|5|quad dog spots ear1.8 @ochre|Takes a vote, by sneezing.|@22 22 850 27,-19 80,20 104,28
+                    Red fox|Vulpes vulpes|3|quad dog low bushtail ear1.4 @flame||@7 6 600 5,52 -90,48 95,54 135,40
+                    Arctic fox|Vulpes lagopus|1|quad dog low bushtail shag @snow||@4 -16 220 -100,74 80,75 -20,66
+                    Maned wolf|Chrysocyon|3|quad dog leg1.7 bushtail ear1.8 @flame||@23 21 1300 -50,-16
+                   Bears|Ursidae|30|quad bear @umber
+                    Short-faced bear|Arctodus|2.5-0.012|quad bear leg1.3 @umber|Could look you in the eye without standing up.|@800 3 450 -130,62 -105,42
+                    Cave bear|Ursus spelaeus|0.5-0.024|quad bear big @umber
+                    Brown bear|Ursus arctos|2|quad bear shag @umber||@250 -1 550 -125,58 30,62 120,58 85,35
+                    Polar bear|Ursus maritimus|0.6|quad bear @snow|A brown bear that took a job at sea.|@450 -18 180 -90,75 -30,76 60,80 -165,70
+                    Black bears|Ursus americanus, thibetanus|4|quad bear @soot||@110 9 1000 -85,42 105,32 -120,48
+                    Giant panda|Ailuropoda|8|quad bear panda @snow|A meat-eater's gut and nothing in it but bamboo.|@110 11 1000 104,31
+                   Weasels, otters and badgers|Mustelidae|33|quad low longtail whisk @umber
+                    Otters|Lutrinae|15|quad low longtail whisk sleek @umber|Holds hands so as not to drift apart.|@12 13 1000 -5,50 -60,-10 100,15 -125,46
+                    Badgers and wolverine|Meles, Gulo|15|quad low stout whisk stripe @ash||@14 2 600 15,55 -115,60 100,60
+                    Weasels and martens|Mustela, Martes|15|quad low longtail @clay||@0.7 4 600 25,57 -100,50 110,52
+                   Raccoons and skunks|Procyonidae, Mephitidae|30|quad low bushtail stripe @ash|Washes its food, or so it looks.|@8 17 1000 -88,36 -70,-5 -95,20
+                   Seals, sea lions and walruses|Pinnipeds|27|seal @ash
+                    Puijila||24-20|quad low longtail whisk @umber|A seal with feet, in an Arctic lake.
+                    Walrus|Odobenus|5|seal tusk @clay||@1200 -10 0 -170,68 -75,70 55,77
+                    Sea lions and fur seals|Otariidae|15|seal ear @umber||@200 12 0 -120,36 -90,-1 -37,-54 140,-37 17,-30
+                    Elephant seals|Mirounga|7|seal nose big @ash|Two kilometres down, on one breath.|@2200 6 0 -121,36 -37,-54.5 70,-49
+                    Weddell and crabeater seals|Lobodontini|10|seal @smoke|The second most numerous large mammal, and few have ever seen one.|@250 -9 0 0,-70 165,-77 -65,-67 90,-66
+                    Ringed and harp seals|Phoca, Pusa|5|seal spots @ice||@100 -7 0 -60,60 45,72 -140,71 108,53
+                    Monk seals|Monachus|12|seal @ash||@280 24 0 -165,24 20,37 -75,18
