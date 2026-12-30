@@ -577,7 +577,7 @@ function drawPlace() {
       ['Body', mass(d.mass), d.way === 'green' ? 'One body, however many stems or strands it has' : null], d.watts !== undefined && ['Burns', watts(d.watts), 'Metabolic rate rises with the three-quarter power of body mass'], d.watts !== undefined && ['Generation', d.generation < 1 ? `${short(d.generation * 12, 2)} months` : `${short(d.generation, 2)} years`],
       d.watts !== undefined && ['Density', d.density < 1 ? `1 per ${short(1 / Math.max(d.density, 1e-9), 2)} km²` : `${short(d.density, 2)} per km²`],
     ])),
-    d.blooms && h('section', h('h3', 'Flowers'), FLOWERS.map(([cue, title, does], i) => { const [cover, own, gain] = d.blooms[i]; return h('div.who.bloom', art(cue), h('div', h('b', title), h('p.dim', does), h('p', cover < 0.003 ? 'Only a few seeds here' : `${pct(cover)} of the ground`, `, ${own.toFixed(1)} °C among them. `, h('b', gain > 0.02 ? 'Spreading' : gain < -0.02 ? 'Dying back' : 'Holding')))); })),
+    d.blooms && h('section', h('h3', 'Flowers'), FLOWERS.map(([cue, title, does], i) => { const [cover, own, gain] = d.blooms[i]; return h('div.who.bloom', art(cue), h('div', h('b', title), h('p.dim', does), h('p', cover < 0.005 ? 'Only a few seeds here' : `${pct(cover)} of the ground`, `, ${own.toFixed(1)} °C among them. `, h('b', gain > 0.02 ? 'Spreading' : gain < -0.02 ? 'Dying back' : 'Holding')))); })),
     d.zone && h('section', h('h3', `Climate ${d.zone}`), h('p.dim', d.zoneName), zoneYear(d.months, d.rains)),
     h('section', facts([
       [d.sea ? 'Depth' : 'Height', `${short(Math.abs(Math.round(d.elev)))} m`], ['Temperature', `${d.temp.toFixed(1)} °C`], d.sea ? ['Water', `${d.seaTemp.toFixed(1)} °C`] : ['Rain', `${short(Math.round(d.rain))} mm/yr`],
