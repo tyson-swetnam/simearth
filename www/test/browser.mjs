@@ -69,37 +69,43 @@ try {
     });
     const panel = () => page.evaluate(() => game.voices.root.textContent);
     const tick = (n) => step(n).then(() => page.waitForTimeout(1500));
-    const talk = () => page.evaluate(() => [...document.querySelectorAll('.talk li')].map((l) => `${l.className}: ${l.querySelector('span').textContent}`));
+    const talk = () => page.evaluate(() => [...document.querySelectorAll('.talk li')].map((l) => `${l.className}: ${(l.querySelector('span') ?? l).textContent}`));
     const say = async (t) => {
       const before = (await talk()).length;
       await page.evaluate((t) => { const f = document.querySelector('.say'); f.querySelector('input').value = t; f.requestSubmit(); }, t);
       await page.waitForFunction((n) => document.querySelectorAll('.talk li').length >= n + 2, before);
     };
-    const open = async (hash, who) => {
+    const open = async (hash, who, world = 2) => {
       await page.goto('about:blank');
       await page.goto(`http://localhost:${PORT}/${hash}`);
       await page.waitForSelector('.worlds .card');
-      await begin(2);
+      await begin(world);
       await press('#tabs button', 'Voices');
       await press('.voices .chips button', who);
       await page.waitForFunction((w) => (w === 'Both' ? game.stats.others.every((o) => o.here) : game.stats.others[w === 'Wick' ? 0 : 1].here), who);
       await page.waitForTimeout(600);
     };
     await open('', 'Both');
-    check('without a model they keep to a script', /short script/.test(await panel()) && await page.evaluate(() => document.querySelector('.say').hidden), await panel());
+    check('without a model the panel says so', /No language model/.test(await panel()) && /short script/.test(await panel()), await panel());
     await press('.voices .chips button', 'What should I do?');
-    check('and Wick still gives advice', (await talk()).at(-1).startsWith('wick: ') && (await talk()).at(-1).length > 20, await talk());
+    await page.waitForFunction(() => document.querySelector('.talk li.wick'));
+    check('Wick still gives advice, marked as script', (await talk()).some((t) => t.startsWith('wick: ') && t.length > 20) && await page.evaluate(() => [...document.querySelectorAll('.talk li.wick small')].every((s) => s.textContent === 'script')), await talk());
+    await press('.face', 'Wick');
+    await say('Please plant some trees.');
+    for (let i = 0; i < 8 && !(await page.evaluate(() => game.stats.others[0].acts)); i++) await tick(4);
+    check('and does as it is asked, and shows where', await page.evaluate(() => game.stats.others[0].acts > 0 && !!document.querySelector('.talk li.deed.wick button')), await talk());
     for (let i = 0; i < 14 && !(await page.evaluate(() => game.stats.others[1].acts)); i++) await tick(20);
     check('Cinder makes trouble', await page.evaluate(() => game.stats.others[1].acts > 0) && (await talk()).some((t) => t.startsWith('cinder: ')), await talk());
 
     await open('#mind', 'Both');
     check('a model is not fetched unasked', /22 GB/.test(await panel()) && !(await page.evaluate(() => asked.length)), await panel());
     await press('.voices button', 'Give them minds');
-    await page.waitForFunction(() => !document.querySelector('.say').hidden);
+    await page.waitForFunction(() => asked.length && /is running here: 1 answer/.test(game.voices.root.textContent));
+    check('a mind that wakes says something at once, and the panel counts it', await page.evaluate(() => /Gemini Nano/.test(document.querySelector('.talk li:last-child small')?.textContent)), await panel());
     await press('.face', 'Wick');
     await page.evaluate(() => { window.answer = { do: 'nothing' }; });
     await say('How are we doing?');
-    const first = await page.evaluate(() => asked[0]);
+    const first = await page.evaluate(() => asked.find((a) => /How are we doing/.test(a.text)) ?? asked.at(-1));
     check('Wick is told the state of the planet and answers', (await talk()).at(-1) === 'wick: I am <b>awake</b>.' && /You are Wick/.test(first.nature) && /Mean temperature/.test(first.text) && /How are we doing/.test(first.text) && !/undefined|NaN|null/.test(first.text), [await talk(), first]);
     await press('.face', 'Cinder');
     await page.evaluate(() => { window.answer = { peace: true }; });
@@ -117,8 +123,22 @@ try {
     await press('.face', 'Wick');
     await page.evaluate(() => { window.answer = null; });
     for (let i = 0; i < 3; i++) await say('Are you there?').catch(() => {});
-    await page.waitForFunction(() => /Give them minds/.test(game.voices.root.textContent)).catch(() => {});
-    check('a model that stops answering hands over to the script', /Give them minds/.test(await panel()) && (await talk()).at(-1).startsWith('wick: '), await panel());
+    await page.waitForFunction(() => /Try again/.test(game.voices.root.textContent)).catch(() => {});
+    check('a model that stops answering hands over to the script', /stopped answering/.test(await panel()) && (await talk()).some((t) => t.startsWith('wick: ')), await panel());
+
+    // A world to be made over: a road of its own, moons that stay, and a friend who knows the way.
+    await open('', 'Wick', 3);
+    const flux = await page.evaluate(() => game.stats.flux);
+    check('Mars has a goal of its own', await page.evaluate(() => /Thicken the air/.test(game.ui.aim.textContent) && /1 of 6/.test(game.ui.aim.textContent)), await page.evaluate(() => game.ui.aim.textContent));
+    await step(30);
+    check('Phobos is still there after a while', await page.evaluate(() => game.stats.moons.map((m) => m.name).join()) === 'Phobos,Deimos', await page.evaluate(() => game.stats.moons));
+    await press('.voices .chips button', 'What should I do?');
+    await page.waitForSelector('.talk .clue button');
+    await press('.talk .clue button', 'Set these levers');
+    await tick(1);
+    check('Wick knows the guide, and its levers can be set from the card', await page.evaluate(() => game.stats.levers[game.cat.levers.findIndex((l) => l.key === 'greenhouse')]) > 1.5 && await page.evaluate(() => game.stats.flux) < flux, await talk());
+    await press('.talk .clue button', 'Read the whole guide');
+    check('the whole guide opens', await page.evaluate(() => { const d = document.getElementById('dialog'); const ok = d.open && /Mars/.test(d.textContent) && !/undefined|\*\*/.test(d.textContent); d.close(); return ok; }));
   }
 
   if (!half || half === 'map') {
@@ -145,6 +165,31 @@ try {
     // The camera flies by the clock, a little each frame; frames are far apart here, so it is hurried along.
     await page.evaluate(async () => { window.told?.click(); let t = performance.now(); for (let i = 0; i < 14; i++) { game.view.render((t += 500)); await new Promise((r) => setTimeout(r, 400)); } });
     check('and leads there, close up', await page.waitForFunction(() => game.view.zoom() > 5 && !document.getElementById('place').hidden).then(() => true, () => false), await page.evaluate(() => game.view.zoom()));
+
+    const kinds = await page.evaluate(() => {
+      document.querySelectorAll('#rail button')[3].click();
+      [...document.querySelectorAll('#flyout .tool')].find((b) => /Seed life/.test(b.textContent)).click();
+      const all = document.querySelectorAll('.kinds button');
+      document.querySelector('.kinds button[aria-label=Finbacks]').click();
+      const seen = { n: all.length, of: game.cat.clades.length - 1, art: [...all].every((b) => b.querySelector('img')), on: [...document.querySelectorAll('.kinds [aria-pressed=true]')].map((b) => b.textContent).join(), says: document.querySelector('.kinds small').textContent };
+      document.querySelectorAll('#rail button')[0].click();
+      return seen;
+    });
+    check('a kind to seed is chosen from pictures', kinds.n === kinds.of && kinds.art && kinds.on === 'Finbacks' && /^Finbacks/.test(kinds.says), kinds);
+
+    // Notices stand on the right, and fold down to an emoji each.
+    const notices = await page.evaluate(() => {
+      for (const [text, cue] of [['The first.', 'event.volcano'], ['The second.', 'civ.war']]) game.notices.add(text, { cue, ms: 30000, act: () => {} });
+      const at = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left, r.width]; };
+      const full = at('#toasts .toast:last-child');
+      document.querySelector('.fold').click();
+      const small = at('#toasts .toast:last-child');
+      const kept = JSON.parse(localStorage.getItem('tellurion')).small;
+      const faces = [...document.querySelectorAll('#toasts .emoji')].slice(-2).map((e) => e.textContent).join('');
+      document.querySelector('.fold').click();
+      return { right: full[0] > innerWidth / 2, full: full[1], small: small[1], kept, faces };
+    });
+    check('notices are on the right and shrink to emojis', notices.right && notices.full > 150 && notices.small < 45 && notices.kept && notices.faces === '🌋⚔️', notices);
 
     // The card for a place says only what there is to say, wherever it is.
     const cards = await page.evaluate(async () => {

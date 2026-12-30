@@ -157,6 +157,7 @@ pub fn create(preset: u8, seed: u64, w: usize) -> World {
         }
     }
     world.measure();
+    crate::aims::settle(&mut world);
     let opening = match preset {
         0 => "Dust and rock have gathered into a glowing sphere.",
         1 => "The ice is retreating. In a river valley, someone saves seed for next year.",
@@ -213,8 +214,8 @@ pub fn ground(preset: usize, seed: u64, width: usize) -> World {
             w.water = 0.5;
             w.permafrost = 600.0;
             w.day_len = 24.6;
-            // Moon masses and distances in the game's units; both are tiny.
-            w.moons = vec![Moon::new("Phobos", 1.5e-7, 2.95, 1.1), Moon::new("Deimos", 2.0e-8, 6.92, 0.9)];
+            // Moon masses in the game's units, distances in radii of Mars. Both are tiny.
+            w.moons = vec![Moon::new("Phobos", 1.5e-7, 2.77, 1.1), Moon::new("Deimos", 2.0e-8, 6.92, 0.9)];
             for c in 0..w.grid.n() {
                 if w.grid.lat[c / width].abs() > 1.41 {
                     w.ice[c] = 900.0;
@@ -495,7 +496,7 @@ impl World {
                 if self.departed || self.hoops.iter().any(|h| h.whole() >= 1.0) { 1.0 } else { (self.lead_tech() / 8.0 * 0.9 + built * 0.1).min(0.99) }
             }
             2 => ((ocean / 0.05).min(1.0) + ((s.temp + 60.0) / 65.0).clamp(0.0, 1.0) + (s.flora_land / 0.1).min(1.0)) / 3.0,
-            3 => (((460.0 - s.temp) / 420.0).clamp(0.0, 1.0) + (if self.steam < 0.5 { ocean / 0.1 } else { 0.0 }).min(1.0)) / 2.0,
+            3 => (((460.0 - s.temp) / 420.0).clamp(0.0, 1.0) + (crate::aims::seas(self) / 0.1).min(1.0)) / 2.0,
             4 => (s.flora_land / 0.333).min(1.0),
             6 => if s.flora < 0.02 { 0.0 } else { ((self.p[P::Solar] - 0.82) / (crate::petal::BRIGHTEST - 0.82)).clamp(0.0, 1.0) },
             _ => (((1.0 - s.ice) / 0.75).clamp(0.0, 1.0) + (s.fauna / 0.01).min(1.0)) / 2.0,

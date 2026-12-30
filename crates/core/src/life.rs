@@ -589,7 +589,8 @@ fn plants_advance(w: &mut World) {
     }
     let ready = match w.flora_stage {
         0 => w.guilds & (1 << guild::ALGAE) != 0 && w.air.o2 > 0.01 && w.stats.micro > 0.1 && w.air.co2 > 6e-5,
-        1 => w.air.o2 > 0.04 && w.stats.flora_land > 0.05,
+        // Crusts and mosses never cover much, least of all where carbon is scarce.
+        1 => w.air.o2 > 0.03 && w.stats.flora_land > 0.012,
         2 => w.air.o2 > 0.06 && w.stats.flora_land > 0.2,
         3 => w.air.o2 > 0.08 && w.stats.flora_land > 0.25,
         _ => false,

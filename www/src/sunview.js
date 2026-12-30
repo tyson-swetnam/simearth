@@ -6,12 +6,15 @@ import { h } from './dom.js';
 import { TAU, colours, dice, look, mix, ringStyle } from './culture.js';
 import { arkPicture } from './hulls.js';
 import { order, shades, tile } from './rings.js';
+import { HomeWorld } from './homeworld.js';
 
 const N = 224; // pieces the ring is drawn in
-const R = 1.13; // its radius; the home world goes round just inside, at 1
+const R = 1.13; // its radius
+const HOME = 0.95; // where the home world goes round, with room for its moons before the ring
 const HALF = 0.085;
 const SHADES = 18; // plates nearer the sun that make night on the ring
 const SHADE_R = 0.46;
+const NEAREST = 0.15; // as close as the camera goes to the home world
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -73,6 +76,11 @@ function country(clade, nation) {
 
 export class SunView {
   #cam = { yaw: 0.6, pitch: 0.42, far: 4.5 };
+  #home = { at: [HOME, 0, 0], turn: null };
+  #planet = new HomeWorld();
+  #asked = -1e9;
+  /** The renderer's readings of the sky: see `Sim::env`. */
+  env = null;
   #aim = null;
   #last = 0;
   #clock = 0;
@@ -80,14 +88,15 @@ export class SunView {
   #strip = null;
   #flash = 0;
   /** `state()` gives the newest readings; `cat` is what the simulation says of itself. */
-  constructor(cat, state, onclose) {
-    this.cat = cat; this.state = state; this.onclose = onclose;
+  constructor(cat, state, onclose, ask) {
+    this.cat = cat; this.state = state; this.onclose = onclose; this.ask = ask; // for a new picture of the planet
     this.open = false;
     this.canvas = h('canvas', { tabindex: 0, 'aria-label': 'The sun and its worlds. Drag to turn, scroll to move nearer or farther.' });
     this.title = h('h2'); this.text = h('p'); this.meter = h('div'); this.stand = h('button', { onclick: () => this.#stand(!this.ground) });
+    this.visit = h('button', { onclick: () => this.#visit() });
     this.kind = h('div.kind');
     this.root = h('div', { id: 'sun', hidden: true, role: 'dialog', 'aria-label': 'The ring round the sun' }, this.canvas, this.kind,
-      h('div.sunbar', h('div', this.title, this.text, h('div.meter', this.meter)), h('div.sunkeys', this.stand, h('button', { onclick: () => this.show(false) }, 'Back to the planet'))));
+      h('div.sunbar', h('div', this.title, this.text, h('div.meter', this.meter)), h('div.sunkeys', this.visit, this.stand, h('button', { onclick: () => this.show(false) }, 'Back to the planet'))));
     document.body.append(this.root);
     this.root.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.show(false); } });
     let held = null;
@@ -95,7 +104,7 @@ export class SunView {
     c.onpointerdown = (e) => { held = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); this.#aim = null; };
     c.onpointermove = (e) => { if (!held) return; const [dx, dy] = [e.clientX - held[0], e.clientY - held[1]]; held = [e.clientX, e.clientY]; if (this.ground) { this.look[0] = clamp(this.look[0] - dx * 0.004, -1.2, 1.2); this.look[1] = clamp(this.look[1] + dy * 0.004, 0.05, 1.45); } else { this.#cam.yaw += dx * 0.005; this.#cam.pitch = clamp(this.#cam.pitch + dy * 0.004, -1.45, 1.45); } };
     c.onpointerup = c.onpointercancel = () => { held = null; };
-    c.addEventListener('wheel', (e) => { e.preventDefault(); this.#aim = null; if (!this.ground) this.#cam.far = clamp(this.#cam.far * Math.exp(e.deltaY * 0.001), 1.5, 16); }, { passive: false });
+    c.addEventListener('wheel', (e) => { e.preventDefault(); this.#aim = null; if (!this.ground) this.#cam.far = clamp(this.#cam.far * Math.exp(e.deltaY * 0.001), NEAREST, 16); }, { passive: false });
     this.ground = false; this.look = [0, 0.27];
   }
   show(on, closing = false) {
@@ -112,6 +121,17 @@ export class SunView {
     this.#cam = { yaw: 0.2, pitch: 0.1, far: 1.9 };
     this.#aim = { yaw: 1.5, pitch: 0.5, far: 4.6, slow: true };
     this.kind.replaceChildren(h('b', 'Type II'), h('span', 'Stellar civilization'));
+  }
+  /** How much of the camera's attention is on the home world: none from afar, all of it close by. */
+  #near() { return 1 - ease((this.#cam.far - 0.7) / 1.1); }
+  painted(data, width) { this.#planet.paint(data, width); }
+  /** Fly to the home world, or back out to where the whole ring can be seen. */
+  #visit() {
+    if (this.#near() > 0.5) { this.#aim = { yaw: this.#cam.yaw, pitch: 0.42, far: 4.5 }; return; }
+    // From the sunny side, a little to the left, and the short way round.
+    const want = Math.atan2(this.#home.at[1], this.#home.at[0]) + Math.PI - 0.75;
+    const yaw = this.#cam.yaw + ((((want - this.#cam.yaw + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+    this.#aim = { yaw, pitch: 0.3, far: 0.32 };
   }
   #stand(on) { this.ground = on; this.look = [0, 0.27]; }
 
@@ -130,7 +150,13 @@ export class SunView {
     if (this.#strip?.key !== clade * 100 + nation) this.#strip = { key: clade * 100 + nation, ...country(clade || 11, nation), c: colours(clade || 11, nation, 5) };
     const f = { g, now, u: ratio, w, h: hgt, done: this.#shown, ruin, clade: clade || 11, nation, flag: this.cat.nations[nation % 12], family: this.cat.families[s.preset], lived: s.polities.length > 0 && !ruin, t: this.#clock };
     this.#words(s, f);
-    if (this.#aim) { const k = 1 - Math.exp(-dt * (this.#aim.slow ? 0.55 : 1.6)); for (const q of ['yaw', 'pitch', 'far']) this.#cam[q] += (this.#aim[q] - this.#cam[q]) * k; } else if (!this.ground) this.#cam.yaw += dt * 0.012;
+    if (now - this.#asked > 5000) { this.#asked = now; this.ask?.(); }
+    // The camera goes round with the home world while it is there.
+    const turn = f.family.home * 2.1 + 0.7 + this.#clock * 0.05;
+    const gone = (turn - (this.#home.turn ?? turn)) * this.#near();
+    this.#home = { at: [Math.cos(turn) * HOME, Math.sin(turn) * HOME, 0], turn };
+    this.#cam.yaw += gone; if (this.#aim) this.#aim.yaw += gone;
+    if (this.#aim) { const k = 1 - Math.exp(-dt * (this.#aim.slow ? 0.55 : 1.6)); for (const q of ['yaw', 'pitch', 'far']) this.#cam[q] += (this.#aim[q] - this.#cam[q]) * k; } else if (!this.ground) this.#cam.yaw += dt * 0.012 * (1 - this.#near());
     f.see = this.ground ? this.#from() : this.#outside();
     this.#stars(f);
     if (this.ground) this.#standing(f); else this.#system(f);
@@ -143,6 +169,7 @@ export class SunView {
     const text = f.ruin ? 'Nobody is left to fly it. It drifts, and its pieces catch the light.' : whole ? `All the light of the sun falls on somebody. There is room here for three million worlds${who ? `, and the ${who} have begun with one` : ''}.` : next.length ? `Being taken apart: ${next.join(' and ')}.` : 'The first machines are on their way out.';
     if (this.said !== title + text) { this.said = title + text; this.title.textContent = title; this.text.textContent = text; }
     this.meter.style.width = `${f.done * 100}%`;
+    this.visit.hidden = this.ground; this.visit.textContent = this.#near() > 0.5 ? 'See the whole ring' : 'See the home world';
     this.stand.hidden = !(f.done >= 1); this.stand.textContent = this.ground ? 'See it from outside' : 'Stand on the ring';
   }
 
@@ -154,9 +181,11 @@ export class SunView {
   }
   #outside() {
     const { yaw, pitch, far } = this.#cam;
-    const eye = [Math.cos(yaw) * Math.cos(pitch) * far, Math.sin(yaw) * Math.cos(pitch) * far, Math.sin(pitch) * far];
+    const off = [Math.cos(yaw) * Math.cos(pitch) * far, Math.sin(yaw) * Math.cos(pitch) * far, Math.sin(pitch) * far];
+    const near = this.#near();
+    const eye = off.map((v, i) => v + this.#home.at[i] * near);
     this.eye = eye;
-    return this.#lens(eye, unit(eye.map((v) => -v)), [0, 0, 1], 0.95);
+    return this.#lens(eye, unit(off.map((v) => -v)), [0, 0, 1], 0.95);
   }
   /** Standing on the inside and looking along the ring: `look` is how far to the side and how far up. */
   #from() {
@@ -262,17 +291,19 @@ export class SunView {
     const goals = [];
     for (let k = 0; k < 8; k++) goals.push(((k + 0.5) * TAU) / 8);
     family.worlds.forEach((p, i) => {
-      const r = out(p.au);
+      const r = i === family.home ? HOME : out(p.au);
       const a = i * 2.1 + 0.7 + (t * 0.05) / r ** 1.5;
       const left = 1 - ease((done - p.from) / (p.to - p.from));
-      const at = [Math.cos(a) * (i === family.home ? 1 : r), Math.sin(a) * (i === family.home ? 1 : r), 0];
+      const here = i === family.home;
+      const at = here ? this.#home.at : [Math.cos(a) * r, Math.sin(a) * r, 0];
       const taking = done > p.from && done < p.to && !f.ruin;
       if (p.sort === 'belt') { this.#belt(f, r, left, things); if (left <= 0.01) return; } else {
         // Where it goes round, or went.
         g.strokeStyle = left > 0.02 ? '#8fa8d02e' : '#ffffff14'; g.lineWidth = u; g.setLineDash(left > 0.02 ? [] : [u * 3, u * 6]); g.beginPath();
         let pen = false; for (let q = 0; q <= 96; q++) { const [x, y, z] = see([Math.cos((q * TAU) / 96) * r, Math.sin((q * TAU) / 96) * r, 0], f); if (z < 0.05) { pen = false; continue; } if (pen) g.lineTo(x, y); else g.moveTo(x, y); pen = true; } g.stroke(); g.setLineDash([]);
         const v = see(at, f);
-        if (v[2] > 0.05) things.push([v[2], () => this.#world(f, p, v, left, taking, at)]);
+        if (here) things.push(...this.#planet.things(f, { at, size: 0.046 * p.size, name: p.name, eye: this.eye, env: this.env, stats: this.state(), nations: this.cat.nations }));
+        else if (v[2] > 0.05) things.push([v[2], () => this.#world(f, p, v, left, taking, at)]);
       }
       if (taking) this.#stream(f, p, at, r, goals, things);
     });

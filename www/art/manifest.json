@@ -229,7 +229,8 @@
   {"key": "voices", "title": "Voices", "size": [640, 400], "where": "The Voices panel, notices and the log", "items": [
    {"key": "wick", "title": "Wick", "cues": ["play.wick"], "show": "A small oil lamp on a windowsill at night, a kind face in its flame, the valley asleep behind."},
    {"key": "cinder", "title": "Cinder", "cues": ["play.cinder"], "show": "A tall, crowned spark with a crooked grin over a dark volcano."},
-   {"key": "peace", "title": "A while of peace", "cues": ["play.peace"], "show": "The lamp and the spark side by side on a wall, a bowl of bright coins between them."}
+   {"key": "peace", "title": "A while of peace", "cues": ["play.peace"], "show": "The lamp and the spark side by side on a wall, a bowl of bright coins between them."},
+   {"key": "waymark", "title": "One step further", "cues": ["play.aim"], "show": "A stone waymark with a lit lantern at a bend of a hill road, the road running on toward a rising world."}
   ]},
   {"key": "geology", "title": "Geology and sky", "size": [640, 400], "where": "Geological notices, the event log, Ground and Sky tools", "items": [
    {"key": "volcano", "title": "Eruption", "cues": ["event.volcano", "tool.volcano"], "show": "REFERENCE, already drawn. A stratovolcano erupting at night."},
@@ -239,6 +240,7 @@
    {"key": "impact", "title": "Great impact", "cues": ["event.impact"], "show": "From high orbit: the moment of a huge impact, a dome of light, a ring of ejecta racing over ocean and land."},
    {"key": "comet", "title": "Ice comet", "cues": ["event.comet", "tool.comet"], "show": "A dirty ice nucleus close up with twin blue and white tails, the planet small ahead of it."},
    {"key": "moonbirth", "title": "A moon is born", "cues": ["event.moonbirth"], "show": "A molten planet with a disc of glowing debris, one clump already round."},
+   {"key": "moon-low", "title": "A moon too low", "cues": ["event.moonlow"], "show": "A battered little moon hanging enormous over a red plain, cracked, shedding dust and stones, one lamp lit below."},
    {"key": "moonfall", "title": "A moon breaks", "cues": ["event.moonfall"], "show": "A moon pulling into a string of fragments that curve into the start of a ring round the planet."},
    {"key": "moon-capture", "title": "A new moon", "cues": ["play.moon", "tool.moon", "tool.sling"], "show": "A grey potato-shaped body swinging in past the night side of a planet, faint curved path behind it."},
    {"key": "mountains", "title": "Mountains rising", "cues": ["tool.raise"], "show": "Folded rock layers buckling up into snowy peaks, section cut along the front."},

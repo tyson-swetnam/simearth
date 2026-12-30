@@ -2,7 +2,7 @@ use tellurion_core::chem;
 use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::PRESETS;
 use tellurion_core::tools::TOOLS;
-use tellurion_core::{World, bio, civ, create, geo, hoops, life, mirror, petal};
+use tellurion_core::{World, aims, bio, civ, create, geo, guide, hoops, life, mirror, moon, petal, trials};
 
 fn run(w: &mut World, n: usize) {
     for _ in 0..n {
@@ -464,10 +464,14 @@ fn older_saves_still_open() {
     // Version 8 added what goes wrong with the planet, at the very end.
     let whole = w.save();
     // and version 9 who else is here, after that.
-    let mut eighth = whole[..whole.len() - 34].to_vec();
+    // and version 10 how far along its road the world is, which can be worked out again.
+    let mut ninth = whole[..whole.len() - 1].to_vec();
+    ninth[4..8].copy_from_slice(&9u32.to_le_bytes());
+    assert!(World::load(&ninth).unwrap().save() == whole, "a game from version 9 saved again is a new save");
+    let mut eighth = whole[..whole.len() - 35].to_vec();
     eighth[4..8].copy_from_slice(&8u32.to_le_bytes());
     assert!(World::load(&eighth).unwrap().save() == whole, "a game from version 8 saved again is a new save");
-    let new = whole[..whole.len() - 34 - 56].to_vec();
+    let new = whole[..whole.len() - 35 - 56].to_vec();
     let n = w.grid.n();
     let mut seventh = new.clone();
     seventh[4..8].copy_from_slice(&7u32.to_le_bytes());
@@ -714,4 +718,100 @@ fn a_war_to_the_end_leaves_nobody() {
     assert!(told && !w.polities[k].alive && w.civ_clade != 9);
     assert!((0..w.grid.n()).all(|c| w.clade[c] != 9 || w.polity[c] == 0));
     assert!(w.polities[foe].war == 0 && !w.polities[foe].purge && w.polities[foe].unrest > 0.3);
+}
+
+#[test]
+fn every_world_has_a_road_of_its_own() {
+    let first: Vec<&str> = (0..PRESETS.len() as u8).map(|p| aims::now(&create(p, 3, 256)).0.text).collect();
+    for (p, text) in first.iter().enumerate() {
+        assert!(first.iter().filter(|t| *t == text).count() == 1, "world {p} begins like another: {text}");
+        assert!(!text.contains(" ring") && !text.contains("arks"), "world {p} begins at the end: {text}");
+        assert!(aims::crown(p as u8) < aims::count(p as u8));
+    }
+    // A step that is done says so, pays, and makes way for the next.
+    let mut w = create(1, 3, 256);
+    assert_eq!(first[1], "Invent agriculture");
+    let (flux, at) = (w.flux, w.aim);
+    w.polities.iter_mut().for_each(|p| p.tech = p.tech.max(2.1));
+    aims::step(&mut w);
+    assert_eq!((w.aim, w.flux), (at + 1, flux + aims::PRIZE));
+    assert!(w.events.iter().any(|e| e.cue == "play.aim" && e.text.starts_with("Done: Invent agriculture. Next: ")));
+    // What is lost has to be won again.
+    w.polities.iter_mut().for_each(|p| p.tech = 1.2);
+    aims::step(&mut w);
+    assert_eq!(w.aim, at);
+}
+
+/// Play by the guide alone, on an ordinary purse, until the goal is reached.
+fn by_the_book(preset: u8, seed: u64, most: usize) {
+    let mut w = create(preset, seed, 256);
+    w.trials.care = 1;
+    for _ in 0..most {
+        w.tick();
+        if w.won {
+            return;
+        }
+        if w.tick % 10 != 0 {
+            continue;
+        }
+        let c = guide::next(&w).expect("a world that needs work has a guide");
+        for &(k, v) in c.levers {
+            let cost = trials::lever_cost(&w, k as usize, w.p[k], v);
+            if cost <= w.flux {
+                w.flux -= cost;
+                w.p[k] = v;
+            }
+        }
+        if let Some(tool) = TOOLS.iter().position(|t| t.key == c.tool) {
+            let at = guide::place(&w, &c);
+            let _ = w.apply(tool, at, 0.2, 1);
+        }
+    }
+    panic!("{} was not won in {most} steps: {} °C, green {}", PRESETS[preset as usize].name, w.stats.temp, w.stats.flora_land);
+}
+#[test]
+fn the_guide_wins_mars() { by_the_book(2, 7, 560) }
+#[test]
+fn the_guide_wins_venus() { by_the_book(3, 7, 260) }
+#[test]
+fn the_guide_wins_sirocco() { by_the_book(4, 7, 160) }
+#[test]
+fn the_guide_wins_rime() { by_the_book(5, 7, 330) }
+
+/// Peoples who still have good empty ground to spread into have little to fight over.
+#[test]
+fn a_roomy_planet_is_mostly_at_peace() {
+    let (mut all, mut war) = (0, 0);
+    for seed in 1..3 {
+        let mut w = create(1, seed, 256);
+        for _ in 0..420 {
+            w.tick();
+            for p in w.polities.iter().filter(|p| p.alive) {
+                all += 1;
+                war += (p.war != 0) as u32;
+            }
+            w.events.clear();
+        }
+    }
+    assert!(all > 3000 && war * 20 < all, "{war} of {all} nation-steps at war");
+}
+
+#[test]
+fn phobos_takes_its_time() {
+    let mut w = create(2, 1, 256);
+    let mut warned = None;
+    for t in 0..2000 {
+        moon::step(&mut w, 2.0);
+        if warned.is_none() && w.events.iter().any(|e| e.cue == "event.moonlow") {
+            warned = Some(t);
+        }
+        if w.moons.len() < 2 {
+            assert!((600..1200).contains(&t), "Phobos fell after {t} steps");
+            assert!(t - warned.expect("no warning") > 150, "too late to do anything");
+            assert_eq!(w.moons[0].name, "Deimos");
+            return;
+        }
+        w.events.retain(|e| e.cue == "event.moonlow");
+    }
+    panic!("Phobos never fell");
 }

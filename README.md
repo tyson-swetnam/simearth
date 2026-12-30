@@ -10,7 +10,7 @@ The simulation is Rust compiled to WebAssembly. WebGPU draws the planet and, whe
 capable GPU, solves its climate. History and saves live in a [DuckLake](https://ducklake.select)
 inside the browser, so you can ask your planet's past questions in SQL.
 
-**[How to play](docs/PLAYING.md)** · **[Developing Tellurion](docs/DEVELOPING.md)**
+**[How to play](docs/PLAYING.md)** · **[Terraforming guides](docs/TERRAFORMING.md)** · **[Developing Tellurion](docs/DEVELOPING.md)**
 
 ![Earth in the Hearth age](docs/img/earth.jpg)
 

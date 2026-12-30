@@ -37,11 +37,15 @@ export function moves(s, cat, who) {
     if (t.kind === 4 && off(t) < 0 && running(s, 1) < 3) add(10, 'o2', 'start an oxygen loom', far);
     if (t.kind === 5) { add(10, 'fire', 'burn the ground round the blight', [t.lon, t.lat]); add(8, 'cull', 'clear the ground round the blight', [t.lon, t.lat]); }
     if (!t.kind) {
+      const c = s.clue;
+      const known = c && ASKED.find(([, k]) => k && k === c.tool);
+      if (known) add(9, c.tool, known[2], [c.lon, c.lat]);
       if (high && s.temp > 19 && !running(s, 4)) add(6, 'sink', 'bury some of the carbon in the air', far);
       if (s.micro > 0) add(1, 'spores', 'spread hardy plants', home);
       if (nations.length && s.flora < 0.4) add(1, 'grove', 'plant a forest near the greatest nation', home);
     }
-    if (o.flux >= 40) out.push({ label: 'give the player half of your Flux', weight: s.flux < 150 ? 7 : 0.5 });
+    // While a world is being made over, both purses are better spent on works.
+    if (o.flux >= 40 && !s.clue) out.push({ label: 'give the player half of your Flux', weight: s.flux < 150 ? 7 : 0.5 });
   } else {
     if (t.kind === 1 && off(t) <= 0) { if (!running(s, 4)) add(6, 'sink', 'bury carbon so that it gets colder still', far); add(4, 'volcano', 'dim the sun with a volcano', far); }
     if (t.kind === 2 && off(t) >= 0 && !running(s, 0)) add(6, 'co2', 'light a carbon stack so that it gets hotter still', far);
@@ -56,7 +60,8 @@ export function moves(s, cat, who) {
     if (nations[0]) { add(1.5, 'smog', `foul the air over the ${nations[0].name}`, home); add(1, 'asteroid', `drop an asteroid on the ${nations[0].name}`, home); }
     else if (s.flora > 0.02) { add(1, 'quake', 'shake the land', home); add(1, 'storm', 'send a great storm', home); }
   }
-  // Holding back is always possible, and sometimes wise.
+  // Holding back is often wise, but not for Wick when something needs doing that it can pay for.
+  if (who === WICK && out.some((m) => m.weight >= 6)) return out;
   out.push({ label: 'wait and save Flux', weight: who === WICK ? (t.kind ? 0.5 : 6) : o.flux < 120 ? 8 : 1 });
   return out;
 }
@@ -67,12 +72,51 @@ export function pick(options, roll) {
   return options.find((m) => (left -= m.weight) <= 0) ?? options.at(-1);
 }
 
+/** What the player can ask Wick for in words, whoever pays: the words, the tool, and what to call it. */
+const ASKED = [
+  [/\b(flux|energy|money|share)\b/i, null, 'give you half of my Flux'],
+  [/blight|firebreak|burn/i, 'fire', 'burn the ground round the blight'],
+  [/volcano|erupt/i, 'volcano', 'set off a far volcano'],
+  [/\bstorm/i, 'storm', 'call a rainstorm'],
+  [/sink|bury|(less|lower|remove|reduce).*(carbon|co2|co₂)/i, 'sink', 'start a carbon sink'],
+  [/cool|too (hot|warm)|colder|overheat/i, 'cool', 'cool the planet'],
+  [/warm|heat|hotter|too cold|thaw|melt|freez|carbon|co2|co₂/i, 'co2', 'light a carbon stack to warm the planet'],
+  [/oxygen|breath/i, 'o2', 'start an oxygen loom'],
+  [/nitrogen|thick|pressure/i, 'n2', 'start a nitrogen kiln to thicken the air'],
+  [/comet|\bsea|ocean|\blake/i, 'comet', 'bring an ice comet for water'],
+  [/rain|drought|\bdry|water|mist/i, 'mist', 'start a mist engine for more rain'],
+  [/forest|tree|grove/i, 'grove', 'plant a forest'],
+  [/plant|green|grow|spore|life/i, 'spores', 'spread hardy plants'],
+  [/spark|clever|smart|learn|advance|progress|faster|hurry/i, 'spark', 'set a spark among the greatest nation'],
+];
+/** Everything Wick could be asked to do in this world: { label, key, lon, lat, cost }. */
+export function deeds(s, cat) {
+  const nations = [...s.polities].sort((a, b) => b.pop - a.pop);
+  const far = away(nations[0]);
+  const home = nations[0] ? [nations[0].lon, nations[0].lat] : [20, 5];
+  return ASKED.map(([, k, label]) => {
+    const key = k === 'cool' ? (s.co2 * 1e6 > 500 ? 'sink' : 'volcano') : k;
+    const at = key === 'fire' ? [s.trials.lon, s.trials.lat] : ['grove', 'spores', 'spark'].includes(key) ? home : far;
+    return { label, key: key ?? undefined, lon: at[0], lat: at[1], cost: key ? cat.tools.find((t) => t.key === key).cost : 0 };
+  }).filter((d) => d.key !== 'fire' || s.trials.kind === 5).filter((d) => d.key !== 'spark' || nations.length || s.fauna > 0.02);
+}
+/** What was asked for, if something was. A question is not an order: "why is it so cold?" lights no fires. */
+export function asked(text, list) {
+  if (/\b(don'?t|do not|stop|never|no more)\b/i.test(text)) return null;
+  if (/^\s*(why|what|how|who|when|where|is|are|was|did|does|do you|will it|should)\b/i.test(text) && !/\b(please|can you|could you|will you)\b/i.test(text)) return null;
+  for (const [words, , label] of ASKED) if (words.test(text)) { const d = list.find((x) => x.label === label); if (d) return d; }
+  return null;
+}
+/** Is this somebody asking what to do? */
+export const lost = (text) => /\b(help|hint|clue|guide|stuck|advice|advise|terraform\w*|goal|next|tip|how (do|can|should|to)|what (should|do|can|now|next|must)|where (do|should) i)\b/i.test(text);
+export const dared = (text) => /\b(dare|do your worst|bring it|try me|come on|show me|afraid|scared|coward|attack)\b/i.test(text);
+
 const LINES = {
   [WICK]: {
     co2: ['A little smoke, for warmth.', 'This should take the edge off the cold.'], sink: ['Best put some of this back in the ground.'],
     volcano: ['A bit of haze will do us good.', 'Sorry about the noise. It will be cooler soon.'], mist: ['Rain is on its way.'], storm: ['Loud, but wet.'],
     o2: ['Breathe easy. I am working on it.'], fire: ['A firebreak. It has to be done.'], cull: ['Clear ground stops it.'],
-    spores: ['Something green, just in case.'], grove: ['Trees are never a bad idea.'], give: ['Here. You will need this more than I do.'],
+    n2: ['Thicker air holds its warmth.'], comet: ['Mind your heads. Water is coming.'], spark: ['Let us see what they make of this.'], spores: ['Something green, just in case.'], grove: ['Trees are never a bad idea.'], give: ['Here. You will need this more than I do.'],
   },
   [CINDER]: {
     co2: ['Too warm? I had not noticed.'], sink: ['Put a coat on.'], volcano: ['Lights out.'], storm: ['Let us see how good your roofs are.', 'A little wind never hurt anyone. Much.'],
@@ -90,7 +134,9 @@ export function advice(s, cat) {
   if (t.kind === 3) return `We need rain. ${price('mist')} and lasts. Storms are cheap but soon over.`;
   if (t.kind === 4) return `We need oxygen. ${price('o2')}. It may take two.`;
   if (t.kind) return off(t) < 0 ? `It is too cold. ${price('co2')}, and carbon holds the warmth in.` : `It is too hot. ${price('volcano')}, and its sulphur shades the planet for a while.`;
+  if (s.clue) return s.clue.say;
   if (s.co2 * 1e6 > 600 && s.temp > 19) return `There is a lot of carbon in the air. ${price('sink')}, and now is a quiet time to do it.`;
+  if (s.how && !s.over && s.flux > 100) return `Next: ${s.goal}. ${s.how}`;
   if (s.phase === 0) return 'Wait for the seas to rain out. There is little to be done with magma.';
   if (!s.polities.length && s.fauna > 0.02) return `A spark hurries clever animals along. ${price('spark')}.`;
   return s.flux < 300 ? 'Save your Flux. Something always goes wrong.' : 'All is well. A spark among your people would hurry them along.';
@@ -109,7 +155,7 @@ export function facts(s, cat, who, news = []) {
     return `${p.name} (${AGES[Math.min(8, Math.floor(p.tech))]} age, ${n(p.pop)} million people${foe ? `, at war with ${foe.name}` : ''})`;
   });
   return [
-    `Planet: ${s.name}, ${cat.phases[s.phase]} age. Goal: ${s.goal || 'none'}.`,
+    `Planet: ${s.name}, ${cat.phases[s.phase]} age. The player's aim now: ${s.goal || 'none'}. ${s.clue?.say ?? s.how ?? ''}`,
     `Mean temperature ${n(s.temp, 1)} °C. CO2 ${n(s.co2 * 1e6)} ppm. Oxygen ${n(s.o2 * 100)}%. Plants cover ${n(s.flora * 100)}% of the land.`,
     nations.length ? `Nations: ${nations.join('; ')}.` : 'There are no peoples yet.',
     t.kind ? `Trouble: ${TROUBLES[t.kind]}. ${off(t) ? 'Not under control.' : 'Nearly under control.'} ${n((100 * t.left) / (t.left + t.age))}% of the time is left.` : 'No trouble just now.',

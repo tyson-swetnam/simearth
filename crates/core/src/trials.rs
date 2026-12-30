@@ -158,7 +158,8 @@ fn begin(w: &mut World) {
     let phase = w.phase();
     let people = w.stats.people > 0.0;
     let early = phase == Phase::Broth && w.stats.micro > 0.02;
-    if w.preset == crate::petal::PRESET || !(people || early || matches!(phase, Phase::Bloom | Phase::Dawn) && w.stats.fauna > 0.02) {
+    // Making a world over is trouble enough, and no climate there is one that anything is used to.
+    if w.preset == crate::petal::PRESET || w.makeover() || !(people || early || matches!(phase, Phase::Bloom | Phase::Dawn) && w.stats.fauna > 0.02) {
         return;
     }
     let green = (0..60).map(|_| w.rng.below(w.grid.n())).find(|&c| w.elev[c] >= w.sea && w.flora[c] > 0.25 && (!people || w.civ[c] > 0.0));
@@ -275,10 +276,12 @@ pub fn lever_each(i: usize) -> f32 {
         _ => 450.0 / (d.max - d.min),
     }
 }
-/// How many times that it costs now: nothing on a calm world, and far more while the planet is out of balance.
+/// How many times that it costs now: nothing on a calm world, little on one that is being
+/// made over, and far more while the planet is out of balance.
 pub fn strain(w: &World) -> f32 {
     match (w.trials.care, w.trials.now.kind) {
         (0, _) => 0.0,
+        _ if w.makeover() => 0.05,
         (_, 0) => 1.0,
         _ => 5.0,
     }

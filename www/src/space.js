@@ -24,6 +24,14 @@ function put(g, c, x, y, w, a = 0) {
   g.save(); g.translate(x, y); g.rotate(a); g.drawImage(c, -w / 2, -h / 2, w, h); g.restore();
 }
 
+/** Who can reach the sky, the furthest along first. */
+export function crewOf(stats, nations) {
+  const list = [...stats.polities].sort((a, b) => b.tech - a.tech).map((p) => ({ lon: p.lon, lat: p.lat, clade: p.clade, nation: p.id, tech: p.tech, flag: nations[p.id % 12] }));
+  return list.length ? { tech: list[0].tech, ark: stats.ark, from: list.filter((p) => p.tech >= 6.2) } : null;
+}
+/** The ring round the planet, those round its moons, and the one round the sun. */
+export const hoopsOf = (stats, nations, here = true) => (stats.hoops ?? []).map(([done, clade, nation, ruin]) => ({ done, clade, nation, ruin, flag: nations[nation % 12], lived: !!stats.polities.length && here }));
+
 /** How long a ring takes to come down, in milliseconds. */
 export const FALL = 17000;
 
@@ -38,6 +46,8 @@ export class Sky {
   #last = 0;
   #spots = [];
 
+  /** For another view that has moons to draw: seconds since it began. */
+  set clock(t) { this.#clock = t; }
   clear() { this.#launches = []; this.#crew = null; this.#leaving = 0; this.#spots = []; this.#ring.clear(); }
   /** The arks burn their engines now. */
   leave(now) { if (this.#crew) this.#leaving = now; }
@@ -52,11 +62,10 @@ export class Sky {
     if (playing || left) this.#clock += dt;
     if (this.#leaving && !left) this.clear();
     if (stats.polities.length && !left) {
-      const list = [...stats.polities].sort((a, b) => b.tech - a.tech).map((p) => ({ lon: p.lon, lat: p.lat, clade: p.clade, nation: p.id, tech: p.tech, flag: nations[p.id % 12] }));
-      this.#crew = { tech: list[0].tech, ark: stats.ark, from: list.filter((p) => p.tech >= 6.2) };
+      this.#crew = crewOf(stats, nations);
     } else if (!left) this.#crew = null;
     const crew = this.#crew?.tech >= 6.2 ? this.#crew : null;
-    const [ring, moonRing] = (stats.hoops ?? []).map(([done, clade, nation, ruin]) => ({ done, clade, nation, ruin, flag: nations[nation % 12], lived: !!stats.polities.length && !left }));
+    const [ring, moonRing] = hoopsOf(stats, nations, !left);
     if (this.#falling && now - this.#falling.at > FALL) this.#falling = null;
     if (this.#falling) { this.#clock += playing ? 0 : dt; this.#fallen(g, view, now, u); }
     if (!crew && !(ring?.done > 0) && !(moonRing?.done > 0)) return;
@@ -67,7 +76,7 @@ export class Sky {
     const moon = moons.length ? moons.slice(0, 4) : null;
     const hoop = this.#falling && now - this.#falling.at < FALL * 0.75 ? null : this.#ring.prepare(g, view, now, dt, this.#clock, u, ring);
     hoop?.(false);
-    for (let i = 0; i < moons.length; i += 4) this.#moon(g, now, u, moons.slice(i, i + 4), i / 4, crew, moonRing);
+    for (let i = 0; i < moons.length; i += 4) this.moon(g, now, u, moons.slice(i, i + 4), i / 4, crew, moonRing);
     if (crew) {
       // Once a ring is begun every station is wanted for it.
       this.#satellites(g, view, u * near, crew, !(ring?.done > 0 && ring.ruin === 0 || moonRing?.done > 0 && moonRing.ruin === 0));
@@ -140,7 +149,7 @@ export class Sky {
   }
 
   /** A moon with people on it: towns on its face, roads between them, and perhaps a ring of its own. */
-  #moon(g, now, u, [x, y, r, hidden], k, crew, ring) {
+  moon(g, now, u, [x, y, r, hidden], k, crew, ring) {
     if (hidden || !Number.isFinite(x) || r < 2 * u) return;
     const tilt = -0.32 + k * 0.5;
     const [wide, flat] = [r * 1.72, r * 0.46];

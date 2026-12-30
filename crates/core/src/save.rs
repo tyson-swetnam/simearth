@@ -10,7 +10,7 @@ use crate::params::COUNT;
 use crate::world::{Hoop, Air, Work, World};
 
 const MAGIC: &[u8; 4] = b"TLRN";
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 /// Version 2 knew fourteen clades and nothing of mirror life. It can still be read.
 const CLADES_V2: usize = 14;
 
@@ -198,6 +198,7 @@ impl World {
             o.fs(&[x.flux, x.peace, x.wait]);
             o.u32(x.acts);
         }
+        o.u8(self.aim);
         o.0
     }
 
@@ -339,6 +340,9 @@ impl World {
                 *x = crate::others::Other { here: r.u8()? != 0, flux: r.f()?, peace: r.f()?, wait: r.f()?, acts: r.u32()? };
             }
         }
+        if v > 9 {
+            w.aim = r.u8()?.min(crate::aims::count(w.preset) as u8);
+        }
         // Indices are used unchecked by the simulation, so vet them here.
         let (np, nq) = (w.plates.len() as u8, w.polities.len() as u8);
         let ok = np > 0
@@ -356,6 +360,9 @@ impl World {
             return Err("Save file is damaged".into());
         }
         w.measure();
+        if v < 10 {
+            crate::aims::settle(&mut w);
+        }
         Ok(w)
     }
 }
