@@ -479,7 +479,8 @@ fn need(w: &mut World, k: usize, pop: f32, fed: f32, own: f32, aid: f32, crowd: 
     let thirst = ramp(tech, 4.2, 5.2) * (1.0 - ramp(tech, 6.8, 7.6));
     // A field a tenth as rich as Earth's best over every part of what they hold is plenty.
     let bare = 1.0 - ramp(own / (w.polities[k].cells as f32 / w.grid.n() as f32).max(1e-6), 0.0, 0.03);
-    let lacks = [0.0, ramp(full, 1.0, 1.25), 0.55 * ramp(full, 0.72, 0.98) * ramp(crowd, 0.55, 0.95), (0.55 * thirst * bare).max(ramp(1.0 - w.econ.met, 0.1, 0.7) * ramp(tech, 2.0, 5.0))];
+    // Hunters are everywhere and yet few. They follow the herds; it is fields that people have to have, and hold.
+    let lacks = [0.0, ramp(full, 1.0, 1.25), 0.55 * ramp(full, 0.72, 0.98) * ramp(crowd, 0.55, 0.95) * ramp(tech, 1.8, 3.0), (0.55 * thirst * bare).max(ramp(1.0 - w.econ.met, 0.1, 0.7) * ramp(tech, 2.0, 5.0))];
     let p = &mut w.polities[k];
     // What is short here can come from where there is plenty.
     let want = (1.0 - lacks.iter().map(|x| 1.0 - x).product::<f32>()) * (1.0 - 0.6 * aid) + if p.war != 0 { 0.1 } else { 0.0 };
@@ -743,6 +744,11 @@ fn progress(w: &mut World) {
             let msg = format!("The {} {what}", w.polities[k].name);
             let home = w.polities[k].home as usize;
             w.event(Kind::Civ, 3, Some(home), format!("{root}.age.{}", new as usize), msg);
+        } else if new as usize > old && new >= 2.0 {
+            // Those who come to it later, wherever they are, are news as well.
+            let msg = format!("The {} {}", w.polities[k].name, voice.age(new as usize).replace("the first", "their first"));
+            let home = w.polities[k].home as usize;
+            w.event(Kind::Civ, 2, Some(home), format!("{root}.age.{}", new as usize), msg);
         }
         if new > lead {
             let sea = voice == Voice::Sea;
@@ -927,8 +933,10 @@ fn politics(w: &mut World) {
             let (kin, apart) = (w.polities[k].clade == w.polities[f].clade, w.apart[k][f]);
             let (want, strong) = (w.polities[k].want, w.polities[k].tech + 0.1 >= w.polities[f].tech);
             if done {
-                for i in [k, f] {
+                for (i, o) in [(k, f), (f, k)] {
                     (w.polities[i].war, w.polities[i].purge) = (0, false);
+                    // Peace is a promise. It holds until the years are hard enough to break one: see `accord`.
+                    w.polities[i].pact |= 1 << o;
                 }
                 let (a, b) = (w.polities[k].name.clone(), w.polities[f].name.clone());
                 if purge {
@@ -991,7 +999,7 @@ pub fn temper(w: &World, k: usize, o: usize) -> f32 {
 }
 /// The chance, each step of a war, that it turns into an attempt to leave nobody.
 pub fn hatred(want: f32, apart: f32, ethics: f32) -> f32 {
-    1.6 * apart * apart * (want - 0.12).max(0.0) * (1.25 - ethics).max(0.0)
+    0.4 * apart * apart * (want - 0.12).max(0.0) * (1.25 - ethics).max(0.0)
 }
 /// What lies between two capitals, 0 for open ground to 1, and what most of it is.
 fn barrier(w: &World, a: usize, b: usize) -> (f32, &'static str) {

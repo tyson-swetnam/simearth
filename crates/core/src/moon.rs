@@ -90,7 +90,7 @@ pub fn step(w: &mut World, dt: f32) {
         }
     }
     if let Some(name) = low {
-        w.event(Kind::Geology, 2, None, "event.moonlow", format!("{name} is getting low, and the ground is pulling at it. Unless it is moved outward it will break up."));
+        w.event(Kind::Geology, 3, None, "event.moonlow", format!("{name} is getting low, and the ground is pulling at it. Unless it is moved outward it will break up."));
     }
     if let Some(k) = lost {
         let m = w.moons.remove(k);

@@ -129,7 +129,8 @@ want, kinship and ethics. Wars should rise with want on every row, pacts should 
 
 How much war there is over a whole history is a separate question: `cargo run --release --example wars` counts it age by age. `crowding` holds it down. It is the
 share of all the food a kind could grow on this planet that is already spoken for, and full fields count as a lack of land only as that nears one. With
-it an Earth sees a handful of wars before the arks, most of them when bronze-age peoples first run out of room.
+it an Earth sees a handful of wars before the arks, most of them when bronze-age peoples first run out of room. Try it with troubles as well: unanswered ones throw peoples
+back and starve them, and that is where wars once bred without end.
 
 ### Roads and guides
 
@@ -233,7 +234,8 @@ To look at the planet without a browser, from the top folder:
 | `sum -- <world> <ticks> <seed> <samples>` | One line per sample |
 | `deep`, `drift`, `fuel -- <world> <ticks> <every> [seed]` | Ocean chemistry, climate drift, buried fuel |
 | `trials -- <world> <ticks> <seed> <care> <idle\|busy>` | Troubles, and how a player fares who ignores or answers them |
-| `wars -- [steps] [seeds]` | How much war there is in each age of an Earth left alone |
+| `wars -- [steps] [seeds] [troubles 0 or 1]` | How much war there is in each age of an Earth left alone |
+| `where -- [world] [steps] [seeds] [least level]` | Which part of Earth the notices come from, beside where the people are |
 | `road -- <world> <seed>` | A world played by the terraforming guide alone (`SAY=1` for detail) |
 | `strangers -- [clade]` | How want, distance and ethics bear on war and peace between two kinds |
 | `kinds -- <world> <ticks> <seeds> [mirror tick]` | Which kinds arise and who gets to think, over many seeds; can drop a mirror stone |

@@ -131,7 +131,7 @@ const on = {
       const where = Number.isFinite(e.lon) ? [e.lon, e.lat] : null;
       const far = e.cue.startsWith('civ.sun-') ? () => sun.show(true) : null;
       if (e.level >= 3 || far) toast(e.text, 'big', 9000, face(e), where, far);
-      else if (e.kind !== 0 && e.level === 2) toast(e.text, '', 6000, face(e), where);
+      else if (e.level === 2) toast(e.text, '', 6000, face(e), where);
       if (TROUBLES.includes(e.cue) && speed > 1) { speed = 1; ui.drawSpeed(); setPlaying(playing); }
       if (e.cue === 'civ.departure') departure();
       if (e.cue === 'civ.ring-fall') ringfall(rings?.[0]);
@@ -205,7 +205,7 @@ function wishes(label) {
 }
 const notices = new Notices($('notices'), $('trial'), $('toasts'), !!prefs.small, (on) => { prefs.small = on; keep(); });
 function toast(text, cls = '', ms = undefined, cue = null, where = null, act = null) {
-  notices.add(text, { cls, ms, cue, act: act ?? (where && (() => { go(...where); choose(0); look(...where); })) });
+  notices.add(text, { cls, ms, cue, where, act: act ?? (where && (() => { go(...where); choose(0); look(...where); })) });
 }
 
 // ---------- starting, saving, loading ----------

@@ -71,8 +71,8 @@ Buttons along the bottom switch these on and off:
 - **Species pins** and **People pins.** A pin stands where each kind, or each nation, is strongest. Click one to go there and
   read about it.
 
-**Notices** stand in a column on the right. When something happens somewhere, its notice is a button: click it to go to the place. The Log does
-the same for older events. **Shrink** folds them down to one emoji each, troubles too: point at one to read it, and click it to go there. The bell opens them up again.
+**Notices** stand in a column on the right. When something happens somewhere, its notice is a button: click it to go to the place. News
+comes from the whole planet, whatever part of it you are looking at, and says where it is from. The Log does the same for older events, small ones too. **Shrink** folds them down to one emoji each, troubles too: point at one to read it, and click it to go there. The bell opens them up again.
 The game remembers which you like.
 
 ## Flux and tools
@@ -261,6 +261,8 @@ Peoples who meet may trade, swear to share the world, or fight. What decides it:
 - **Distance.** Kin parted by mountains, water or a long way grow into strangers, and strangers are easier to hate. Contact and
   trade undo it slowly.
 - **Philosophy** effort makes war less likely, and most of all the worst kind.
+
+A peace is a promise, and holds until the years are truly hard. Hunters, few and always on the move, seldom fight at all.
 
 A war between strangers, in hard times and with little philosophy, can become an attempt to leave nobody alive. The log says so when it
 does. You can end the shortage, raise philosophy, or part the two. Plenty on both sides and a little philosophy bring a lasting promise instead.
