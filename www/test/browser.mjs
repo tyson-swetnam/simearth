@@ -107,6 +107,10 @@ try {
     await say('How are we doing?');
     const first = await page.evaluate(() => asked.find((a) => /How are we doing/.test(a.text)) ?? asked.at(-1));
     check('Wick is told the state of the planet and answers', (await talk()).at(-1) === 'wick: I am <b>awake</b>.' && /You are Wick/.test(first.nature) && /Mean temperature/.test(first.text) && /How are we doing/.test(first.text) && !/undefined|NaN|null/.test(first.text), [await talk(), first]);
+    await page.evaluate(() => { window.answer = {}; });
+    await say('Please plant some trees.');
+    const told = await page.evaluate(() => asked.findLast((a) => /plant some trees\.\"/.test(a.text)));
+    check('the model chooses before it speaks, and is told what it was asked to do', Object.keys(told.shape.properties).at(-1) === 'say' && told.shape.properties.do.enum.join() === 'plant a forest', told);
     await press('.face', 'Cinder');
     await page.evaluate(() => { window.answer = { peace: true }; });
     await say('Nice weather.');

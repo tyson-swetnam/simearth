@@ -163,3 +163,56 @@ export function facts(s, cat, who, news = []) {
     news.length ? `Lately: ${news.slice(-4).join(' ')}` : '',
   ].filter(Boolean).join('\n');
 }
+
+// ---------- what a model is asked ----------
+// What it may choose is settled here first, by the same rules that act on the answer afterwards. It chooses before it speaks, and
+// is told what the choice will do, so that its words fit what happens.
+const NOTHING = 'nothing';
+const PAYS = /peace|truce|flux|pay|offer|deal|stop/i;
+const FIT = 'Choose first. Then, in "say", speak about that choice, as the one who is doing it.';
+const IDLE = 'You are doing nothing to the planet this time, so in "say" only talk: do not say that you are doing, sending or starting anything.';
+const listed = (options, note = () => '') => options.map((m) => `- ${m.label}${note(m)}`).join('\n');
+const oneOf = (options, ...more) => ({ type: 'string', enum: [...options.map((m) => m.label), ...more] });
+
+/** One of them takes a turn: { text, more }, `more` being what it has to choose besides its words. */
+export const turnFor = (s, cat, who, news, options) => ({
+  text: `${facts(s, cat, who, news)}\n\nIt is your turn. Choose one move from the list, and say something as you make it.\nMoves:\n${listed(options)}\n\n${FIT}`,
+  more: { move: oneOf(options) },
+});
+
+/** The player says something to Wick. `order` is what was plainly asked for, `may` what the model can choose from. */
+export function toWick(s, cat, text, news = [], before = '') {
+  const o = s.others[WICK];
+  const all = deeds(s, cat);
+  const order = asked(text, all);
+  // A question is not an order, whatever a small model makes of it.
+  const may = order ? [order] : /\?\s*$/.test(text) ? [] : all;
+  const later = (m) => (o.flux < (m.cost ?? 0) ? ' (you cannot pay for this yet: say that you are saving up for it)' : o.wait ? ' (say that you will do it in a moment)' : '');
+  const what = order
+    ? `The player has asked you to ${order.label.replace('give you half of my', 'give them half of your')}, and you agree${later(order) || ': you are doing it right now'}. In "say", tell the player so, and talk about nothing else.`
+    : may.length
+      ? `Did the player ask you to change something about the planet? If not, as with a greeting, thanks or small talk, choose "${NOTHING}" in "do": your Flux is not to be spent unasked. If so, choose what they asked for:\n- ${NOTHING}\n${listed(may, later)}\n\n${FIT} If you chose "${NOTHING}", only talk, and do not say that you are doing anything.`
+      : IDLE;
+  // Advice would only draw it away from what it was asked to do.
+  const knows = order ? '' : ` What helps now, according to someone who knows: ${advice(s, cat)}`;
+  return { order, may, text: `${told(s, cat, WICK, text, news, before)}${knows}\n${what}`, more: { do: order ? oneOf(may) : { type: 'string', enum: [NOTHING, ...may.map((m) => m.label)] } } };
+}
+
+/** The player says something to Cinder. `deal` is whether these words could buy peace, `must` whether it has been dared to act. */
+export function toCinder(s, cat, text, news = [], before = '') {
+  const { peace } = s.others[CINDER];
+  const pay = PAYS.test(text);
+  const deal = pay && s.flux >= 100 && !peace;
+  // Whoever talks of peace is not struck while doing so.
+  const may = peace || pay ? [] : moves(s, cat, CINDER).filter((m) => m.key || m.stir);
+  const must = may.length > 0 && dared(text);
+  const what = deal
+    ? 'Set "peace" to true if the player offers you Flux for peace civilly: you are vain and love to burn Flux, so you give in, grumbling. Set it to false if they are rude, threaten you, or offer you nothing. Choose first. Then, in "say", accept if you set it to true, and refuse if you set it to false.'
+    : must
+      ? `The player dares you, and you never turn down a dare. Choose what to do to them in "do":\n${listed(may)}\n\n${FIT} You are doing it right now: do not refuse or put it off.`
+      : may.length
+        ? `If the player provokes you, you may answer with a move from this list in "do". Otherwise choose "${NOTHING}".\n${listed(may)}\n- ${NOTHING}\n\n${FIT} If you chose "${NOTHING}", only talk, and do not say that you are doing anything.`
+        : `${peace ? 'You have taken the player’s Flux and are at peace with them for now.' : pay ? 'If the player is offering you Flux, they do not have the hundred it takes to buy you off: turn them down, and say that is why.' : ''} ${IDLE}`.trim();
+  return { may, must, pay, deal, text: `${told(s, cat, CINDER, text, news, before)}\n${what}`, more: deal ? { peace: { type: 'boolean' } } : { do: must ? oneOf(may) : oneOf(may, NOTHING) } };
+}
+const told = (s, cat, who, text, news, before) => `${facts(s, cat, who, news)}\n${before ? `\nSo far:\n${before}\n` : ''}\nThe player says: "${text}"\n\nAnswer the player.`;
