@@ -1,11 +1,10 @@
 // Wick and Cinder on the page: when each takes a turn, and the panel in which the player talks to them.
 import { art } from './art.js';
 import { h, short } from './dom.js';
-import { CINDER, NAMES, NATURES, PEACE_NO, PEACE_YES, TAUNTS, WICK, advice, asked, dared, deeds, facts, line, lost, moves, pick } from './minds.js';
+import { CINDER, NAMES, NATURES, PEACE_NO, PEACE_YES, TAUNTS, WICK, advice, deeds, facts, line, lost, moves, pick, toCinder, toWick, turnFor } from './minds.js';
 import { MODEL, Tongue } from './tongue.js';
 
 export const COMPANY = [['Nobody', 'you are alone with it'], ['Wick', 'a friend who lends a hand'], ['Cinder', 'a rival who stirs up trouble'], ['Both', 'and they do not get on']];
-const PAYS = /peace|truce|flux|pay|offer|deal|stop/i;
 const FACES = ['play.wick', 'play.cinder'];
 const clean = (say) => String(say ?? '').replace(/\s+/g, ' ').trim().slice(0, 240);
 /** A model needs time to think and may share the graphics card with the planet, so turns are not taken more often than this. */
@@ -73,8 +72,8 @@ export class Voices {
     let say = line(who, move, Math.random());
     let from = null;
     if (options.length > 1 && this.tongue.state === 'awake') {
-      const r = await this.#think(who, `${facts(s, this.#cat, who, this.#news)}\n\nIt is your turn. Choose one move from the list, and say something as you make it.\nMoves:\n${options.map((m) => `- ${m.label}`).join('\n')}`,
-        { move: { type: 'string', enum: options.map((m) => m.label) } });
+      const ask = turnFor(s, this.#cat, who, this.#news, options);
+      const r = await this.#think(who, ask.text, ask.more);
       const chosen = r && options.find((m) => m.label === r.move);
       if (chosen) [move, say, from] = [chosen, clean(r.say) || line(who, chosen, Math.random()), r.from];
     }
@@ -84,13 +83,13 @@ export class Voices {
     if (!now.some((m) => m.label === move.label)) { move = pick(now, Math.random()); [say, from] = [line(who, move, Math.random()), null]; }
     this.#do(who, move, say, from);
   }
-  /** Ask the model. The answer says how it came about, for the player to see. */
+  /** Ask the model. It writes in the order asked for, so what it says comes last, when it has chosen. The answer says how it came about, for the player to see. */
   async #think(who, text, more) {
     this.#busy = performance.now();
     this.#muse(who);
     this.#draw();
     try {
-      const r = await this.tongue.ask(NATURES[who], text, { type: 'object', properties: { say: { type: 'string' }, ...more }, required: ['say', ...Object.keys(more)], additionalProperties: false });
+      const r = await this.tongue.ask(NATURES[who], text, { type: 'object', properties: { ...more, say: { type: 'string' } }, required: [...Object.keys(more), 'say'], additionalProperties: false });
       return r && { ...r, from: `${MODEL}, ${this.tongue.seconds.toFixed(1)} s` };
     } finally {
       this.#busy = 0;
@@ -125,30 +124,27 @@ export class Voices {
     this.#add(2, text);
     const s = this.#stats();
     const before = this.#talk.slice(-7, -1).filter((t) => t.who === 2 || t.who === who).map((t) => `${t.who === 2 ? 'Player' : NAMES[who]}: ${t.text}`).join('\n');
-    const told = `${facts(s, this.#cat, who, this.#news)}\n${before ? `\nSo far:\n${before}\n` : ''}\nThe player says: "${text}"\n\nAnswer the player.`;
     const live = this.tongue.state === 'awake';
     if (who === WICK) {
-      const may = deeds(s, this.#cat);
-      const order = asked(text, may);
-      const r = live && await this.#think(who, `${told} What helps now, according to someone who knows: ${advice(s, this.#cat)}\nIf the player asks you to do something on this list, choose it in "do" and say that you are doing it. Otherwise choose "nothing".\n${may.map((m) => `- ${m.label}`).join('\n')}\n- nothing`,
-        { do: { type: 'string', enum: [...may.map((m) => m.label), 'nothing'] } });
+      const { order, may, ...ask } = toWick(s, this.#cat, text, this.#news, before);
+      const r = live && await this.#think(who, ask.text, ask.more);
       // Plain words are taken at their word, whatever a small model made of them.
-      const move = order ?? (r && !/\?\s*$/.test(text) ? may.find((m) => m.label === r.do) : null);
+      const move = order ?? (r && may.find((m) => m.label === r.do));
       const say = clean(r?.say) || (move ? line(WICK, move, Math.random()) : advice(s, this.#cat));
       if (move) { this.#promise(move, say, r?.from); return; }
       this.#add(who, say, r?.from);
       if (lost(text)) this.#clue(!!r);
     } else {
-      const open = s.flux >= 100 && !s.others[CINDER].peace;
-      const options = s.others[CINDER].peace ? [] : moves(s, this.#cat, CINDER).filter((m) => m.key || m.stir);
-      const r = live && await this.#think(who, `${told}${open ? ' Set "peace" to true only if the player offers you Flux for peace and you are in a mood to take it. You are hard to please.' : ' You cannot make peace now. Set "peace" to false.'}\nIf the player provokes you, you may answer with a move from this list in "do". Otherwise choose "nothing".\n${options.map((m) => `- ${m.label}`).join('\n')}\n- nothing`, { peace: { type: 'boolean' }, do: { type: 'string', enum: [...options.map((m) => m.label), 'nothing'] } });
-      const pay = PAYS.test(text);
-      const say = clean(r?.say) || (pay && open ? PEACE_NO : TAUNTS[Math.floor(Math.random() * TAUNTS.length)]);
-      const move = pay ? null : options.find((m) => m.label === r?.do) ?? (dared(text) && options.length ? pick(options, Math.random()) : null);
-      if (move) { this.#do(CINDER, move, say, r?.from); return; }
+      const { may, must, pay, deal, ...ask } = toCinder(s, this.#cat, text, this.#news, before);
+      const r = live && await this.#think(who, ask.text, ask.more);
+      const chosen = may.find((m) => m.label === r?.do);
+      const move = chosen ?? (must ? pick(may, Math.random()) : null);
+      // A move the model did not choose gets the script's words, not the model's.
+      const say = (move && !chosen ? '' : clean(r?.say)) || (move ? line(CINDER, move, Math.random()) : pay && deal ? PEACE_NO : TAUNTS[Math.floor(Math.random() * TAUNTS.length)]);
+      if (move) { this.#do(CINDER, move, say, chosen && r?.from); return; }
       this.#add(who, say, r?.from);
       // Only words about peace can bring it, whatever the model thinks it heard.
-      if (r?.peace === true && open && pay) this.#send({ t: 'peace' });
+      if (r?.peace === true && deal) this.#send({ t: 'peace' });
     }
   }
   /** Wick does it now if it can; if not, as soon as it can, unless the player would rather pay. */
