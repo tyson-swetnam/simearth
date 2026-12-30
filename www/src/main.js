@@ -15,6 +15,7 @@ import { COMPANY, Voices } from './voices.js';
 import { levers, reports, history, log } from './panels.js';
 import { guide, road } from './guides.js';
 import { Notices } from './notices.js';
+import { FLOWERS } from './panels.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('planet');
@@ -565,7 +566,7 @@ function drawPlace() {
   if (group) return;
   box.hidden = false;
   // A town first, then fields, then homes between the two, and only then the land as it was.
-  const [cue, name] = d.town ? [d.sceneCue, d.scene] : d.farm ? [`farm.${d.farmId}`, d.farm] : d.scene ? [d.sceneCue, d.scene] : [`biome.${d.biomeId}`, d.biome];
+  const [cue, name] = d.town ? [d.sceneCue, d.scene] : d.farm ? [`farm.${d.farmId}`, d.farm] : d.scene ? [d.sceneCue, d.scene] : d.meadow ? [`meadow.${d.meadowId}`, d.meadow] : [`biome.${d.biomeId}`, d.biome];
   const plan = d.town && townPlan(d.town, cat.nations);
   const deg = (v, a, b) => `${Math.abs(v).toFixed(1)}° ${v >= 0 ? a : b}`;
   fill(box,
@@ -576,11 +577,12 @@ function drawPlace() {
       ['Body', mass(d.mass), d.way === 'green' ? 'One body, however many stems or strands it has' : null], d.watts !== undefined && ['Burns', watts(d.watts), 'Metabolic rate rises with the three-quarter power of body mass'], d.watts !== undefined && ['Generation', d.generation < 1 ? `${short(d.generation * 12, 2)} months` : `${short(d.generation, 2)} years`],
       d.watts !== undefined && ['Density', d.density < 1 ? `1 per ${short(1 / Math.max(d.density, 1e-9), 2)} km²` : `${short(d.density, 2)} per km²`],
     ])),
+    d.blooms && h('section', h('h3', 'Flowers'), FLOWERS.map(([cue, title, does], i) => { const [cover, own, gain] = d.blooms[i]; return h('div.who.bloom', art(cue), h('div', h('b', title), h('p.dim', does), h('p', cover < 0.005 ? 'Only a few seeds here' : `${pct(cover)} of the ground`, `, ${own.toFixed(1)} °C among them. `, h('b', gain > 0.02 ? 'Spreading' : gain < -0.02 ? 'Dying back' : 'Holding')))); })),
     d.zone && h('section', h('h3', `Climate ${d.zone}`), h('p.dim', d.zoneName), zoneYear(d.months, d.rains)),
     h('section', facts([
       [d.sea ? 'Depth' : 'Height', `${short(Math.abs(Math.round(d.elev)))} m`], ['Temperature', `${d.temp.toFixed(1)} °C`], d.sea ? ['Water', `${d.seaTemp.toFixed(1)} °C`] : ['Rain', `${short(Math.round(d.rain))} mm/yr`],
       ['Sunlight', `${Math.round(d.sun)} W/m²`], d.ice > 1 && ['Ice', `${short(Math.round(d.ice))} m thick`],
-      name !== d.biome && [d.farm ? 'Before the plough' : 'Living zone', d.biome], d.crops && ['Grown here', d.crops], ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
+      name !== d.biome && !d.meadow && [d.farm ? 'Before the plough' : 'Living zone', d.biome], d.crops && ['Grown here', d.crops], ['Rock', d.rock], ['Plate', `${d.plate}, crust ${Math.round(d.thick)} km thick`], d.sea && ['Sea floor age', `${Math.round(d.age)} million yr`],
       !d.sea && d.weath > 0 && ['Weathering', `×${short(d.weath)} Earth's mean`], d.mirror > 0.01 && ['Mirror-handed', pct(d.mirror), 'Share of the microbes and plants here that are built the other way round. Ordinary animals cannot eat them'], d.haze > 0.01 && ['Pollution', pct(Math.min(1, d.haze))], d.worked > 0.01 && ['Worked land', pct(d.worked), 'Kept open by burning, grazing or the plough'],
       d.peat > 0.02 && ['Peat', pct(d.peat), 'Drowned plants, on the way to becoming coal'], d.coal > 0.02 && ['Coal', pct(d.coal), 'Share of a great field: ten metres of seams'],
       d.ooze > 0.02 && ['Black ooze', pct(d.ooze), 'Sunken plankton, on the way to becoming oil'], d.oil > 0.02 && ['Oil and gas', pct(d.oil), 'Share of a great field'],

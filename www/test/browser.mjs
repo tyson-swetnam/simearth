@@ -126,6 +126,21 @@ try {
     await page.waitForFunction(() => /Try again/.test(game.voices.root.textContent)).catch(() => {});
     check('a model that stops answering hands over to the script', /stopped answering/.test(await panel()) && (await talk()).some((t) => t.startsWith('wick: ')), await panel());
 
+    // Petalworld has no animals or forests, only two flowers, and the card for a place shows them.
+    await page.goto('about:blank');
+    await start();
+    await begin(7);
+    await step(120);
+    const flowers = await page.evaluate(async () => {
+      for (let lat = -60; lat <= 60; lat += 10) for (let lon = -180; lon < 180; lon += 20) {
+        await game.look(lon, lat);
+        const box = document.getElementById('place');
+        if (/meadow/.test(box.querySelector('h3').textContent)) return { name: box.querySelector('h3').textContent, art: [...box.querySelectorAll('img')].map((i) => i.src.split('/').pop()), says: box.textContent };
+      }
+      return { name: 'no flowers anywhere', art: [], says: '' };
+    });
+    check('a flower on Petalworld has its picture', /meadow-/.test(flowers.art[0]) && flowers.art.includes('petal-dark.svg') && flowers.art.includes('petal-pale.svg') && !/undefined|NaN|Woodland/.test(flowers.says), flowers);
+
     // A world to be made over: a road of its own, moons that stay, and a friend who knows the way.
     await open('', 'Wick', 3);
     const flux = await page.evaluate(() => game.stats.flux);

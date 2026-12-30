@@ -831,3 +831,20 @@ fn phobos_takes_its_time() {
     }
     panic!("Phobos never fell");
 }
+
+#[test]
+fn petalworld_is_made_of_meadows() {
+    let mut w = create(petal::PRESET, 3, 256);
+    run(&mut w, 200);
+    let mut seen = [0; petal::MEADOWS.len()];
+    for c in 0..w.grid.n() {
+        if let Some(m) = petal::meadow(&w, c) {
+            seen[m] += 1;
+            let [(dark, warm, _), (pale, cool, _)] = petal::blooms(&w, c);
+            assert!((dark + pale - w.flora[c]).abs() < 1e-4 && warm > cool);
+        }
+    }
+    assert!(seen[0] > 0 && seen[1] > 0, "{seen:?}");
+    let earth = create(1, 3, 256);
+    assert!((0..earth.grid.n()).all(|c| petal::meadow(&earth, c).is_none()));
+}
