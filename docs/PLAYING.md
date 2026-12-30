@@ -55,7 +55,7 @@ You can go on playing after a goal is reached. The road then leads on to peoples
 | `S`, `M`, `Esc` | Saves, sound on or off, put the tool down |
 
 With no tool chosen, click anywhere to **look**: climate, rock, plants, the animal living there, its size and
-metabolism, and whose land it is.
+metabolism, and whose land it is. **Family tree** on the card shows where that animal came from.
 
 **The map** can be a globe, Equirectangular, Equal Earth, Mollweide, Winkel Tripel, Azimuthal equidistant or
 Stereographic. The list at the lower left colours it by any of 29 other readings, from sea-floor age to pollution. Flow lines
@@ -317,6 +317,29 @@ whole system by dragging, watch the planets go, visit your home world with its r
 
 The report gives a **civilization type** from the first ships on. It creeps towards one while a people learns to use its planet. On the
 day the ring round the sun closes it is **Type II**, a stellar civilization, and there is nothing further to reach.
+
+## The tree of life
+
+![Elephants, mammoths and mastodons in the tree of life](img/tree.jpg)
+
+**Tree**, at the right, opens a family tree of everything that lives or has lived on the planet. Each line is one kind. It starts where the kind
+parted from its parent and stops where it died out; the right edge is now. Recent time is given more room than ancient time.
+
+- The buttons under the title go straight to a branch, such as Mammals, Marsupials, Bats, Elephants or Whales. The search box finds any name.
+- `+` and `−` open and close a branch. **Open every branch** shows all of it, and **Only the living** leaves out the dead.
+- Choose a kind for its picture, when it parted and why, what it weighs, the climate it is used to, and what ended it. **Show on the map** goes to where it
+  lives, and **This branch alone** gives it the whole page.
+- Grey lines ended before your game began and orange ones since. On Earth, blue ones are new. Things that were built or grown in vats have dashed lines.
+
+**Earth** has the real tree: about 690 branches, from the first cells to woolly mammoths, with their real names, dates and home ranges. Your game opens
+12,000 years ago, so mammoths, mastodons, ground sloths and sabre-tooths are still alive. Whether they stay so depends on you and on the hunters.
+
+**Every other planet** has creatures of its own and grows its own tree. A kind splits in two when a sea, a mountain range or sheer distance keeps its
+people apart, when it takes up a new way of life, or when it is cast up on an island. It ends when a rival takes its ground, when the climate moves too far, or when
+it is hunted out. No two planets grow the same tree. Big, slow, narrowly placed kinds are the easiest to lose.
+
+**Machines, vat-grown life and mirror life** branch too, on Earth as anywhere. Wrights hang from the people who built them. Vatkin hang from the people
+who designed them. Mirror life has a root of its own, for it is no relation to anything else.
 
 ## Reading the planet
 

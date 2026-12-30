@@ -2,7 +2,7 @@
 // WebGPU drawing, the DuckLake store, saving, branching, exporting. Needs Playwright.
 //
 //   npm run test                    (on a machine without a screen: xvfb-run npm run test)
-//   npm run test -- map | store | voices     (one part only; the two can run side by side)
+//   npm run test -- map | store | voices | tree     (one part only; they can run side by side)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const half = process.argv[2];
-const PORT = { map: 5378, voices: 5379 }[half] ?? 5377;
+const PORT = { map: 5378, voices: 5379, tree: 5380 }[half] ?? 5377;
 const www = new URL('..', import.meta.url).pathname;
 const bundled = existsSync(join(www, 'public/duckdb/index.json'));
 
@@ -186,12 +186,13 @@ try {
       document.querySelectorAll('#rail button')[3].click();
       [...document.querySelectorAll('#flyout .tool')].find((b) => /Seed life/.test(b.textContent)).click();
       const all = document.querySelectorAll('.kinds button');
-      document.querySelector('.kinds button[aria-label=Finbacks]').click();
-      const seen = { n: all.length, of: game.cat.clades.length - 1, art: [...all].every((b) => b.querySelector('img')), on: [...document.querySelectorAll('.kinds [aria-pressed=true]')].map((b) => b.textContent).join(), says: document.querySelector('.kinds small').textContent };
+      const fish = game.cat.clades[4].name;
+      document.querySelector(`.kinds button[aria-label="${fish}"]`).click();
+      const seen = { fish, n: all.length, of: game.cat.clades.length - 1, art: [...all].every((b) => b.querySelector('img')), on: [...document.querySelectorAll('.kinds [aria-pressed=true]')].map((b) => b.textContent).join(), says: document.querySelector('.kinds small').textContent };
       document.querySelectorAll('#rail button')[0].click();
       return seen;
     });
-    check('a kind to seed is chosen from pictures', kinds.n === kinds.of && kinds.art && kinds.on === 'Finbacks' && /^Finbacks/.test(kinds.says), kinds);
+    check('a kind to seed is chosen from pictures', kinds.n === kinds.of && kinds.art && kinds.on === kinds.fish && kinds.says.startsWith(kinds.fish), kinds);
 
     // Notices stand on the right, and fold down to an emoji each.
     const notices = await page.evaluate(() => {
@@ -217,7 +218,7 @@ try {
         const text = document.getElementById('place').textContent;
         if (!/Temperature/.test(text) || /undefined|null|NaN|false/.test(text)) said.push([lon, lat, text.slice(0, 200)]);
         const who = document.querySelector('#place .who');
-        if (who) { faces++; if (!who.querySelector('img')?.src.endsWith('.svg')) said.push([lon, lat, 'no picture of the animal']); }
+        if (who) { faces++; const face = who.querySelector('img'); await face?.decode().catch(() => {}); if (!face?.naturalWidth || !/\.svg$|^data:image\/svg/.test(face.src)) said.push([lon, lat, 'no picture of the animal']); }
       }
       return faces ? said : ['no animals anywhere'];
     });
@@ -287,6 +288,45 @@ try {
     await page.evaluate(() => game.send({ t: 'rate', rate: 0 }));
     await page.waitForTimeout(500);
     block = true;
+  }
+  if (!half || half === 'tree') {
+    await start();
+    await begin(2);
+    const seen = () => page.evaluate(() => {
+      const t = document.querySelector('.treeview');
+      return { open: !t.hidden, rows: [...t.querySelectorAll('.row b')].map((b) => b.textContent), art: [...t.querySelectorAll('img')].every((i) => i.src.startsWith('data:image/svg')), bars: t.querySelectorAll('.life').length, card: t.querySelector('.leaf').textContent, all: t.textContent };
+    });
+    const shown = () => page.waitForFunction(() => document.querySelectorAll('.treeview .row').length > 5).then(() => true, () => false);
+    await press('#tabs button', 'Tree');
+    check('the tree of life opens', await shown());
+    await press('.quick button', 'Elephants');
+    let t = await seen();
+    check('elephants, mastodons and mammoths are on one branch', ['American mastodon', 'Woolly mammoth', 'Asian elephant', 'Deinotheres'].every((n) => t.rows.includes(n)), t.rows);
+    check('each with a picture and a bar', t.art && t.bars === t.rows.length, [t.bars, t.rows.length]);
+    await page.fill('.seek input', 'platyp');
+    await press('.found button', 'Platypus');
+    t = await seen();
+    check('a name can be found', /Platypus/.test(t.card) && /Parted from monotremes/.test(t.card) && t.rows.includes('Echidnas'), t.card);
+    await press('.leaf button', 'Show on the map');
+    await page.waitForFunction(() => /Family tree/.test(document.getElementById('place').textContent));
+    let card = await page.evaluate(() => document.getElementById('place').textContent);
+    check('and shown where it lives', !(await seen()).open && /Platypus/.test(card) && /Mammals/.test(card) && !/undefined/.test(card), card);
+    // Nothing on Earth goes by a name from another world, but for what was never born there.
+    const strange = /Furbearer|Finback|Siphonid|Plumewing|Skitterling|Scaleback|Elder /;
+    check('Earth has real animals', !strange.test(await page.evaluate(() => JSON.stringify([game.cat.clades.map((c) => [c.name, c.from]), game.cat.layers.find((l) => l.key === 'clade').classes, [...document.querySelectorAll('.pin')].map((p) => p.textContent)]))));
+    await start();
+    await begin(5);
+    await page.evaluate(() => game.tree.show());
+    await shown();
+    await press('.treeview .chip', 'Open every branch');
+    t = await seen();
+    check('another world has a tree of its own', /Sirocco/.test(t.all) && t.rows.length > 150 && t.rows.includes('First cells') && !t.rows.some((n) => /Mammals|Elephants|Birds|Platypus/.test(n)), t.rows.slice(0, 20));
+    check('and nothing in it is undefined', !/undefined|NaN|Infinity/.test(t.all));
+    await press('.treeview .chip', 'Only the living');
+    const living = (await seen()).rows.length;
+    check('the dead can be left out', living > 20 && living < t.rows.length, [living, t.rows.length]);
+    await page.keyboard.press('Escape');
+    check('Escape closes it', !(await seen()).open);
   }
   if (!half || half === 'store') await store();
   check('no page errors', errors.length === 0, errors);

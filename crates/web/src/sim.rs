@@ -7,7 +7,7 @@ use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::{PRESETS, family, taken};
 use tellurion_core::tools::TOOLS;
 use tellurion_core::world::{MAX_FLUX, Phase};
-use tellurion_core::{World, aims, bio, chem, civ, climate, create, crops, guide, hoops, koppen, life, others, petal, trials};
+use tellurion_core::{World, aims, bio, chem, civ, climate, create, crops, earth, forms, guide, hoops, kin, koppen, life, others, petal, trials};
 use wasm_bindgen::prelude::*;
 
 /// Everything about the game that never changes, for building the interface.
@@ -26,7 +26,7 @@ pub fn catalogue() -> String {
             life::Realm::Land => "Land",
             life::Realm::Shore => "Water's edge",
         })
-        .str("from", &origin(i, k)).num("topt", k.t_opt).num("trange", k.t_range).num("rain", k.rain_min)
+        .str("from", &origin(i, k, false)).raw("real", { let (n, b) = life::called(true, i as u8); list([string(n), string(b), string(&origin(i, k, true))]) }).num("topt", k.t_opt).num("trange", k.t_range).num("rain", k.rain_min)
         .num("o2", k.o2_min).str("dispersal", match k.dispersal {
             life::Dispersal::Diffuse => "Drift (diffusion)",
             life::Dispersal::Walk => "Random walk",
@@ -34,11 +34,12 @@ pub fn catalogue() -> String {
             life::Dispersal::Eden => "Colony edge (Eden growth)",
         })
         .bool("warm", k.endotherm).raw("color", { let c = layers::CLADE_COLORS[i]; string(&format!("rgb({} {} {})", c[0], c[1], c[2])) }).end());
+    let forms = forms::FORMS.iter().map(|f| Obj::new().num("clade", f.clade).str("name", f.name).str("blurb", f.blurb).str("look", f.look).end());
     let guilds = chem::GUILDS.iter().map(|g| list([string(g.0), string(g.1)]));
     let twelve = layers::TWELVE.iter().map(|c| string(&format!("rgb({} {} {})", c[0], c[1], c[2])));
     Obj::new()
         .raw("presets", list(presets)).raw("levers", list(levers)).raw("tools", list(tools)).raw("clades", list(clades))
-        .raw("guilds", list(guilds)).raw("grades", list(life::GRADES.iter().map(|g| string(g))))
+        .raw("forms", list(forms)).raw("guilds", list(guilds)).raw("grades", list(life::GRADES.iter().map(|g| string(g))))
         .raw("ages", list(civ::AGES.iter().map(|g| string(g))))
         .raw("floraStages", list(life::FLORA_STAGES.iter().map(|g| string(g))))
         .raw("phases", list(Phase::NAMES.iter().map(|g| string(g))))
@@ -51,8 +52,12 @@ pub fn catalogue() -> String {
         }))).raw("nations", list(twelve)).num("maxFlux", MAX_FLUX).end()
 }
 
+/// The real tree of life, as text: see the head of `crates/core/data/earth.txt`.
+#[wasm_bindgen]
+pub fn earth_tree() -> String { earth::TREE.into() }
+
 /// Where a clade comes from, in a few words.
-fn origin(id: usize, k: &life::Clade) -> String {
+fn origin(id: usize, k: &life::Clade, real: bool) -> String {
     match (k.way, k.parents) {
         (life::Way::Machine, _) => "Built by a people of the last ages".into(),
         (life::Way::Grown, _) => "Escapes from the vats of a late people".into(),
@@ -60,7 +65,7 @@ fn origin(id: usize, k: &life::Clade) -> String {
         (life::Way::Green, _) => "Wakes in tall forest wired by fungi".into(),
         (life::Way::Mirror, []) => "Arises in mirror seas".into(),
         (_, []) => if id == 0 { String::new() } else { "The first animals".into() },
-        (_, p) => format!("Descends from {}", p.iter().map(|&i| life::CLADES[i as usize].name).collect::<Vec<_>>().join(" or ")),
+        (_, p) => format!("Descends from {}", p.iter().map(|&i| life::called(real, i).0).collect::<Vec<_>>().join(" or ")),
     }
 }
 
@@ -270,6 +275,39 @@ impl Sim {
     pub fn wild(&mut self, water: bool) -> Option<String> {
         self.wild.update(&self.w, water)
     }
+    /// Every kind there is or was. Each is a list, in the order `www/src/tree/data.js` reads them.
+    pub fn kinds(&self) -> String {
+        let w = &self.w;
+        let round = |v: f32, k: f32| num((v * k).round() / k);
+        list(w.kins.iter().map(|k| {
+            let (lon, lat) = w.grid.lonlat(k.place as usize);
+            // Its branch on the real tree, and whether it stands for that branch or only grew from it.
+            let form = if k.clade == 0 { "" } else { forms::get(k.clade, k.form).like };
+            let node = if k.real != 0 { k.real } else if w.preset == kin::EARTH && !form.is_empty() { earth::mark(form) } else { 0 };
+            let node = earth::index(node).map_or(-1.0, |i| i as f32);
+            list([num(k.parent), string(&kin::name(w, k)), num(k.clade), num(k.form), num(k.tag), format!("{:.0}", k.born), if k.gone.is_finite() { format!("{:.0}", k.gone) } else { "null".into() },
+                round(lon, 10.0), round(lat, 10.0), round(k.t, 10.0), round(k.wet, 0.1), round(k.mass, 100.0), format!("{:.6}", k.now), format!("{:.6}", k.peak), num(k.how), num(k.fate), num(k.heir), num(k.grade), num(node), num((k.real != 0) as u8)])
+        }))
+    }
+    fn kind_at(&self, c: usize) -> Option<usize> {
+        let k = self.w.kin[c] as usize;
+        self.w.kins.get(k).filter(|q| k != 0 && q.clade != 0).map(|_| k)
+    }
+    /// A kind in a few words, for the card of a place.
+    fn kind(&self, i: usize) -> String {
+        let w = &self.w;
+        let k = &w.kins[i];
+        let f = forms::get(k.clade, k.form);
+        let mut line = vec![];
+        let mut up = k.parent as usize;
+        while up != 0 && line.len() < 3 && w.kins[up].clade != 0 {
+            line.push(string(&kin::name(w, &w.kins[up])));
+            up = w.kins[up].parent as usize;
+        }
+        let at = forms::of(k.clade).start + k.form as usize;
+        Obj::new().num("id", i as u32).str("name", &kin::name(w, k)).num("form", at as u32).num("tag", k.tag).num("node", earth::index(k.real).map_or(-1.0, |n| n as f32)).str("blurb", f.blurb)
+            .num("t", k.t).num("wet", k.wet).num("mass", 10f32.powf(k.mass)).raw("line", list(line)).end()
+    }
     /// Where to pin each kind of animal: the fullest places, well apart, a few for each.
     pub fn pins(&self) -> String {
         let w = &self.w;
@@ -292,7 +330,7 @@ impl Sim {
             }
             spots.into_iter().map(move |c| {
                 let (lon, lat) = w.grid.lonlat(c);
-                Obj::new().num("clade", id as u8).num("grade", w.grade[c]).num("lon", (lon * 10.0).round() / 10.0).num("lat", (lat * 10.0).round() / 10.0).end()
+                Obj::new().num("clade", id as u8).num("grade", w.grade[c]).raw("kind", self.kind_at(c).map_or("null".into(), |k| self.kind(k))).num("lon", (lon * 10.0).round() / 10.0).num("lat", (lat * 10.0).round() / 10.0).end()
             }).collect::<Vec<_>>()
         }))
     }
@@ -503,7 +541,13 @@ impl Sim {
         if id > 0 {
             let kd = &life::CLADES[id as usize];
             let kg = 10f32.powf(w.mass[c]);
-            o = o.str("clade", kd.name).num("cladeId", id).str("cladeBlurb", kd.blurb).str("grade", life::GRADES[w.grade[c] as usize]).num("gradeId", w.grade[c]).num("pop", w.pop[c])
+            let real = w.preset == kin::EARTH;
+            let settled = w.polity[c] > 0;
+            let own = if settled { kin::peoples(w)[id as usize] as usize } else { self.kind_at(c).unwrap_or(0) };
+            if own != 0 { o = o.raw("kind", self.kind(own)) }
+            // Beside people, whatever wild animal still finds room there.
+            if let Some(k) = self.kind_at(c).filter(|&k| settled && k != own) { o = o.raw("beside", self.kind(k)) }
+            o = o.str("clade", if settled { life::folk(real, id) } else { life::called(real, id).0 }).num("cladeId", id).str("cladeBlurb", life::called(real, id).1).str("grade", life::GRADES[w.grade[c] as usize]).num("gradeId", w.grade[c]).num("pop", w.pop[c])
                 .num("mass", kg).str("way", match kd.way { life::Way::Green => "green", life::Way::Machine => "machine", life::Way::Grown => "grown", life::Way::Mirror => "mirror", life::Way::Animal => "animal" });
             // The rules of body size hold for things that eat.
             if !matches!(kd.way, life::Way::Green | life::Way::Machine) {
@@ -569,7 +613,7 @@ mod tests {
                 let v = s.flow(f);
                 assert!(v.len() == flow::FW * flow::FH * 2 && v.iter().all(|x| x.is_finite()));
             }
-            for t in [s.stats(), s.events(), s.biomes(), s.pins(), s.towns().unwrap_or_default(), s.wild(true).unwrap_or_default(), s.inspect(9000), s.surroundings(9000), catalogue()] {
+            for t in [s.stats(), s.events(), s.biomes(), s.pins(), s.towns().unwrap_or_default(), s.wild(true).unwrap_or_default(), s.inspect(9000), s.kinds(), s.surroundings(9000), catalogue()] {
                 let (o, c) = (t.matches(['{', '[']).count(), t.matches(['}', ']']).count());
                 assert!(o == c && !t.contains("NaN") && !t.contains("inf,"), "{t}");
             }

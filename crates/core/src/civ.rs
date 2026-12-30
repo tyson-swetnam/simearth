@@ -108,7 +108,6 @@ pub fn found(w: &mut World, c: usize, tech: f32) {
     (w.dawn_clade, w.dawn) = (0, 0.0);
     let p = new_polity(w, w.civ_clade, c, tech);
     let voice = Voice::of(w.civ_clade);
-    let k = &CLADES[w.civ_clade as usize];
     let feat = match voice {
         Voice::Sea => "have learned to work the heat of the vents",
         Voice::Green => "has learned to call fire, and to turn it aside",
@@ -116,7 +115,7 @@ pub fn found(w: &mut World, c: usize, tech: f32) {
         Voice::Land => "have tamed fire",
     };
     let first = if w.departed { "heirs of an empty world" } else { "first people of this world" };
-    let msg = format!("{} {feat}. The {} are the {first}.", k.name, p.name);
+    let msg = format!("{} {feat}. The {} are the {first}.", life::folk(w.preset == 1, w.civ_clade), p.name);
     w.polities = vec![p];
     w.polity[c] = 1;
     w.civ[c] = 0.01;
@@ -128,10 +127,10 @@ pub fn found(w: &mut World, c: usize, tech: f32) {
 pub fn join(w: &mut World, id: u8, c: usize, tech: f32) {
     let p = new_polity(w, id, c, tech);
     let kinds: Vec<u8> = { let mut v: Vec<u8> = w.polities.iter().filter(|p| p.alive).map(|p| p.clade).collect(); v.sort(); v.dedup(); v };
-    let others = CLADES[w.civ_clade as usize].name;
+    let others = life::folk(w.preset == 1, w.civ_clade);
     let nth = ["second", "third", "fourth", "fifth"][kinds.len().clamp(1, 4) - 1];
     let what = if CLADES[id as usize].realm == Realm::Sea { "have learned to work the heat of the vents" } else { "have watched other fires across the valley, and lit their own" };
-    let msg = format!("{} {what}. The {} are the {nth} kind of people on this world, beside the {others}.", CLADES[id as usize].name, p.name);
+    let msg = format!("{} {what}. The {} are the {nth} kind of people on this world, beside the {others}.", life::folk(w.preset == 1, id), p.name);
     // There is room for twelve names; a nation long gone gives up its own.
     let slot = match w.polities.iter().position(|p| !p.alive) {
         Some(i) if w.polities.len() >= MAX_POLITIES => {
@@ -246,7 +245,7 @@ fn dawn(w: &mut World) {
     let best = (0..w.grid.n())
         .filter(|&c| w.clade[c] == id && w.grade[c] >= need && w.pop[c] > 0.1)
         .max_by(|&a, &b| capacity_for(w, id, a, 1.0).total_cmp(&capacity_for(w, id, b, 1.0)));
-    let name = CLADES[id as usize].name;
+    let name = life::folk(w.preset == 1, id);
     let Some(c) = best else {
         (w.dawn_clade, w.dawn) = (0, 0.0);
         w.event(Kind::Life, 2, None, "life.dawn-lost", format!("The last of the toolmaking {name} have died. The stones they shaped lie where they fell."));
@@ -493,7 +492,7 @@ fn need(w: &mut World, k: usize, pop: f32, fed: f32, own: f32, aid: f32, crowd: 
 fn silence(w: &mut World, dead: usize) {
     let killers: Vec<usize> = (0..w.polities.len()).filter(|&i| w.polities[i].alive && w.polities[i].purge && w.polities[i].war as usize == dead + 1).collect();
     let (id, home, nation) = (w.polities[dead].clade, w.polities[dead].home as usize, w.polities[dead].name.clone());
-    let name = CLADES[id as usize].name;
+    let name = life::folk(w.preset == 1, id);
     let last = !w.polities.iter().any(|p| p.alive && p.clade == id);
     if killers.is_empty() {
         w.event(Kind::Civ, 2, Some(home), "civ.gone", format!("The {nation} are gone. Only ruins keep their name."));
@@ -948,7 +947,7 @@ fn politics(w: &mut World) {
             } else if apart > 0.35 && !purge && strong && w.rng.chance(pace * years.min(4.0) / 4.0 * 0.25 * hatred(want, apart, ethics)) {
                 w.polities[k].purge = true;
                 let home = w.polities[f].home as usize;
-                let (them, lack) = (if kin { w.polities[f].name.as_str() } else { CLADES[w.polities[f].clade as usize].name }, WANTS[w.polities[k].lack as usize]);
+                let (them, lack) = (if kin { w.polities[f].name.as_str() } else { life::folk(w.preset == 1, w.polities[f].clade) }, WANTS[w.polities[k].lack as usize]);
                 let short = if lack.is_empty() { String::new() } else { format!(", short of {lack},") };
                 let msg = format!("The {}{short} no longer mean to defeat the {them}. They mean to leave none of them alive.", w.polities[k].name);
                 w.event(Kind::Civ, 3, Some(home), "civ.purge", msg);
@@ -1080,7 +1079,7 @@ fn accord(w: &mut World, ethics: f32, pace: f32) {
                 if p.clade == q.clade {
                     (format!("The {} and the {}, kin parted by {}, have sworn to keep the peace.", p.name, q.name, barrier(w, p.home as usize, q.home as usize).1), 2)
                 } else {
-                    (format!("The {} and the {} have sworn to share this world: {} and {}, side by side.", p.name, q.name, CLADES[p.clade as usize].name, CLADES[q.clade as usize].name), 2)
+                    (format!("The {} and the {} have sworn to share this world: {} and {}, side by side.", p.name, q.name, life::folk(w.preset == 1, p.clade), life::folk(w.preset == 1, q.clade)), 2)
                 }
             } else if sworn && want > 0.7 && w.rng.chance(0.02 * pace) {
                 (format!("The promise between the {} and the {} has not outlived the hard years.", w.polities[a].name, w.polities[b].name), 1)

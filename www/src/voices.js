@@ -194,7 +194,7 @@ export class Voices {
       const t = this.#cat.tools[this.#tool(c.tool)];
       const own = deeds(s, this.#cat).find((d) => d.key === c.tool);
       if (own) does(`Wick, ${own.label}`, () => this.#promise({ ...own, lon: c.lon, lat: c.lat }, line(WICK, own, Math.random())));
-      const arg = c.tool === 'seed' ? this.#cat.clades.findIndex((k) => k.name === 'Siphonids') : 0;
+      const arg = c.tool === 'seed' ? 1 : 0;
       does(`${t.label} with ${t.cost} of my Flux`, () => { this.#send({ t: 'apply', tool: this.#tool(c.tool), lon: c.lon, lat: c.lat, radius: 0.12, arg }); this.#go(c.lon, c.lat); });
     }
     act.append(h('button.chip', { onclick: () => this.#read() }, 'Read the whole guide'));

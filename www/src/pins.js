@@ -1,6 +1,6 @@
 // Pins over the map: who lives where. They are real buttons, so they can be reached from the keyboard.
 import { h, people } from './dom.js';
-import { portrait } from './art.js';
+import { creature, portrait } from './art.js';
 
 const MOST = 26;
 export class Pins {
@@ -19,14 +19,16 @@ export class Pins {
   clear() { this.#life = []; this.#folk = []; this.#box.replaceChildren(); }
 
   /** Animals, from the simulation: [{ clade, grade, lon, lat }]. A pin whose animal is still there stays put. */
-  life(cat, list) {
+  life(cat, list, known) {
+    for (const p of list) known(p.kind);
     const old = this.#life;
     this.#life = list.slice(0, 60).map((p) => {
-      const near = old.find((o) => o.clade === p.clade && o.grade === p.grade && !o.kept && Math.abs(o.lon - p.lon) < 14 && Math.abs(o.lat - p.lat) < 10);
+      const near = old.find((o) => o.clade === p.clade && o.kind?.id === p.kind?.id && o.grade === p.grade && !o.kept && Math.abs(o.lon - p.lon) < 14 && Math.abs(o.lat - p.lat) < 10);
       if (near) { near.kept = true; return near; }
       const c = cat.clades[p.clade];
-      const el = h('button.pin.life', { 'aria-label': `${c.name}, ${cat.grades[p.grade]?.toLowerCase() ?? ''}. Go there`, style: { '--hue': c.color } },
-        portrait(p.clade, p.grade), h('span', h('b', c.name), h('small', cat.grades[p.grade])));
+      const name = p.kind?.name ?? c.name;
+      const el = h('button.pin.life', { 'aria-label': `${name}, ${cat.grades[p.grade]?.toLowerCase() ?? ''}. Go there`, style: { '--hue': c.color } },
+        p.kind ? creature(cat, p.kind) : portrait(p.clade, p.grade), h('span', h('b', name), h('small', p.kind ? c.name : cat.grades[p.grade])));
       return this.#add({ ...p, el, wide: 40, high: 50 });
     });
     for (const o of old) if (!o.kept) o.el.remove();

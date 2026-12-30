@@ -1,48 +1,49 @@
-//! Who evolves and who gets to think: `kinds <world> <ticks> <seeds> [mirror tick]`. One block per seed; with a
-//! mirror tick, a mirror stone is dropped in the sea then. World 9 is Earth with nobody on it.
-use tellurion_core::{create, life, tools::TOOLS};
+//! How kinds branch and die over a long history: `cargo run --release --example kinds -- [world] [steps] [seed]`.
+use tellurion_core::{create, forms, kin, life::CLADES};
 
 fn main() {
-    let a: Vec<usize> = std::env::args().skip(1).filter_map(|x| x.parse().ok()).collect();
-    let (preset, ticks, seeds, stone) = (a[0] as u8, a[1], a[2] as u64, a.get(3).copied());
-    let next = std::sync::atomic::AtomicU64::new(1);
-    std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop {
-        let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if seed > seeds { break }
-        let mut w = create(if preset == 9 { 1 } else { preset }, seed, 256);
-        if preset == 9 {
-            w.civ.fill(0.0);
-            w.polity.fill(0);
-            w.polities.clear();
-            w.civ_clade = 0;
-            w.best_grade = w.best_grade.map(|g| g.min(3));
-            w.grade.iter_mut().for_each(|g| *g = (*g).min(3));
+    let a: Vec<u64> = std::env::args().skip(1).filter_map(|x| x.parse().ok()).collect();
+    let (preset, steps, seed) = (*a.first().unwrap_or(&1), *a.get(1).unwrap_or(&400), *a.get(2).unwrap_or(&7));
+    let mut w = create(preset as u8, seed, 256);
+    let show = |w: &tellurion_core::World| {
+        let alive = kin::living(w);
+        let forms: std::collections::BTreeSet<_> = w.kins.iter().filter(|k| k.clade != 0 && k.gone.is_infinite()).map(|k| (k.clade, k.form)).collect();
+        println!("step {:5}  year {:.4e}  kinds {:4} living {:4} ways of life {:3} clades {:2}", w.tick, w.year, w.kins.len(), alive, forms.len(), w.stats.clades.iter().filter(|&&c| c > 0.0).count());
+    };
+    show(&w);
+    let t0 = std::time::Instant::now();
+    for i in 0..steps {
+        w.tick();
+        if (i + 1) % (steps / 10).max(1) == 0 { show(&w) }
+        for e in w.events.drain(..).filter(|e| e.text.starts_with("A new order") || e.text.starts_with("The last")) {
+            if steps <= 400 { println!("        {}", e.text) }
         }
-        let mut peak = [0f32; life::NCLADES];
-        let mut born = [0u64; life::NCLADES];
-        let mut thinkers = vec![];
-        let mut mirror = String::new();
-        for t in 0..ticks {
-            if stone == Some(t) {
-                w.flux = 5000.0;
-                let tool = TOOLS.iter().position(|t| t.key == "mirror").unwrap();
-                let at = (0..w.grid.n()).filter(|&c| w.elev[c] < w.sea).max_by(|&a, &b| w.cl[a][0].total_cmp(&w.cl[b][0])).unwrap();
-                mirror += &format!("stone {:?}", w.apply(tool, at, 0.1, 0));
-            }
-            w.tick();
-            for i in 1..life::NCLADES {
-                peak[i] = peak[i].max(w.stats.clades[i]);
-                if born[i] == 0 && w.stats.clades[i] > 0.0 { born[i] = w.tick }
-            }
-            for e in std::mem::take(&mut w.events) {
-                if e.cue.starts_with("life.mirror") || ["life.dawn", "life.sapience", "civ.fire", "sea.fire", "civ.heirs", "civ.departure", "civ.fallen", "life.no-flame", "life.dawn-lost", "civ.vatkin", "civ.wardens"].contains(&e.cue.as_str()) {
-                    thinkers.push(format!("{} {}", w.tick, e.text.split_whitespace().take(9).collect::<Vec<_>>().join(" ")));
-                }
-            }
-            if w.stats.mirror > 0.0 && t % (ticks / 10) == 0 { mirror += &format!(" {t}:{:.2}/{:.2}", w.stats.mirror, w.stats.mirror_land) }
+    }
+    println!("{:.1} ms a step", t0.elapsed().as_secs_f64() * 1e3 / steps.max(1) as f64);
+    let mut why = std::collections::BTreeMap::new();
+    let mut end = std::collections::BTreeMap::new();
+    for k in w.kins.iter().filter(|k| k.clade != 0) {
+        *why.entry(k.how).or_insert(0) += 1;
+        if k.gone.is_finite() { *end.entry(k.fate).or_insert(0) += 1 }
+    }
+    println!("why they parted {why:?}\nhow they ended {end:?}");
+    // On Earth, what was lost and to what.
+    if preset == 1 {
+        for (f, why) in [(10, "peoples"), (1, "rivals"), (2, "the sea"), (6, "cold"), (7, "drought"), (8, "hunger, or no ground on this map")] {
+            println!("lost to {why}: {}", w.kins.iter().filter(|k| k.real != 0 && k.fate == f).map(|k| kin::name(&w, k)).collect::<Vec<_>>().join(", "));
         }
-        let kinds: Vec<String> = (1..life::NCLADES).filter(|&i| born[i] > 0)
-            .map(|i| format!("{} {}@{:.1}/{:.1}%", life::CLADES[i].name, born[i], peak[i] * 100.0, w.stats.clades[i] * 100.0)).collect();
-        println!("== seed {seed} tick {} {:.0} Myr T {:.0} o2 {:.2} flora {} fauna {:.2}\n   {}\n   {}\n   mirror {mirror}", w.tick, w.year / 1e6, w.stats.temp, w.air.o2, w.flora_stage, w.stats.fauna, kinds.join(", "), thinkers.join(" | "));
-    }); });
+    }
+    // The tree of the clade with most kinds alive.
+    let best = (1..CLADES.len() as u8).max_by_key(|&c| w.kins.iter().filter(|k| k.clade == c && k.gone.is_infinite()).count()).unwrap();
+    println!("{} ({} forms possible)", CLADES[best as usize].name, forms::of(best).len());
+    fn tree(w: &tellurion_core::World, i: usize, depth: usize, clade: u8) {
+        let k = &w.kins[i];
+        println!("{}{} ({:.1}-{}) {:.0} °C {:.0} mm {:.2} kg", "  ".repeat(depth), kin::name(w, k), (w.year - k.born) / 1e6, if k.gone.is_finite() { format!("{:.1}", (w.year - k.gone) / 1e6) } else { "now".into() }, k.t, k.wet, 10f32.powf(k.mass));
+        for j in i + 1..w.kins.len() {
+            if w.kins[j].parent as usize == i && w.kins[j].clade == clade { tree(w, j, depth + 1, clade) }
+        }
+    }
+    for i in 1..w.kins.len() {
+        if w.kins[i].clade == best && w.kins[w.kins[i].parent as usize].clade != best { tree(&w, i, 0, best) }
+    }
 }

@@ -200,6 +200,10 @@ pub struct World {
     pub pop: Vec<f32>,
     /// Typical body mass of the local animals, log10 kg.
     pub mass: Vec<f32>,
+    /// Which kind of its clade lives in each cell, and all the kinds there have been; see `kin`.
+    pub kin: Vec<u16>,
+    pub kins: Vec<crate::kin::Kin>,
+    pub kin_rng: Rng,
     pub fungi: Vec<f32>,
     /// Net primary production, kg C/m²/yr, and canopy height, m.
     pub npp: Vec<f32>,
@@ -332,6 +336,9 @@ impl World {
             grade: vec![0; n],
             pop: vec![0.0; n],
             mass: vec![0.0; n],
+            kin: vec![0; n],
+            kins: vec![],
+            kin_rng: Rng::new(seed ^ 0x6b69_6e73),
             fungi: vec![0.0; n],
             npp: vec![0.0; n],
             height: vec![0.0; n],
@@ -483,6 +490,7 @@ impl World {
                 crate::rivers::survey(self);
             }
             civ::step(self);
+            crate::kin::step(self);
         }
         self.measure();
         crate::trials::step(self);

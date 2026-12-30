@@ -1,6 +1,6 @@
 import './style.css';
-import init, { View, projections } from '../pkg/tellurion_web.js';
-import { art, pictures, portrait } from './art.js';
+import init, { View, earth_tree, projections } from '../pkg/tellurion_web.js';
+import { art, creature, onEarth, pictures, portrait } from './art.js';
 import { Atlas, townPlan } from './atlas.js';
 import { zoneYear } from './charts.js';
 import { Sound } from './audio/sound.js';
@@ -15,6 +15,8 @@ import { COMPANY, Voices } from './voices.js';
 import { levers, reports, history, log } from './panels.js';
 import { guide, road } from './guides.js';
 import { Notices } from './notices.js';
+import { earth, inside } from './tree/data.js';
+import { TreeView } from './tree/view.js';
 import { FLOWERS } from './panels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,6 +51,7 @@ let playing = false;
 const atlas = new Atlas();
 const wild = new Wild();
 const sky = new Sky();
+let tree = null; // the tree of life
 let sun = null; // the view of the ring round the sun, once there is one
 const pins = new Pins($('pins'), (lon, lat) => { go(lon, lat); choose(0); look(lon, lat); }, (e) => wheel(e));
 let hush = 0; // when the arks have gone and time may run again
@@ -81,6 +84,8 @@ const on = {
   planet(m) {
     shown = m;
     first = true;
+    names(cat.presets[m.preset].key === 'earth');
+    tree?.forget();
     surveyed = m.surveyed;
     view.set_planet(m.width, m.height, prefs.detail, m.seed, m.preset === 6);
     track = [];
@@ -109,7 +114,7 @@ const on = {
     stats = m.stats;
     if (m.towns) atlas.set(m.towns);
     if (m.wild) wild.set(m.wild);
-    if (m.pins) pins.life(cat, m.pins);
+    if (m.pins) pins.life(cat, m.pins, known);
     pins.folk(cat, stats.polities);
     clock.era = stats.era;
     if (first) {
@@ -161,6 +166,17 @@ const on = {
 };
 worker.onmessage = (e) => on[e.data.t]?.(e.data);
 worker.onerror = (e) => on.crash({ text: e.message });
+
+/** Earth has real animals, and every other world its own. The simulation tells them apart by number alone. */
+function names(real) {
+  onEarth(real);
+  cat.wild ??= cat.clades.map((c) => [c.name, c.blurb, c.from]);
+  cat.clades.forEach((c, i) => { [c.name, c.blurb, c.from] = real ? c.real : cat.wild[i]; });
+  const map = cat.layers.find((l) => l.key === 'clade');
+  map?.classes?.forEach((c, i) => { c[0] = cat.clades[i]?.name ?? c[0]; });
+}
+/** What the real tree says of a kind, beside what the simulation does. */
+const known = (k) => { if (k && k.node >= 0 && cat.presets[stats.preset].key === 'earth') { const n = earth(earth_tree())[k.node]; k.look = n.look; k.note = n.note; k.also = n.also; } return k; };
 
 async function topography(key, fresh, forPlanet) {
   try {
@@ -426,7 +442,8 @@ function build() {
   const panels = [['levers', 'Levers'], ['report', 'Report'], ['history', 'History'], ['log', 'Log'], ['voices', 'Voices']];
   ui.tabs = panels.map(([k, n]) => h('button', { onclick: () => { panel = panel === k ? null : k; sound.touch(panel ? 'open' : 'close'); if (panel && innerWidth < 760) flyout(null); drawPanel(); } }, icon(k), n));
   ui.panelKeys = panels.map((p) => p[0]);
-  $('tabs').append(...ui.tabs);
+  $('tabs').append(...ui.tabs, h('button', { 'aria-haspopup': 'dialog', title: 'Tree of life', onclick: () => { sound.touch('open'); tree.show(); } }, icon('tree'), 'Tree'));
+  tree = new TreeView(cat, () => stats, () => ask({ t: 'kinds' }), earth_tree, (lon, lat) => { go(lon, lat); choose(0); look(lon, lat); });
 
   const groups = [...new Set(cat.layers.map((l) => l.group))];
   ui.layer = h('select', { 'aria-label': 'Map layer', onchange: () => setLayer(+ui.layer.value) },
@@ -546,6 +563,8 @@ async function look(lon, lat) {
   place = { lon, lat, at: performance.now() };
   const data = await ask({ t: 'inspect', lon, lat });
   if (!place || place.lon !== lon || place.lat !== lat) return;
+  known(data.kind);
+  known(data.beside);
   place.data = data;
   drawPlace();
 }
@@ -560,6 +579,16 @@ function standing(name) {
   const [foe, sworn] = [others((q) => p.war === q.id + 1), others((q) => (p.pact >> q.id) & 1)];
   return [p.want > 0.2 && p.lack && ['Short of', p.lack], foe && [p.purge ? 'Set on wiping out' : 'At war with', foe], sworn && ['Sworn to peace with', sworn], p.trade > 0.05 && ['Trade', p.trade > 1.5 ? 'busy' : p.trade > 0.5 ? 'steady' : 'a little']].filter(Boolean);
 }
+/** A picture and a few words for a kind of animal, and the way to its family. */
+function being(d, k, beside = false) {
+  if (!k) return h('div.who', portrait(d.cladeId, d.gradeId, d.tech), h('div', h('h3', d.clade), h('p.dim', `${d.cladeBlurb}. ${d.grade}.`)));
+  const real = k.look !== undefined;
+  // Peoples keep the portrait of their age, except on Earth, where they are the only ones there are.
+  const face = !beside && d.nation && !real ? portrait(d.cladeId, d.gradeId, d.tech) : creature(cat, k);
+  const words = real ? k.note : `${k.blurb}.`;
+  const line = k.line.length ? `From ${inside(k.line[0])}. ` : '';
+  return h('div.who', face, h('div', h('h3', k.name), h('p.dim', beside ? 'Still finds room beside them. ' : `${d.clade}. ${d.grade}. `, words, words && ' ', !real && line), h('button.chip', { onclick: () => tree.show({ kin: k.id }) }, 'Family tree')));
+}
 function drawPlace() {
   const d = place.data;
   const box = $('place');
@@ -573,10 +602,11 @@ function drawPlace() {
     h('div.head', art(cue, 'banner'), plan && h('div.plan', { title: `The town from above, as ${d.nation} build` }, plan)),
     h('header', h('div', h('h3', name), h('small', `${deg(d.lat, 'N', 'S')}, ${deg(d.lon, 'E', 'W')}`)), h('button.icon', { 'aria-label': 'Close', onclick: () => { place = null; box.hidden = true; } }, icon('close'))),
     d.nation && h('section', h('h3', d.nation), facts([['Age', d.age], d.town?.[5] && ['This is', 'the capital'], ['Living here', people(d.people)], ...standing(d.nation)])),
-    d.clade && h('section', h('div.who', portrait(d.cladeId, d.gradeId, d.tech), h('div', h('h3', d.clade), h('p.dim', `${d.cladeBlurb}. ${d.grade}.`))), facts([
+    d.clade && h('section', being(d, d.kind), facts([
       ['Body', mass(d.mass), d.way === 'green' ? 'One body, however many stems or strands it has' : null], d.watts !== undefined && ['Burns', watts(d.watts), 'Metabolic rate rises with the three-quarter power of body mass'], d.watts !== undefined && ['Generation', d.generation < 1 ? `${short(d.generation * 12, 2)} months` : `${short(d.generation, 2)} years`],
       d.watts !== undefined && ['Density', d.density < 1 ? `1 per ${short(1 / Math.max(d.density, 1e-9), 2)} km²` : `${short(d.density, 2)} per km²`],
     ])),
+    d.beside && h('section', being(d, d.beside, true)),
     d.blooms && h('section', h('h3', 'Flowers'), FLOWERS.map(([cue, title, does], i) => { const [cover, own, gain] = d.blooms[i]; return h('div.who.bloom', art(cue), h('div', h('b', title), h('p.dim', does), h('p', cover < 0.005 ? 'Only a few seeds here' : `${pct(cover)} of the ground`, `, ${own.toFixed(1)} °C among them. `, h('b', gain > 0.02 ? 'Spreading' : gain < -0.02 ? 'Dying back' : 'Holding')))); })),
     d.zone && h('section', h('h3', `Climate ${d.zone}`), h('p.dim', d.zoneName), zoneYear(d.months, d.rains)),
     h('section', facts([
@@ -611,7 +641,7 @@ function drawPanel(keepScroll = false) {
   if (box.hidden) return;
   const top = keepScroll ? box.scrollTop : 0;
   if (panel === 'levers') { box.replaceChildren(ui.levers.root); ui.levers.update(stats); }
-  if (panel === 'report') { if (!keepScroll) send({ t: 'biomes' }); box.replaceChildren(reports(cat, stats, ui.biomes, go)); }
+  if (panel === 'report') { if (!keepScroll) send({ t: 'biomes' }); box.replaceChildren(reports(cat, stats, ui.biomes, go, () => tree.show())); }
   if (panel === 'history') { ui.history.tick(stats.tick); box.replaceChildren(ui.history.root); ui.history.draw(); }
   if (panel === 'voices') box.replaceChildren(voices.root);
   if (panel === 'log') { box.replaceChildren(ui.log.root); ui.log.draw(); }
@@ -904,7 +934,7 @@ const opened = store.open().catch((e) => { store.mode = 'none'; store.note = `No
   view.set_projection(prefs.projection);
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV) window.game = { cat, on, look, sun, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get voices() { return voices; }, notices, get ui() { return ui; } };
+  if (import.meta.env.DEV) window.game = { get tree() { return tree; }, cat, on, look, sun, view, store, send, open, atlas, wild, sky, pins, prefs, begin, pictures, sound, get stats() { return stats; }, get voices() { return voices; }, notices, get ui() { return ui; } };
   newWorld();
   opened.then(() => { if (store.mode === 'memory' || store.mode === 'none') toast(store.note, '', 9000); });
 })();

@@ -2,7 +2,7 @@ use tellurion_core::chem;
 use tellurion_core::params::{DEFS, P};
 use tellurion_core::scenario::PRESETS;
 use tellurion_core::tools::TOOLS;
-use tellurion_core::{World, aims, bio, civ, create, geo, guide, hoops, life, mirror, moon, petal, trials};
+use tellurion_core::{World, aims, bio, civ, create, geo, guide, hoops, kin, life, mirror, moon, petal, trials};
 
 fn run(w: &mut World, n: usize) {
     for _ in 0..n {
@@ -235,6 +235,8 @@ fn makers_leave_machines_behind() {
     run(&mut w, 2);
     assert!(w.departed && w.civ_clade == 0);
     assert!(w.clade.contains(&life::MACHINES));
+    let built = w.kins.iter().find(|k| k.clade == life::MACHINES).expect("machines have no place in the tree");
+    assert!(built.how == kin::how::BUILT && kin::name(&w, &w.kins[built.parent as usize]) == "Humans");
 }
 
 /// Those who build a ring instead of arks stay, reach the goal, and it is all kept in a save.
@@ -462,27 +464,38 @@ fn older_saves_still_open() {
     (w.fresh, w.site) = Default::default();
     w.air.sulphur = 0.0;
     // Version 8 added what goes wrong with the planet, at the very end.
-    let whole = w.save();
+    let bare = |w: &mut World| { w.kins.clear(); w.kin.fill(0); w.kin_rng.0 = 0; w.save() };
+    let late = bare(&mut w);
+    // Version 11 told the kinds of animal apart, and an older world is given a past for them.
+    let whole = late[..late.len() - 12 - 2 * w.grid.n()].to_vec();
+    let again = |old: &[u8]| {
+        let mut w = World::load(old).unwrap();
+        assert!(w.kins.len() > 300 && w.kin.iter().any(|&k| k != 0));
+        bare(&mut w)
+    };
+    let mut tenth = whole.clone();
+    tenth[4..8].copy_from_slice(&10u32.to_le_bytes());
+    assert!(again(&tenth) == late, "a game from version 10 saved again is a new save");
     // and version 9 who else is here, after that.
     // and version 10 how far along its road the world is, which can be worked out again.
     let mut ninth = whole[..whole.len() - 1].to_vec();
     ninth[4..8].copy_from_slice(&9u32.to_le_bytes());
-    assert!(World::load(&ninth).unwrap().save() == whole, "a game from version 9 saved again is a new save");
+    assert!(again(&ninth) == late, "a game from version 9 saved again is a new save");
     let mut eighth = whole[..whole.len() - 35].to_vec();
     eighth[4..8].copy_from_slice(&8u32.to_le_bytes());
-    assert!(World::load(&eighth).unwrap().save() == whole, "a game from version 8 saved again is a new save");
+    assert!(again(&eighth) == late, "a game from version 8 saved again is a new save");
     let new = whole[..whole.len() - 35 - 56].to_vec();
     let n = w.grid.n();
     let mut seventh = new.clone();
     seventh[4..8].copy_from_slice(&7u32.to_le_bytes());
-    assert!(World::load(&seventh).unwrap().save() == whole, "a game from version 7 saved again is a new save");
+    assert!(again(&seventh) == late, "a game from version 7 saved again is a new save");
     // The mirror block sits just before the byte-wide fields at the end.
     // Two bytes for what is being built and two rings of six came with version 6, a third ring, quantum computing and
     // the ruin of each with 7.
     let rings = new.len() - 37;
     let mut sixth = new[..new.len() - 23].to_vec();
     sixth[4..8].copy_from_slice(&6u32.to_le_bytes());
-    assert!(World::load(&sixth).unwrap().save() == whole, "a game from version 6 saved again is a new save");
+    assert!(again(&sixth) == late, "a game from version 6 saved again is a new save");
     let tail = rings - 1;
     let bytes = tail - 5 * n;
     let mirror = bytes - 4 * n - 1;
@@ -500,10 +513,10 @@ fn older_saves_still_open() {
     cut[tail..].fill(true);
     let mut fifth = new[..rings].to_vec();
     fifth[4..8].copy_from_slice(&5u32.to_le_bytes());
-    assert!(World::load(&fifth).unwrap().save() == whole, "a game from version 5 saved again is a new save");
+    assert!(again(&fifth) == late, "a game from version 5 saved again is a new save");
     let mut fourth = new[..tail].to_vec();
     fourth[4..8].copy_from_slice(&4u32.to_le_bytes());
-    assert!(World::load(&fourth).unwrap().save() == whole, "a game from version 4 saved again is a new save");
+    assert!(again(&fourth) == late, "a game from version 4 saved again is a new save");
     each.iter().for_each(|&e| cut[e..e + 11].fill(true));
     cut[each[each.len() - 1]..end].fill(true);
     let keep = |cut: &[bool]| new.iter().zip(cut).filter(|x| !x.1).map(|x| *x.0).collect::<Vec<u8>>();
@@ -511,7 +524,7 @@ fn older_saves_still_open() {
     third[4..8].copy_from_slice(&3u32.to_le_bytes());
     let mut back = World::load(&third).unwrap();
     assert!(back.polities.iter().all(|p| p.clade == w.civ_clade));
-    assert!(back.save() == whole, "a game from version 3 saved again is a new save");
+    assert!(bare(&mut back) == late, "a game from version 3 saved again is a new save");
     cut[grades + 14..grades + 25].fill(true);
     cut[mirror..bytes].fill(true);
     let mut old = keep(&cut);
@@ -520,7 +533,7 @@ fn older_saves_still_open() {
     assert_eq!(back.best_grade, w.best_grade);
     assert_eq!((&back.clade, &back.elev, back.mirror_tale), (&w.clade, &w.elev, 0));
     assert!(back.mirror.iter().all(|&m| m == 0.0));
-    assert!(back.save() == whole, "an old game saved again is a new save");
+    assert!(bare(&mut back) == late, "an old game saved again is a new save");
 }
 
 /// A world like Earth with its animals but nobody thinking yet.
@@ -631,7 +644,14 @@ fn mirror_life_keeps_to_itself() {
     assert!((0.2..0.95).contains(&w.stats.mirror), "share {}", w.stats.mirror);
     let mixed = (0..w.grid.n()).filter(|&c| (0.2..0.8).contains(&w.mirror[c])).count();
     assert!(mixed * 5 < w.grid.n(), "{mixed} cells still mixed");
-    assert!(w.stats.clades[life::WIDDERSHELLS as usize] > 0.0, "no mirror animals");
+    // Its animals come by chance, sooner or later.
+    for _ in 0..300 {
+        if w.kins.iter().any(|k| k.clade == life::WIDDERSHELLS) { break }
+        run(&mut w, 1);
+    }
+    // Its line has a beginning of its own.
+    let turned = w.kins.iter().find(|k| k.clade == life::WIDDERSHELLS).expect("no mirror animals");
+    assert!(w.kins[turned.parent as usize].form == kin::plain::MIRROR && w.kins[turned.parent as usize].how == kin::how::MIRROR);
     // And when it is gone, it is gone.
     w.mirror.fill(0.0);
     run(&mut w, 2);
@@ -847,4 +867,50 @@ fn petalworld_is_made_of_meadows() {
     assert!(seen[0] > 0 && seen[1] > 0, "{seen:?}");
     let earth = create(1, 3, 256);
     assert!((0..earth.grid.n()).all(|c| petal::meadow(&earth, c).is_none()));
+}
+
+/// Whether a kind has any ground within so many radians of a place.
+fn near(w: &World, name: &str, lon: f32, lat: f32, reach: f32) -> bool {
+    let k = w.kins.iter().position(|k| kin::name(w, k) == name).unwrap_or_else(|| panic!("no {name}"));
+    let (lo, la) = (lon.to_radians(), lat.to_radians());
+    let c = w.grid.cell_of([la.cos() * lo.cos(), la.cos() * lo.sin(), la.sin()]);
+    w.grid.disc(c, reach).iter().any(|x| w.kin[x.0] as usize == k)
+}
+/// Real animals live on Earth, where they really lived, and nowhere else.
+#[test]
+fn earth_opens_with_its_own_animals() {
+    let w = create(1, 4, 256);
+    for (name, lon, lat) in [("Red kangaroo", 134.0, -24.0), ("Woolly mammoth", 110.0, 68.0), ("African bush elephant", 32.0, -8.0), ("Platypus", 147.0, -35.0), ("Emperor penguin", 0.0, -70.0), ("Megatherium", -62.0, -34.0)] {
+        assert!(near(&w, name, lon, lat, 0.45), "{name} is not at home");
+    }
+    assert!(!near(&w, "Red kangaroo", 10.0, 50.0, 0.6), "a kangaroo in Europe");
+    let living: Vec<_> = w.kins.iter().filter(|k| k.clade != 0 && k.gone.is_infinite()).collect();
+    assert!(living.len() > 320, "only {} kinds live", living.len());
+    assert!(living.iter().all(|k| k.real != 0), "something invented lives on Earth");
+    let folk = kin::peoples(&w)[w.civ_clade as usize];
+    assert_eq!(kin::name(&w, &w.kins[folk as usize]), "Humans");
+    for preset in [0, 2, 4, 5] {
+        let w = create(preset, 4, 256);
+        assert!(w.kins.iter().all(|k| k.real == 0), "a real animal on world {preset}");
+    }
+}
+/// Kinds part, and die, and every one of them has a parent that was there before it.
+#[test]
+fn kinds_branch_and_end() {
+    let mut w = create(4, 6, 256);
+    let before = w.kins.len();
+    run(&mut w, 300);
+    let gone = w.kins.iter().filter(|k| k.gone.is_finite() && k.fate != kin::fate::LONG_AGO).count();
+    assert!(w.kins.len() > before + 10 && gone > 10, "{} new, {gone} gone", w.kins.len() - before);
+    for (i, k) in w.kins.iter().enumerate().skip(1) {
+        assert!((k.parent as usize) < i && w.kins[k.parent as usize].born <= k.born && k.gone >= k.born, "{} is out of order", kin::name(&w, k));
+    }
+    for c in 0..w.grid.n() {
+        assert!(w.clade[c] == 0 || w.polity[c] != 0 || w.kins[w.kin[c] as usize].clade == w.clade[c], "an animal of no kind");
+    }
+    let mut again = World::load(&w.save()).unwrap();
+    assert!(again.kins == w.kins && again.kin == w.kin);
+    run(&mut w, 12);
+    run(&mut again, 12);
+    assert!(again.save() == w.save(), "kinds took another road after a save");
 }
