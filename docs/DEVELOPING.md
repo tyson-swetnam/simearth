@@ -181,7 +181,7 @@ Three layers, so that no language model can break a game:
   Answers can be slow, wrong or missing: `voices.js` checks that the move is still possible, and after three failures the script takes over.
 
 Everything a model says is shown as text, never as HTML, and cut to length in `tidy`. The API exists only in a window, not in a worker, and may need a click before it
-downloads anything. Test browsers have no model, so `browser.mjs voices` puts a stand-in in its place; try changes to the words by hand in a real Chrome.
+downloads anything. Test browsers have no model, so `browser.mjs voices` puts a stand-in in its place (`browser.mjs company` is the same panel without one). Try changes to the words in a real Chrome, with *Test Gemini Nano* under *See for yourself* in the panel; its questions are in `#examine` in `voices.js`.
 
 `node www/test/minds.mjs` plays without a page and checks that every move can be made. With `3400 7 2 busy` it plays one game against Cinder: a player who answers
 every trouble should finish some hundreds of steps later than with `0`, and `1 idle` should get nowhere.

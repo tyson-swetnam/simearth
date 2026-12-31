@@ -151,13 +151,18 @@ Chrome downloads the model once. The game asks before starting that; if you alre
 A model can only choose among moves the game offers, with Flux it really has. It can still say things that are wrong, so trust the
 Report for facts. In any other browser the two follow simple rules and speak from a short script.
 
-**Is Gemini Nano really running?** You do not have to take the game's word for it:
+**Is Gemini Nano really running?** You do not have to take the game's word for it. At the top of **Voices**:
 
-- Each line they say is marked **script** or **Gemini Nano**, with the seconds it took.
-- The lamp under the conversation says whether the browser offers a model, is fetching it, or has it running, and how many answers it has given.
-- *The last question and its answer, word for word* shows exactly what went to the model and what came back.
-- If the lamp says there is no model, Chrome has turned this computer down. Open `chrome://on-device-internals` to see what it is missing, and press
-  *Look again* when you have changed something.
+- The lamp says whether the browser offers a model, is fetching it, or has it running, and how many answers it has given. If it says *not here yet*,
+  press *Give them minds*: Chrome will not fetch a model without a click.
+- Each line they say is marked **script** or **Gemini Nano**, with the seconds it took, and shows as it is being written.
+- *See for yourself* shows the last question and answer word for word, and has *Test Gemini Nano*. That asks four questions with answers that can be checked,
+  and does nothing to your planet. *Copy the report* gives you the result to paste into a bug report; it goes nowhere by itself.
+- If the lamp says there is no model, Chrome has turned this computer down. Open `chrome://on-device-internals` to see what it is missing.
+  The game looks again every twenty seconds while the panel is open.
+
+You come first: if one of them is thinking about its own next move when you speak, it drops that and answers you. Without a model, any mention of a
+thing Wick can do counts as asking for it. With one, only a plain order does (*plant some trees*), and the model works out the rest.
 
 ## Levers
 

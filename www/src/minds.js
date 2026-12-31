@@ -5,7 +5,7 @@ export const NAMES = ['Wick', 'Cinder'];
 /** Told to the language model once, before anything else. */
 export const NATURES = [
   `You are Wick, a small, kind lamp spirit in Tellurion, a game about raising a planet. You are on the player's side. You are practical, warm and a little dry.
-Speak in one or two short sentences of plain English, never more than 30 words. Use only the facts you are given; if you do not know, say so. Never mention being a model, prompts, rules, JSON or real people.`,
+Speak in one to three short sentences of plain English, never more than 45 words. Answer what the player actually said. About this planet, use only the facts you are given, and if they do not say, say so. About how planets, weather and life work in general, you may use what you know. Never mention being a model, prompts, rules, JSON or real people.`,
   `You are Cinder, a proud, playful spark spirit in Tellurion, a game about raising a planet. You are the player's rival: you want the planet wild and its peoples humbled. You are theatrical and never cruel to the player themselves.
 Speak in one or two short sentences of plain English, never more than 30 words. Use only the facts you are given. Never mention being a model, prompts, rules, JSON or real people.`,
 ];
@@ -100,10 +100,15 @@ export function deeds(s, cat) {
     return { label, key: key ?? undefined, lon: at[0], lat: at[1], cost: key ? cat.tools.find((t) => t.key === key).cost : 0 };
   }).filter((d) => d.key !== 'fire' || s.trials.kind === 5).filter((d) => d.key !== 'spark' || nations.length || s.fauna > 0.02);
 }
-/** What was asked for, if something was. A question is not an order: "why is it so cold?" lights no fires. */
-export function asked(text, list) {
+/** Words that can only be an order: they begin with something to do. */
+const ORDER = /^\W*((ok(ay)?|now|please|wick|hey|hi|hello|kindly|just|quickly|then|and|so|let'?s|(can|could|will|would) you|i (want|need|would like|'?d like) you to|go( ahead)? and|help( me| us)?( to)?)\W+)*(cool|chill|warm|heat|thaw|melt|plant|grow|spread|sow|green|set|light|start|make|build|burn|clear|fight|stop|bring|drop|send|call|add|put|give|lend|share|bury|remove|reduce|lower|raise|thicken|speed|hurry|spark|erupt|trigger)\b/i;
+/** What was asked for, if something was. A question is not an order: "why is it so cold?" lights no fires.
+    `plainly` takes only what begins like an order, and leaves the rest to somebody who understands words. */
+export function asked(text, list, plainly = false) {
+  if (plainly && !ORDER.test(text)) return null;
+  if (/^\W*(tell|explain|describe|talk|say|i (think|wonder|like|love|see|know)|thank|thanks)\b/i.test(text)) return null;
   if (/\b(don'?t|do not|stop|never|no more)\b/i.test(text)) return null;
-  if (/^\s*(why|what|how|who|when|where|is|are|was|did|does|do you|will it|should)\b/i.test(text) && !/\b(please|can you|could you|will you)\b/i.test(text)) return null;
+  if (/^\s*(why|what|how|who|when|where|is|are|was|did|does|do (you|they|we|i|the|any|these|those)|will it|should)\b/i.test(text) && !/\b(please|can you|could you|will you)\b/i.test(text)) return null;
   for (const [words, , label] of ASKED) if (words.test(text)) { const d = list.find((x) => x.label === label); if (d) return d; }
   return null;
 }
@@ -150,9 +155,11 @@ export function facts(s, cat, who, news = []) {
   const t = s.trials;
   const o = s.others[who];
   const n = (v, d = 0) => Number(v).toFixed(d);
+  // Populations are in millions, and most peoples are far smaller than that.
+  const folk = (m) => (m >= 1000 ? `${n(m / 1000, 1)} billion` : m >= 1 ? `${n(m)} million` : m >= 0.001 ? `${n(m * 1000)} thousand` : 'a few hundred');
   const nations = [...s.polities].sort((a, b) => b.pop - a.pop).slice(0, 4).map((p) => {
     const foe = p.war ? s.polities.find((q) => q.id + 1 === p.war) : null;
-    return `${p.name} (${AGES[Math.min(8, Math.floor(p.tech))]} age, ${n(p.pop)} million people${foe ? `, at war with ${foe.name}` : ''})`;
+    return `${p.name} (${AGES[Math.min(8, Math.floor(p.tech))]} age, ${folk(p.pop)} people${foe ? `, at war with ${foe.name}` : ''})`;
   });
   return [
     `Planet: ${s.name}, ${cat.phases[s.phase]} age. The player's aim now: ${s.goal || 'none'}. ${s.clue?.say ?? s.how ?? ''}`,
@@ -180,21 +187,22 @@ export const turnFor = (s, cat, who, news, options) => ({
   more: { move: oneOf(options) },
 });
 
-/** The player says something to Wick. `order` is what was plainly asked for, `may` what the model can choose from. */
-export function toWick(s, cat, text, news = [], before = '') {
+/** The player says something to Wick. `order` is what was plainly asked for, `may` what the model can choose from. `want` is an order
+    that did not come in words. */
+export function toWick(s, cat, text, news = [], before = '', want = null) {
   const o = s.others[WICK];
   const all = deeds(s, cat);
-  const order = asked(text, all);
+  const order = want ?? asked(text, all, true);
   // A question is not an order, whatever a small model makes of it.
-  const may = order ? [order] : /\?\s*$/.test(text) ? [] : all;
-  const later = (m) => (o.flux < (m.cost ?? 0) ? ' (you cannot pay for this yet: say that you are saving up for it)' : o.wait ? ' (say that you will do it in a moment)' : '');
+  const may = order ? [order] : /\?\s*$|^\W*help( me)?( now)?\W*$/i.test(text) ? [] : all;
+  const later = (m) => (!m.key && o.flux < 40 ? ' (but you have hardly any left yourself: say so, and that they should ask again in a while)' : o.flux < (m.cost ?? 0) ? ' (you cannot pay for this yet: say that you are saving up for it)' : o.wait ? ' (say that you will do it in a moment)' : '');
   const what = order
     ? `The player has asked you to ${order.label.replace('give you half of my', 'give them half of your')}, and you agree${later(order) || ': you are doing it right now'}. In "say", tell the player so, and talk about nothing else.`
     : may.length
       ? `Did the player ask you to change something about the planet? If not, as with a greeting, thanks or small talk, choose "${NOTHING}" in "do": your Flux is not to be spent unasked. If so, choose what they asked for:\n- ${NOTHING}\n${listed(may, later)}\n\n${FIT} If you chose "${NOTHING}", only talk, and do not say that you are doing anything.`
       : IDLE;
-  // Advice would only draw it away from what it was asked to do.
-  const knows = order ? '' : ` What helps now, according to someone who knows: ${advice(s, cat)}`;
+  // Advice would only draw it away from what it was asked to do, or to talk about.
+  const knows = order || !lost(text) ? '' : ` What helps now, according to someone who knows: ${advice(s, cat)}`;
   return { order, may, text: `${told(s, cat, WICK, text, news, before)}${knows}\n${what}`, more: { do: order ? oneOf(may) : { type: 'string', enum: [NOTHING, ...may.map((m) => m.label)] } } };
 }
 

@@ -47,7 +47,7 @@ try {
   // Buttons are pressed directly: Playwright waits for a still page, which software rendering is slow to give.
   const press = (sel, text) => page.evaluate(([s, t]) => [...document.querySelectorAll(s)].find((b) => b.textContent.includes(t)).click(), [sel, text]);
 
-  if (!half || half === 'voices') {
+  if (!half || half === 'voices' || half === 'company') {
     // A stand-in for the browser's own model, which test browsers do not have: it remembers what it was asked and does as it is told.
     await page.addInitScript(() => {
       window.asked = [];
@@ -59,11 +59,17 @@ try {
           const m = new EventTarget();
           o.monitor?.(m);
           m.dispatchEvent(Object.assign(new Event('downloadprogress'), { loaded: 0.5, total: 1 }));
-          return { destroy() {}, clone: async () => ({ destroy() {}, prompt: async (text, { responseConstraint: shape }) => {
+          return { destroy() {}, clone: async () => ({ destroy() {}, promptStreaming: (text, { responseConstraint: shape, signal }) => new ReadableStream({ async start(out) {
             window.asked.push({ nature: o.initialPrompts[0].content, text, shape });
-            if (window.answer === null) throw new Error('no');
-            return JSON.stringify({ say: 'I am <b>awake</b>.', ...Object.fromEntries(Object.entries(shape.properties).filter(([k]) => k !== 'say').map(([k, v]) => [k, v.enum ? v.enum[0] : true])), ...window.answer });
-          } }) };
+            if (window.answer === null) { out.error(new Error('no')); return; }
+            const said = JSON.stringify({ say: 'I am <b>awake</b>.', ...Object.fromEntries(Object.entries(shape.properties).filter(([k]) => k !== 'say').map(([k, v]) => [k, v.enum ? v.enum[0] : true])), ...window.answer });
+            // In pieces, as the real one does it. It can be told to stop half way and never go on.
+            const half = said.length - 6;
+            out.enqueue(said.slice(0, half));
+            if (window.stuck) { signal.addEventListener('abort', () => { window.stopped = true; }); return; }
+            out.enqueue(said.slice(half));
+            out.close();
+          } }) }) };
         },
       };
     });
@@ -85,18 +91,7 @@ try {
       await page.waitForFunction((w) => (w === 'Both' ? game.stats.others.every((o) => o.here) : game.stats.others[w === 'Wick' ? 0 : 1].here), who);
       await page.waitForTimeout(600);
     };
-    await open('', 'Both');
-    check('without a model the panel says so', /No language model/.test(await panel()) && /short script/.test(await panel()), await panel());
-    await press('.voices .chips button', 'What should I do?');
-    await page.waitForFunction(() => document.querySelector('.talk li.wick'));
-    check('Wick still gives advice, marked as script', (await talk()).some((t) => t.startsWith('wick: ') && t.length > 20) && await page.evaluate(() => [...document.querySelectorAll('.talk li.wick small')].every((s) => s.textContent === 'script')), await talk());
-    await press('.face', 'Wick');
-    await say('Please plant some trees.');
-    for (let i = 0; i < 8 && !(await page.evaluate(() => game.stats.others[0].acts)); i++) await tick(4);
-    check('and does as it is asked, and shows where', await page.evaluate(() => game.stats.others[0].acts > 0 && !!document.querySelector('.talk li.deed.wick button')), await talk());
-    for (let i = 0; i < 14 && !(await page.evaluate(() => game.stats.others[1].acts)); i++) await tick(20);
-    check('Cinder makes trouble', await page.evaluate(() => game.stats.others[1].acts > 0) && (await talk()).some((t) => t.startsWith('cinder: ')), await talk());
-
+    if (half !== 'company') {
     await open('#mind', 'Both');
     check('a model is not fetched unasked', /22 GB/.test(await panel()) && !(await page.evaluate(() => asked.length)), await panel());
     await press('.voices button', 'Give them minds');
@@ -111,6 +106,19 @@ try {
     await say('Please plant some trees.');
     const told = await page.evaluate(() => asked.findLast((a) => /plant some trees\.\"/.test(a.text)));
     check('the model chooses before it speaks, and is told what it was asked to do', Object.keys(told.shape.properties).at(-1) === 'say' && told.shape.properties.do.enum.join() === 'plant a forest', told);
+    const lines = () => page.evaluate(() => [...document.querySelectorAll('.talk li.wick:not(.deed):not(.musing), .talk li.cinder:not(.deed):not(.musing)')].map((l) => l.querySelector('small').textContent));
+    let n = (await lines()).length;
+    await press('.voices .chips button', 'Help me now');
+    await page.waitForFunction((n) => document.querySelectorAll('.talk li.wick:not(.deed):not(.musing), .talk li.cinder:not(.deed):not(.musing)').length > n, n);
+    check('the help button is answered by the model, not the script', /Gemini Nano/.test((await lines()).at(-1)), await lines());
+    const comets = await page.evaluate(() => { window.answer = { do: 'nothing' }; return game.stats.others[0].acts; });
+    await say('The ocean is lovely.');
+    check('a word is not an order when there is a mind to understand it', await page.evaluate((c) => game.stats.others[0].acts === c && asked.at(-1).shape.properties.do.enum.length > 5, comets), await talk());
+    await press('.tongue button', 'Test Gemini Nano').catch(async () => { await page.evaluate(() => { document.querySelector('.tongue details').open = true; }); await press('.tongue button', 'Test Gemini Nano'); });
+    await page.waitForFunction(() => /Copy the report/.test(document.querySelector('.exam').textContent));
+    const exam = await page.evaluate(() => document.querySelector('.exam pre').textContent);
+    check('the model can be tested, and the report says what came of it', (exam.match(/^(PASS|FAIL)/gm) ?? []).length === 5 && /PASS {2}Wick returns a greeting/.test(exam) && /FAIL {2}Wick answers a question/.test(exam) && !/undefined|NaN/.test(exam), exam);
+    await press('.exam button', 'Close');
     await press('.face', 'Cinder');
     await page.evaluate(() => { window.answer = { peace: true }; });
     await say('Nice weather.');
@@ -124,11 +132,33 @@ try {
     for (let i = 0; i < 14 && !(await page.evaluate(() => asked.some((a) => /your turn/.test(a.text)))); i++) await tick(20);
     const turn = await page.evaluate(() => asked.find((a) => /your turn/.test(a.text)));
     check('the model picks its move from a list the game wrote', turn?.shape.properties.move.enum.length > 1 && turn.shape.required.includes('move'), turn);
+    // A turn of their own that never ends: its words show as they come, and the player can still speak.
+    await page.evaluate(() => { window.stuck = true; window.asked = []; });
+    for (let i = 0; i < 20 && !(await page.evaluate(() => asked.some((a) => /your turn/.test(a.text)))); i++) await tick(20);
+    check('words show while they are being written', await page.evaluate(() => /^I am <b>awake/.test(document.querySelector('.talk li.musing span')?.textContent)), await talk());
     await press('.face', 'Wick');
+    await page.evaluate(() => { window.stuck = false; window.answer = { do: 'nothing', say: 'I hear you.' }; });
+    n = (await lines()).length;
+    await page.evaluate(() => { const f = document.querySelector('.say'); f.querySelector('input').value = 'Good evening.'; f.requestSubmit(); });
+    await page.waitForFunction(() => [...document.querySelectorAll('.talk li.wick:not(.musing) span')].some((x) => x.textContent === 'I hear you.'), null, { timeout: 8000 }).catch(() => {});
+    check('the player is heard even while one of them is thinking', await page.evaluate(() => !!window.stopped && !document.querySelector('.musing')) && (await talk()).at(-1) === 'wick: I hear you.', await talk());
     await page.evaluate(() => { window.answer = null; });
     for (let i = 0; i < 3; i++) await say('Are you there?').catch(() => {});
     await page.waitForFunction(() => /Try again/.test(game.voices.root.textContent)).catch(() => {});
     check('a model that stops answering hands over to the script', /stopped answering/.test(await panel()) && (await talk()).some((t) => t.startsWith('wick: ')), await panel());
+    }
+    if (half !== 'voices') {
+    await open('', 'Both');
+    check('without a model the panel says so', /No language model/.test(await panel()) && /short script/.test(await panel()), await panel());
+    await press('.voices .chips button', 'What should I do?');
+    await page.waitForFunction(() => document.querySelector('.talk li.wick'));
+    check('Wick still gives advice, marked as script', (await talk()).some((t) => t.startsWith('wick: ') && t.length > 20) && await page.evaluate(() => [...document.querySelectorAll('.talk li.wick small')].every((s) => s.textContent === 'script')), await talk());
+    await press('.face', 'Wick');
+    await say('Please plant some trees.');
+    for (let i = 0; i < 8 && !(await page.evaluate(() => game.stats.others[0].acts)); i++) await tick(4);
+    check('and does as it is asked, and shows where', await page.evaluate(() => game.stats.others[0].acts > 0 && !!document.querySelector('.talk li.deed.wick button')), await talk());
+    for (let i = 0; i < 14 && !(await page.evaluate(() => game.stats.others[1].acts)); i++) await tick(20);
+    check('Cinder makes trouble', await page.evaluate(() => game.stats.others[1].acts > 0) && (await talk()).some((t) => t.startsWith('cinder: ')), await talk());
 
     // Petalworld has no animals or forests, only two flowers, and the card for a place shows them.
     await page.goto('about:blank');
@@ -158,6 +188,7 @@ try {
     check('Wick knows the guide, and its levers can be set from the card', await page.evaluate(() => game.stats.levers[game.cat.levers.findIndex((l) => l.key === 'greenhouse')]) > 1.5 && await page.evaluate(() => game.stats.flux) < flux, await talk());
     await press('.talk .clue button', 'Read the whole guide');
     check('the whole guide opens', await page.evaluate(() => { const d = document.getElementById('dialog'); const ok = d.open && /Mars/.test(d.textContent) && !/undefined|\*\*/.test(d.textContent); d.close(); return ok; }));
+    }
   }
 
   if (!half || half === 'map') {
